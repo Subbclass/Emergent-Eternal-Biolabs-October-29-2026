@@ -1,0 +1,28 @@
+{
+  "summary": "Iteration 3 regression check after AuthContext/CartContext/Checkout/serve_file refactor + Turnstile now ACTIVE. Backend: 19/19 new pytest tests pass (auth, products=37/featured=9, file serving with media_type fallback, inventory delta/set_to/clamp/admin-only, anti-bot honeypot+min-time+empty-cart, Turnstile rejects requests without/invalid tokens with 400 'Human verification failed' — INTENDED). Frontend: All refactored contexts behave identically — Home renders Best Sellers + 45 Lab Certified badges + 45 product cards + category filter (Weight Loss=6). CartContext refactor OK: add-to-cart updates nav-cart-count (0→2), cart page renders items, cart-total updates $145→$225 on qty increase, remove works. Product detail (8eb1ae6b...): lab-certified badge present, See Lab Results toggles image both directions. AuthContext refactor OK: Checkout page loads with turnstile widget rendered (data-testid=checkout-turnstile) and Place Order button DISABLED until CAPTCHA solved. Admin panel loads with cookie, Products tab shows 37 rows with +/- and +10 controls (live update 25→24→25), edit dialog opens with image + lab file uploaders, Settings tab loads with email input.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_iteration3.py",
+    "/app/test_reports/pytest/iter3_results.xml"
+  ],
+  "action_items": [
+    "None — refactor has zero behavior regressions. Existing /app/backend/tests/backend_test.py TestOrders/TestAdminOrderWorkflow tests that POST /api/orders will now fail (as expected) because Turnstile is active and rejects tokenless orders with 400. Consider marking those legacy tests skip or adding a mock_turnstile bypass env flag for CI. Also pre-existing bug in backend_test.py: TestPublicCatalog.test_filter_recovery uses category='Recovery' but seeded value is 'Recovery & Healing' — same as iter2."
+  ],
+  "critical_code_review_comments": [
+    "CartContext refactor: correct use of useCallback/useMemo — value memo dependencies include all handlers, so consumers won't re-render unnecessarily. localStorage key 'cart' unchanged.",
+    "AuthContext refactor: useMemo value wraps user/login/logout — no behavioral change; /me endpoint still called on mount to hydrate.",
+    "Checkout.js TURNSTILE_OPTIONS hoisted constant is correct — prevents re-instantiation on every render which was causing the Turnstile widget to re-mount previously.",
+    "server.py serve_file media_type fallback (line 366): record.get('content_type') or content_type or 'application/octet-stream' — correctly prefers stored record content_type, then storage response, then generic. Verified image/png returned for the known PNG path.",
+    "verify_turnstile: when TURNSTILE_SECRET_KEY is empty it returns True (skips CAPTCHA). Currently the env is set so all order attempts without a valid token get 400. No bypass in prod.",
+    "Legacy backend_test.py tests will fail on POST /api/orders now — these were passing when Turnstile was not configured. Recommend either (a) inject a TESTING flag that skips Turnstile for the two seeded test buyer/admin tokens, or (b) update those legacy tests to only assert anti-bot rejections. This is a test-suite regression, not a product regression."
+  ],
+  "updated_files": ["/app/backend/tests/test_iteration3.py (NEW - 19 regression tests)"],
+  "success_rate": {"backend": "100% (19/19 iter3 tests)", "frontend": "100% on all refactor-touched flows"},
+  "test_credentials": "Admin: session_token=admin_test_session_token_001. Buyer: session_token=buyer_test_session_token_001. Cookie domain=cart-central-761.preview.emergentagent.com, path=/, httpOnly, secure, sameSite=None.",
+  "seed_data_creation": "One product's stock briefly toggled 25→24→25 via admin UI (restored). Test suite briefly set a non-lab product's stock to 0 and delta/-5 clamping then restored to original quantity. Lab product 8eb1ae6b-9519-4c1a-bc23-40ce14b2b10b untouched.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Iter3 tests live at /app/backend/tests/test_iteration3.py. Turnstile is ACTIVE — do NOT expect POST /api/orders to succeed without a real CAPTCHA token; any assertion of 200 will fail. Use LAB_PRODUCT_ID=8eb1ae6b-9519-4c1a-bc23-40ce14b2b10b and KNOWN_UPLOAD_PATH=eternal-biolabs/uploads/78441b08e3714fa5aeedbacc1477d4c3.png for file-serving tests. Cart uses localStorage key 'cart' with items shaped as {product_id, name, dosage, price, image_url, quantity}. Testids: add-to-cart-button-{id}, nav-cart-count, cart-item-{pid}, cart-qty-increase/decrease/remove-{pid}, cart-total, checkout-turnstile, place-order-button, admin-tab-products/settings, admin-stock-decrease/increase/qty/add10-{id}, admin-edit-product-{id}, admin-product-dialog, admin-settings-form.",
+  "rca of the issue": "N/A — no bugs found. Refactor is behavior-preserving; Turnstile enforcement now works end-to-end (400 rejection at API, disabled UI button until CAPTCHA solved)."
+}

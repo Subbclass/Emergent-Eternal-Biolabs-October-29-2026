@@ -363,7 +363,8 @@ async def serve_file(path: str):
         data, content_type = get_object(path)
     except Exception:
         raise HTTPException(status_code=404, detail="File not found")
-    return Response(content=data, media_type=record.get("content_type", content_type),
+    media_type = record.get("content_type") or content_type or "application/octet-stream"
+    return Response(content=data, media_type=media_type,
                     headers={"Cache-Control": "public, max-age=86400"})
 
 

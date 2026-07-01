@@ -4,8 +4,8 @@ import pytest
 import requests
 
 BASE_URL = os.environ.get('REACT_APP_BACKEND_URL', 'https://cart-central-761.preview.emergentagent.com').rstrip('/')
-ADMIN_TOKEN = "admin_test_session_token_001"
-BUYER_TOKEN = "buyer_test_session_token_001"
+ADMIN_TOKEN = os.environ.get('ADMIN_TEST_TOKEN', 'admin_test_session_token_001')
+BUYER_TOKEN = os.environ.get('BUYER_TEST_TOKEN', 'buyer_test_session_token_001')
 
 
 @pytest.fixture(scope="session")

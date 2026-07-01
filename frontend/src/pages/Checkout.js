@@ -8,6 +8,7 @@ import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 
 const TURNSTILE_SITE_KEY = process.env.REACT_APP_TURNSTILE_SITE_KEY;
+const TURNSTILE_OPTIONS = { theme: "light" };
 
 export default function Checkout() {
   const { user, loading: authLoading, login } = useAuth();
@@ -156,7 +157,7 @@ export default function Checkout() {
               <div className="mt-5 flex justify-center" data-testid="checkout-turnstile">
                 <Turnstile
                   siteKey={TURNSTILE_SITE_KEY}
-                  options={{ theme: "light" }}
+                  options={TURNSTILE_OPTIONS}
                   onSuccess={(token) => setCaptchaToken(token)}
                   onExpire={() => setCaptchaToken(null)}
                   onError={() => setCaptchaToken(null)}
