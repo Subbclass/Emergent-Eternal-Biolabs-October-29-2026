@@ -35,7 +35,7 @@ function ProductCard({ p, i, onAdd }) {
         <div>
           <p className="text-xs tracking-[0.2em] uppercase font-semibold text-[#8C7B6B] mb-1">{p.category}</p>
           <h3 className="font-product text-sm sm:text-base uppercase tracking-wider text-[#1A1A1A]">
-            {p.name} <span className="text-[#6E675F] text-xs">{p.dosage}</span>
+            {p.name} <span className="normal-case text-[#6E675F] text-xs">{p.dosage}</span>
           </h3>
           <p className="text-base text-[#1A1A1A] font-medium mt-1" data-testid={`product-price-${p.id}`}>
             ${p.price.toFixed(2)} <span className="text-xs text-[#6E675F]">CAD</span>
