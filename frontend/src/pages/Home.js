@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Plus, Star } from "lucide-react";
+import { ArrowRight, Plus, Star, BadgeCheck } from "lucide-react";
 import { toast } from "sonner";
 import api from "../lib/api";
 import { useCart } from "../context/CartContext";
@@ -22,6 +22,9 @@ function ProductCard({ p, i, onAdd }) {
             <Star className="w-3 h-3 fill-white" /> Best Seller
           </span>
         )}
+        <span className="absolute top-3 right-3 inline-flex items-center gap-1 bg-white/90 backdrop-blur text-[#2D6A4F] text-[10px] tracking-[0.12em] uppercase font-semibold px-2.5 py-1 rounded-full border border-[#DDD7CF]" data-testid={`lab-certified-badge-${p.id}`}>
+          <BadgeCheck className="w-3 h-3" /> Lab Certified
+        </span>
         {!p.in_stock && (
           <div className="absolute inset-0 bg-white/70 flex items-center justify-center">
             <span className="text-xs tracking-[0.2em] uppercase font-semibold text-[#6E675F]">Out of Stock</span>

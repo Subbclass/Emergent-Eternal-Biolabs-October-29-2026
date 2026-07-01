@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, HTTPException, Request, Response, Depends
+from fastapi import FastAPI, APIRouter, HTTPException, Request, Response, Depends, UploadFile, File
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -6,6 +6,7 @@ import os
 import uuid
 import logging
 import httpx
+import requests
 from pathlib import Path
 from pydantic import BaseModel, Field
 from typing import List, Optional
@@ -20,6 +21,51 @@ db = client[os.environ['DB_NAME']]
 
 ADMIN_EMAILS = [e.strip().lower() for e in os.environ.get('ADMIN_EMAILS', '').split(',') if e.strip()]
 AUTH_SESSION_URL = "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data"
+
+# ---------- Object storage ----------
+STORAGE_URL = "https://integrations.emergentagent.com/objstore/api/v1/storage"
+EMERGENT_KEY = os.environ.get("EMERGENT_LLM_KEY")
+APP_NAME = "eternal-biolabs"
+MIME_TYPES = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png",
+              "gif": "image/gif", "webp": "image/webp", "pdf": "application/pdf"}
+storage_key = None
+
+def init_storage():
+    global storage_key
+    if storage_key:
+        return storage_key
+    resp = requests.post(f"{STORAGE_URL}/init", json={"emergent_key": EMERGENT_KEY}, timeout=30)
+    resp.raise_for_status()
+    storage_key = resp.json()["storage_key"]
+    return storage_key
+
+def put_object(path: str, data: bytes, content_type: str) -> dict:
+    key = init_storage()
+    resp = requests.put(f"{STORAGE_URL}/objects/{path}",
+                        headers={"X-Storage-Key": key, "Content-Type": content_type},
+                        data=data, timeout=120)
+    if resp.status_code == 403:
+        global storage_key
+        storage_key = None
+        key = init_storage()
+        resp = requests.put(f"{STORAGE_URL}/objects/{path}",
+                            headers={"X-Storage-Key": key, "Content-Type": content_type},
+                            data=data, timeout=120)
+    resp.raise_for_status()
+    return resp.json()
+
+def get_object(path: str):
+    key = init_storage()
+    resp = requests.get(f"{STORAGE_URL}/objects/{path}",
+                        headers={"X-Storage-Key": key}, timeout=60)
+    if resp.status_code == 403:
+        global storage_key
+        storage_key = None
+        key = init_storage()
+        resp = requests.get(f"{STORAGE_URL}/objects/{path}",
+                            headers={"X-Storage-Key": key}, timeout=60)
+    resp.raise_for_status()
+    return resp.content, resp.headers.get("Content-Type", "application/octet-stream")
 
 app = FastAPI()
 api_router = APIRouter(prefix="/api")
@@ -43,8 +89,10 @@ class Product(BaseModel):
     dosage: str = ""
     price: float
     image_url: str
+    lab_result_url: Optional[str] = None
     description: str = ""
     in_stock: bool = True
+    stock_quantity: int = 0
     featured: bool = False
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
@@ -54,9 +102,14 @@ class ProductCreate(BaseModel):
     dosage: str = ""
     price: float
     image_url: str
+    lab_result_url: Optional[str] = None
     description: str = ""
-    in_stock: bool = True
+    stock_quantity: int = 0
     featured: bool = False
+
+class StockAdjust(BaseModel):
+    delta: Optional[int] = None
+    set_to: Optional[int] = None
 
 class StoreSettings(BaseModel):
     etransfer_email: str
@@ -195,15 +248,36 @@ async def get_product(product_id: str):
 
 @api_router.post("/admin/products", response_model=Product)
 async def create_product(body: ProductCreate, admin: User = Depends(require_admin)):
-    product = Product(**body.model_dump())
+    data = body.model_dump()
+    data["in_stock"] = data.get("stock_quantity", 0) > 0
+    product = Product(**data)
     await db.products.insert_one(product.model_dump())
     return product
 
 @api_router.put("/admin/products/{product_id}", response_model=Product)
 async def update_product(product_id: str, body: ProductCreate, admin: User = Depends(require_admin)):
-    result = await db.products.update_one({"id": product_id}, {"$set": body.model_dump()})
+    data = body.model_dump()
+    data["in_stock"] = data.get("stock_quantity", 0) > 0
+    result = await db.products.update_one({"id": product_id}, {"$set": data})
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Product not found")
+    doc = await db.products.find_one({"id": product_id}, {"_id": 0})
+    return Product(**doc)
+
+@api_router.put("/admin/products/{product_id}/stock", response_model=Product)
+async def adjust_stock(product_id: str, body: StockAdjust, admin: User = Depends(require_admin)):
+    doc = await db.products.find_one({"id": product_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Product not found")
+    current = doc.get("stock_quantity", 0)
+    if body.set_to is not None:
+        new_qty = max(0, body.set_to)
+    elif body.delta is not None:
+        new_qty = max(0, current + body.delta)
+    else:
+        raise HTTPException(status_code=400, detail="Provide delta or set_to")
+    await db.products.update_one({"id": product_id},
+                                 {"$set": {"stock_quantity": new_qty, "in_stock": new_qty > 0}})
     doc = await db.products.find_one({"id": product_id}, {"_id": 0})
     return Product(**doc)
 
@@ -213,6 +287,42 @@ async def delete_product(product_id: str, admin: User = Depends(require_admin)):
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Product not found")
     return {"message": "Deleted"}
+
+
+# ---------- File upload / serving ----------
+@api_router.post("/admin/upload")
+async def upload_file(file: UploadFile = File(...), admin: User = Depends(require_admin)):
+    ext = file.filename.split(".")[-1].lower() if "." in file.filename else "bin"
+    if ext not in MIME_TYPES:
+        raise HTTPException(status_code=400, detail="Unsupported file type")
+    path = f"{APP_NAME}/uploads/{uuid.uuid4().hex}.{ext}"
+    data = await file.read()
+    content_type = MIME_TYPES.get(ext, file.content_type or "application/octet-stream")
+    try:
+        result = put_object(path, data, content_type)
+    except Exception as e:
+        logger.error(f"Upload failed: {e}")
+        raise HTTPException(status_code=502, detail="Upload failed")
+    stored_path = result["path"]
+    await db.files.insert_one({
+        "id": str(uuid.uuid4()), "storage_path": stored_path,
+        "original_filename": file.filename, "content_type": content_type,
+        "size": result.get("size"), "is_deleted": False,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    })
+    return {"path": stored_path, "url_path": f"/api/files/{stored_path}"}
+
+@api_router.get("/files/{path:path}")
+async def serve_file(path: str):
+    record = await db.files.find_one({"storage_path": path, "is_deleted": False}, {"_id": 0})
+    if not record:
+        raise HTTPException(status_code=404, detail="File not found")
+    try:
+        data, content_type = get_object(path)
+    except Exception:
+        raise HTTPException(status_code=404, detail="File not found")
+    return Response(content=data, media_type=record.get("content_type", content_type),
+                    headers={"Cache-Control": "public, max-age=86400"})
 
 
 # ---------- Settings ----------
@@ -277,12 +387,20 @@ async def update_order_status(order_id: str, body: StatusUpdate, admin: User = D
     valid = ["pending", "verified", "shipped", "completed", "cancelled"]
     if body.status not in valid:
         raise HTTPException(status_code=400, detail="Invalid status")
-    update = {"status": body.status}
-    if body.status == "verified":
-        update["verified_at"] = datetime.now(timezone.utc).isoformat()
-    result = await db.orders.update_one({"id": order_id}, {"$set": update})
-    if result.matched_count == 0:
+    existing = await db.orders.find_one({"id": order_id}, {"_id": 0})
+    if not existing:
         raise HTTPException(status_code=404, detail="Order not found")
+    update = {"status": body.status}
+    if body.status == "verified" and existing.get("status") != "verified":
+        update["verified_at"] = datetime.now(timezone.utc).isoformat()
+        # Decrement inventory on payment verification
+        for item in existing.get("items", []):
+            prod = await db.products.find_one({"id": item["product_id"]}, {"_id": 0})
+            if prod:
+                new_qty = max(0, prod.get("stock_quantity", 0) - item.get("quantity", 0))
+                await db.products.update_one({"id": item["product_id"]},
+                                             {"$set": {"stock_quantity": new_qty, "in_stock": new_qty > 0}})
+    await db.orders.update_one({"id": order_id}, {"$set": update})
     doc = await db.orders.find_one({"id": order_id}, {"_id": 0})
     return Order(**doc)
 
@@ -355,11 +473,17 @@ BEST_SELLERS = {
 
 @app.on_event("startup")
 async def seed_data():
+    try:
+        init_storage()
+        logger.info("Storage initialized")
+    except Exception as e:
+        logger.error(f"Storage init failed: {e}")
     if await db.products.count_documents({}) == 0:
         docs = []
         for i, (name, cat, dosage, price, desc) in enumerate(SEED_PRODUCTS):
             docs.append(Product(name=name, category=cat, dosage=dosage, price=price,
                                 image_url=VIAL_IMAGES[i % len(VIAL_IMAGES)], description=desc,
+                                stock_quantity=25, in_stock=True,
                                 featured=(name, dosage) in BEST_SELLERS).model_dump())
         await db.products.insert_many(docs)
     if not await db.settings.find_one({"key": "store_settings"}):

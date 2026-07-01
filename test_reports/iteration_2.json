@@ -1,0 +1,45 @@
+{
+  "summary": "Iteration 2 testing (inventory tracking, Lab Certified badges, lab-result toggle, object-storage upload). Backend: 20/20 new pytest tests pass; combined suite 45/46 (1 pre-existing category-name test bug in backend_test.py unrelated to iter2). Frontend: All new UI features validated via Playwright — 45 Lab Certified badges on home + 17 Best Seller badges; product-detail-lab-certified badge; See Lab Results toggles the image between product photo and lab-result image (both directions); no-lab product shows lab-results-pending and hides the button; admin Products tab shows +/- and +10 inventory controls that update qty+status live; Add Product dialog exposes image-upload, lab-upload, stock, and Best Seller switch; setting a product's stock to 0 renders the OUT OF STOCK overlay on the card and out-of-stock-label on detail with no Add to Cart button. All test stocks restored to 25.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "N/A - backend_test.py", "issue": "Pre-existing TestPublicCatalog.test_filter_recovery uses category='Recovery' but actual seeded category is 'Recovery & Healing' — test asserts len>=1 and gets 0. Not an iter2 regression; existed before this iteration. Fix by updating the test string to 'Recovery & Healing'."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Admin dialog", "issues": ["React DevTools console warning: 'Missing Description or aria-describedby for DialogContent' on the product Add/Edit dialog. Minor accessibility warning — not blocking."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration2.py",
+    "/app/backend/tests/backend_test.py",
+    "/app/test_reports/pytest/iter2_results.xml",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "(Optional) Fix pre-existing test bug in /app/backend/tests/backend_test.py TestPublicCatalog.test_filter_recovery — change category filter to 'Recovery & Healing' to match seeded data.",
+    "(Optional accessibility) Add DialogDescription or aria-describedby to the product Add/Edit DialogContent in AdminProducts.js to silence the Radix warning."
+  ],
+  "critical_code_review_comments": [
+    "server.py still uses deprecated @app.on_event('startup')/'shutdown') — FastAPI lifespan handlers are the modern equivalent (carry-over from iter1, non-blocking).",
+    "adjust_stock handles delta and set_to correctly and clamps at 0, but returns 400 only when BOTH fields are omitted; if both are provided, set_to wins silently. Consider an explicit 400 when both provided to avoid ambiguity.",
+    "update_order_status decrements inventory only when transitioning INTO 'verified' from non-verified — this is the correct idempotency check. Consider also restoring inventory if an order is moved from 'verified' -> 'cancelled' (currently not handled) so that cancellation frees stock.",
+    "serve_file: content_type falls back to record.get('content_type', content_type) — correct, but if the storage returns a generic octet-stream and the record content_type is missing, images won't render inline. Non-issue in current tests since upload writes content_type into files record."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration2.py (NEW - 20 tests)"
+  ],
+  "success_rate": {
+    "backend": "100% (20/20 new iter2 tests); combined suite 45/46 (97.8%) — one pre-existing category-name test bug unrelated to iter2",
+    "frontend": "100% on all iter2 features tested (badges, lab toggle, inventory buttons, add/edit dialog fields, out-of-stock UI)"
+  },
+  "test_credentials": "Admin: session_token=admin_test_session_token_001 (admin.tester@example.com). Buyer: session_token=buyer_test_session_token_001. As documented in /app/memory/test_credentials.md.",
+  "seed_data_creation": "Tests created and cleaned up one TEST_Iter2_Peptide product. Backend tests briefly set stock to 0/small numbers on non-lab products then restored to 25. A file was uploaded to Emergent object storage for the /admin/upload test (kept — file is a 1x1 PNG). All 37 seeded products confirmed at stock_quantity=25 after test completion.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "iter2 backend tests live at /app/backend/tests/test_iteration2.py; run with `pytest backend/tests/ -v`. Use LAB_PRODUCT_ID=8eb1ae6b-9519-4c1a-bc23-40ce14b2b10b for lab-results toggle tests (Retatrutide 10mg — has lab_result_url populated). Admin Products tab requires clicking the Products tab (default tab is Orders) before inventory testid selectors are in DOM — wait for '[data-testid^=\"admin-stock-decrease-\"]' after tab click. Storefront OUT OF STOCK overlay uses uppercase CSS text-transform (innerText comparison must be case-insensitive or check via visual/testid).",
+  "rca of the issue": "N/A — no bugs found in iter2 features. Object storage (Emergent objstore) integration is real and functional; uploaded PNG served publicly at /api/files/<path> with image/png content-type."
+}

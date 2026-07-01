@@ -1,6 +1,6 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2 } from "lucide-react";
+import { Plus, Pencil, Trash2, Minus, Upload, FlaskConical } from "lucide-react";
 import api from "../../lib/api";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
 import { Button } from "../../components/ui/button";
@@ -12,7 +12,56 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "../../components/ui/dialog";
 
-const EMPTY = { name: "", category: "", dosage: "", price: "", image_url: "", description: "", in_stock: true, featured: false };
+const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
+const EMPTY = { name: "", category: "", dosage: "", price: "", image_url: "", lab_result_url: "", description: "", stock_quantity: 0, featured: false };
+
+const uploadFile = async (file) => {
+  const fd = new FormData();
+  fd.append("file", file);
+  const { data } = await api.post("/admin/upload", fd, { headers: { "Content-Type": "multipart/form-data" } });
+  return `${BACKEND_URL}${data.url_path}`;
+};
+
+function ImageUploader({ value, onChange, testid, label }) {
+  const inputRef = useRef(null);
+  const [uploading, setUploading] = useState(false);
+
+  const handleFile = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    try {
+      const url = await uploadFile(file);
+      onChange(url);
+      toast.success(`${label} uploaded`);
+    } catch {
+      toast.error(`Failed to upload ${label.toLowerCase()}`);
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <div className="flex items-center gap-3">
+      {value ? (
+        <img src={value} alt={label} className="w-14 h-14 rounded object-cover border border-[#DDD7CF]" />
+      ) : (
+        <div className="w-14 h-14 rounded bg-[#EFEBE6] border border-dashed border-[#DDD7CF] flex items-center justify-center text-[#8C7B6B]">
+          <FlaskConical className="w-5 h-5" />
+        </div>
+      )}
+      <input ref={inputRef} type="file" accept="image/*" className="hidden" data-testid={testid} onChange={handleFile} />
+      <Button type="button" variant="outline" size="sm" disabled={uploading} onClick={() => inputRef.current?.click()}>
+        <Upload className="w-4 h-4 mr-1" /> {uploading ? "Uploading…" : value ? "Replace" : "Upload"}
+      </Button>
+      {value && (
+        <button type="button" className="text-xs text-red-600 hover:underline" onClick={() => onChange("")}>
+          Remove
+        </button>
+      )}
+    </div>
+  );
+}
 
 export const AdminProducts = () => {
   const [products, setProducts] = useState([]);
@@ -30,17 +79,25 @@ export const AdminProducts = () => {
   const openCreate = () => { setEditing(null); setForm(EMPTY); setOpen(true); };
   const openEdit = (p) => {
     setEditing(p);
-    setForm({ name: p.name, category: p.category, dosage: p.dosage, price: String(p.price), image_url: p.image_url, description: p.description, in_stock: p.in_stock, featured: !!p.featured });
+    setForm({
+      name: p.name, category: p.category, dosage: p.dosage, price: String(p.price),
+      image_url: p.image_url, lab_result_url: p.lab_result_url || "", description: p.description,
+      stock_quantity: p.stock_quantity ?? 0, featured: !!p.featured,
+    });
     setOpen(true);
   };
 
   const save = async () => {
     if (!form.name || !form.category || !form.price || !form.image_url) {
-      toast.error("Name, category, price and image URL are required");
+      toast.error("Name, category, price and product image are required");
       return;
     }
     setSaving(true);
-    const payload = { ...form, price: parseFloat(form.price) };
+    const payload = {
+      ...form, price: parseFloat(form.price),
+      stock_quantity: parseInt(form.stock_quantity, 10) || 0,
+      lab_result_url: form.lab_result_url || null,
+    };
     try {
       if (editing) {
         await api.put(`/admin/products/${editing.id}`, payload);
@@ -69,12 +126,21 @@ export const AdminProducts = () => {
     }
   };
 
+  const adjustStock = async (p, delta) => {
+    try {
+      const { data } = await api.put(`/admin/products/${p.id}/stock`, { delta });
+      setProducts((prev) => prev.map((x) => (x.id === p.id ? data : x)));
+    } catch {
+      toast.error("Failed to adjust inventory");
+    }
+  };
+
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
   return (
     <div>
       <div className="flex justify-end mb-6">
-        <Button data-testid="admin-add-product-button" onClick={openCreate} className="bg-[#8C7B6B] text-[#1A1A1A] hover:bg-[#75665A]">
+        <Button data-testid="admin-add-product-button" onClick={openCreate} className="bg-[#8C7B6B] text-white hover:bg-[#75665A]">
           <Plus className="w-4 h-4 mr-1" /> Add Product
         </Button>
       </div>
@@ -85,9 +151,9 @@ export const AdminProducts = () => {
             <TableRow>
               <TableHead>Product</TableHead>
               <TableHead>Category</TableHead>
-              <TableHead>Dosage</TableHead>
               <TableHead>Price</TableHead>
-              <TableHead>Stock</TableHead>
+              <TableHead>Inventory</TableHead>
+              <TableHead>Status</TableHead>
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
@@ -97,14 +163,27 @@ export const AdminProducts = () => {
                 <TableCell>
                   <div className="flex items-center gap-3">
                     <img src={p.image_url} alt={p.name} className="w-10 h-10 rounded object-cover" />
-                    <span className="font-medium">{p.name}</span>
+                    <span className="font-medium">{p.name} <span className="text-[#6E675F] font-normal">{p.dosage}</span></span>
                   </div>
                 </TableCell>
                 <TableCell className="text-[#6E675F]">{p.category}</TableCell>
-                <TableCell className="text-[#6E675F]">{p.dosage}</TableCell>
                 <TableCell className="font-medium">${p.price.toFixed(2)}</TableCell>
                 <TableCell>
-                  <span className={`text-xs font-semibold px-2 py-1 rounded-full ${p.in_stock ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-800"}`}>
+                  <div className="flex items-center gap-1">
+                    <Button size="icon" variant="outline" className="h-7 w-7" data-testid={`admin-stock-decrease-${p.id}`} onClick={() => adjustStock(p, -1)}>
+                      <Minus className="w-3.5 h-3.5" />
+                    </Button>
+                    <span className="w-9 text-center font-semibold tabular-nums" data-testid={`admin-stock-qty-${p.id}`}>{p.stock_quantity ?? 0}</span>
+                    <Button size="icon" variant="outline" className="h-7 w-7" data-testid={`admin-stock-increase-${p.id}`} onClick={() => adjustStock(p, 1)}>
+                      <Plus className="w-3.5 h-3.5" />
+                    </Button>
+                    <Button size="sm" variant="ghost" className="ml-1 text-xs text-[#8C7B6B]" data-testid={`admin-stock-add10-${p.id}`} onClick={() => adjustStock(p, 10)}>
+                      +10
+                    </Button>
+                  </div>
+                </TableCell>
+                <TableCell>
+                  <span className={`text-xs font-semibold px-2 py-1 rounded-full ${p.in_stock ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-800"}`} data-testid={`admin-stock-status-${p.id}`}>
                     {p.in_stock ? "In Stock" : "Out of Stock"}
                   </span>
                 </TableCell>
@@ -125,7 +204,7 @@ export const AdminProducts = () => {
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-lg" data-testid="admin-product-dialog">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto" data-testid="admin-product-dialog">
           <DialogHeader>
             <DialogTitle className="font-display text-lg uppercase tracking-wide">{editing ? "Edit Product" : "Add Product"}</DialogTitle>
           </DialogHeader>
@@ -137,41 +216,48 @@ export const AdminProducts = () => {
               </div>
               <div>
                 <Label htmlFor="p-category">Category</Label>
-                <Input id="p-category" data-testid="product-form-category" value={form.category} onChange={set("category")} className="mt-1" placeholder="e.g. Recovery" />
+                <Input id="p-category" data-testid="product-form-category" value={form.category} onChange={set("category")} className="mt-1" placeholder="e.g. Weight Loss" />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-3 gap-4">
               <div>
                 <Label htmlFor="p-dosage">Dosage</Label>
-                <Input id="p-dosage" data-testid="product-form-dosage" value={form.dosage} onChange={set("dosage")} className="mt-1" placeholder="e.g. 5mg" />
+                <Input id="p-dosage" data-testid="product-form-dosage" value={form.dosage} onChange={set("dosage")} className="mt-1" placeholder="e.g. 10mg" />
               </div>
               <div>
                 <Label htmlFor="p-price">Price (CAD)</Label>
                 <Input id="p-price" data-testid="product-form-price" type="number" step="0.01" value={form.price} onChange={set("price")} className="mt-1" />
               </div>
+              <div>
+                <Label htmlFor="p-qty">Inventory</Label>
+                <Input id="p-qty" data-testid="product-form-stock" type="number" min="0" value={form.stock_quantity} onChange={set("stock_quantity")} className="mt-1" />
+              </div>
             </div>
             <div>
-              <Label htmlFor="p-image">Image URL</Label>
-              <Input id="p-image" data-testid="product-form-image" value={form.image_url} onChange={set("image_url")} className="mt-1" />
+              <Label>Product Image</Label>
+              <div className="mt-1">
+                <ImageUploader value={form.image_url} onChange={(url) => setForm((f) => ({ ...f, image_url: url }))} testid="product-form-image-upload" label="Product image" />
+              </div>
+            </div>
+            <div>
+              <Label>Lab Result Report (shown via "See Lab Results")</Label>
+              <div className="mt-1">
+                <ImageUploader value={form.lab_result_url} onChange={(url) => setForm((f) => ({ ...f, lab_result_url: url }))} testid="product-form-lab-upload" label="Lab result" />
+              </div>
             </div>
             <div>
               <Label htmlFor="p-desc">Description</Label>
               <Textarea id="p-desc" data-testid="product-form-description" value={form.description} onChange={set("description")} className="mt-1" rows={3} />
             </div>
-            <div className="flex items-center gap-6">
-              <div className="flex items-center gap-3">
-                <Switch id="p-stock" data-testid="product-form-instock" checked={form.in_stock} onCheckedChange={(v) => setForm((f) => ({ ...f, in_stock: v }))} />
-                <Label htmlFor="p-stock">In Stock</Label>
-              </div>
-              <div className="flex items-center gap-3">
-                <Switch id="p-featured" data-testid="product-form-featured" checked={form.featured} onCheckedChange={(v) => setForm((f) => ({ ...f, featured: v }))} />
-                <Label htmlFor="p-featured">Best Seller</Label>
-              </div>
+            <div className="flex items-center gap-3">
+              <Switch id="p-featured" data-testid="product-form-featured" checked={form.featured} onCheckedChange={(v) => setForm((f) => ({ ...f, featured: v }))} />
+              <Label htmlFor="p-featured">Best Seller</Label>
             </div>
+            <p className="text-xs text-[#6E675F]">Stock status is automatic: a product shows "Out of Stock" when inventory reaches 0.</p>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button data-testid="product-form-save-button" onClick={save} disabled={saving} className="bg-[#8C7B6B] text-[#1A1A1A] hover:bg-[#75665A]">
+            <Button data-testid="product-form-save-button" onClick={save} disabled={saving} className="bg-[#8C7B6B] text-white hover:bg-[#75665A]">
               {saving ? "Saving…" : "Save Product"}
             </Button>
           </DialogFooter>
