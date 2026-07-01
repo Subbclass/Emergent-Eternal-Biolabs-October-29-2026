@@ -302,8 +302,8 @@ SEED_PRODUCTS = [
 
 DEFAULT_SETTINGS = {
     "key": "store_settings",
-    "etransfer_email": "payments@solarapeptides.com",
-    "etransfer_name": "Solara Peptides",
+    "etransfer_email": "payments@eternalbiolabs.com",
+    "etransfer_name": "Eternal Biolabs",
     "instructions": "Send an Interac e-Transfer for the EXACT order total from the same email address used on your account. Include your order number in the transfer message. Orders are verified and shipped within 24 hours of payment receipt.",
 }
 

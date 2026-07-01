@@ -1,4 +1,9 @@
-# PRD — Solara Peptides (Online Store)
+# PRD — Eternal Biolabs (Online Store)
+
+## Brand (updated 2026-07-01 from user's label sample)
+- Name: Eternal Biolabs. Logo: EB monogram (cropped from user asset → /app/frontend/public/eb-logo.png, transparent bg)
+- Colors: warm off-white #F7F5F2 bg, charcoal #1A1A1A text, metallic taupe #8C7B6B accent (replaced gold), borders #DDD7CF
+- Fonts: Michroma (display/headings, uppercase tracked) + Outfit (body). Sunburst background kept, tinted taupe.
 
 ## Original Problem Statement
 "Online Store" — clarified with user: peptides store, Emergent-managed Google social login, payment via Interac e-Transfer instructions on checkout (editable in admin), admin panel with product CRUD + pending-order verification (match dollar amount + sender email), light theme with gold highlights and sunburst background.

@@ -74,12 +74,12 @@ export const AdminProducts = () => {
   return (
     <div>
       <div className="flex justify-end mb-6">
-        <Button data-testid="admin-add-product-button" onClick={openCreate} className="bg-[#D4AF37] text-[#1A1A1A] hover:bg-[#C5A028]">
+        <Button data-testid="admin-add-product-button" onClick={openCreate} className="bg-[#8C7B6B] text-[#1A1A1A] hover:bg-[#75665A]">
           <Plus className="w-4 h-4 mr-1" /> Add Product
         </Button>
       </div>
 
-      <div className="border border-[#E0E0D8] rounded-lg bg-white overflow-x-auto">
+      <div className="border border-[#DDD7CF] rounded-lg bg-white overflow-x-auto">
         <Table data-testid="admin-products-table">
           <TableHeader>
             <TableRow>
@@ -100,8 +100,8 @@ export const AdminProducts = () => {
                     <span className="font-medium">{p.name}</span>
                   </div>
                 </TableCell>
-                <TableCell className="text-[#666660]">{p.category}</TableCell>
-                <TableCell className="text-[#666660]">{p.dosage}</TableCell>
+                <TableCell className="text-[#6E675F]">{p.category}</TableCell>
+                <TableCell className="text-[#6E675F]">{p.dosage}</TableCell>
                 <TableCell className="font-medium">${p.price.toFixed(2)}</TableCell>
                 <TableCell>
                   <span className={`text-xs font-semibold px-2 py-1 rounded-full ${p.in_stock ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-800"}`}>
@@ -127,7 +127,7 @@ export const AdminProducts = () => {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-lg" data-testid="admin-product-dialog">
           <DialogHeader>
-            <DialogTitle className="font-display text-2xl">{editing ? "Edit Product" : "Add Product"}</DialogTitle>
+            <DialogTitle className="font-display text-lg uppercase tracking-wide">{editing ? "Edit Product" : "Add Product"}</DialogTitle>
           </DialogHeader>
           <div className="grid gap-4 py-2">
             <div className="grid grid-cols-2 gap-4">
@@ -165,7 +165,7 @@ export const AdminProducts = () => {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button data-testid="product-form-save-button" onClick={save} disabled={saving} className="bg-[#D4AF37] text-[#1A1A1A] hover:bg-[#C5A028]">
+            <Button data-testid="product-form-save-button" onClick={save} disabled={saving} className="bg-[#8C7B6B] text-[#1A1A1A] hover:bg-[#75665A]">
               {saving ? "Saving…" : "Save Product"}
             </Button>
           </DialogFooter>

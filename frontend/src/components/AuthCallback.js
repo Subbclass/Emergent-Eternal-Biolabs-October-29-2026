@@ -29,10 +29,10 @@ export default function AuthCallback() {
   }, []);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#FCFCFA]" data-testid="auth-callback-loading">
+    <div className="min-h-screen flex items-center justify-center bg-[#F7F5F2]" data-testid="auth-callback-loading">
       <div className="text-center">
-        <div className="w-10 h-10 border-2 border-[#D4AF37] border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-        <p className="text-sm tracking-[0.2em] uppercase text-[#666660]">Signing you in…</p>
+        <div className="w-10 h-10 border-2 border-[#8C7B6B] border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+        <p className="text-sm tracking-[0.2em] uppercase text-[#6E675F]">Signing you in…</p>
       </div>
     </div>
   );

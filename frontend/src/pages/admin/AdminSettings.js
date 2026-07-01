@@ -39,15 +39,15 @@ export const AdminSettings = () => {
   if (loading) {
     return (
       <div className="flex justify-center py-20">
-        <div className="w-8 h-8 border-2 border-[#D4AF37] border-t-transparent rounded-full animate-spin" />
+        <div className="w-8 h-8 border-2 border-[#8C7B6B] border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
 
   return (
-    <div className="max-w-2xl border border-[#E0E0D8] rounded-lg bg-white p-8" data-testid="admin-settings-form">
-      <h2 className="font-display text-2xl tracking-tight text-[#1A1A1A] mb-2">E-Transfer Payment Settings</h2>
-      <p className="text-sm text-[#666660] mb-8">These details are shown to customers on the checkout and order confirmation pages.</p>
+    <div className="max-w-2xl border border-[#DDD7CF] rounded-lg bg-white p-8" data-testid="admin-settings-form">
+      <h2 className="font-display text-lg uppercase tracking-wide text-[#1A1A1A] mb-2">E-Transfer Payment Settings</h2>
+      <p className="text-sm text-[#6E675F] mb-8">These details are shown to customers on the checkout and order confirmation pages.</p>
 
       <div className="space-y-6">
         <div>
@@ -62,7 +62,7 @@ export const AdminSettings = () => {
           <Label htmlFor="s-instructions">Payment Instructions</Label>
           <Textarea id="s-instructions" data-testid="settings-instructions" value={form.instructions} onChange={set("instructions")} className="mt-1" rows={5} />
         </div>
-        <Button data-testid="settings-save-button" onClick={save} disabled={saving} className="bg-[#D4AF37] text-[#1A1A1A] hover:bg-[#C5A028]">
+        <Button data-testid="settings-save-button" onClick={save} disabled={saving} className="bg-[#8C7B6B] text-[#1A1A1A] hover:bg-[#75665A]">
           {saving ? "Saving…" : "Save Settings"}
         </Button>
       </div>
