@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import api from "../lib/api";
 import { useCart } from "../context/CartContext";
 
-const CATEGORIES = ["All", "Recovery", "Growth Hormone", "Metabolic", "Cosmetic", "Wellness"];
+const CATEGORIES = ["All", "Weight Loss", "Recovery & Healing", "Growth Hormone", "Skin & Anti-Aging", "Cognitive & Energy", "Hormone & Libido", "Supplies"];
 
 export default function Home() {
   const [products, setProducts] = useState([]);
