@@ -70,6 +70,45 @@ def get_object(path: str):
 app = FastAPI()
 api_router = APIRouter(prefix="/api")
 
+# ---------- Anti-bot protection ----------
+import time as _time
+from collections import defaultdict, deque
+
+TURNSTILE_SECRET_KEY = os.environ.get("TURNSTILE_SECRET_KEY", "").strip()
+TURNSTILE_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
+ORDER_MIN_SECONDS = 2.5          # min time on checkout before submitting
+ORDER_COOLDOWN_SECONDS = 30      # min gap between successful orders per user
+ORDER_RATE_LIMIT = 8             # max order attempts
+ORDER_RATE_WINDOW = 60           # per this many seconds (per user)
+_order_attempts = defaultdict(deque)   # user_id -> deque[timestamps]
+_last_order_at = {}                    # user_id -> timestamp
+
+def _rate_limited(user_id: str) -> bool:
+    now = _time.time()
+    dq = _order_attempts[user_id]
+    while dq and now - dq[0] > ORDER_RATE_WINDOW:
+        dq.popleft()
+    if len(dq) >= ORDER_RATE_LIMIT:
+        return True
+    dq.append(now)
+    return False
+
+async def verify_turnstile(token: Optional[str], remote_ip: Optional[str]) -> bool:
+    if not TURNSTILE_SECRET_KEY:
+        return True  # not configured yet -> skip (still protected by rate limit/honeypot/cooldown)
+    if not token:
+        return False
+    payload = {"secret": TURNSTILE_SECRET_KEY, "response": token}
+    if remote_ip:
+        payload["remoteip"] = remote_ip
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as hc:
+            resp = await hc.post(TURNSTILE_VERIFY_URL, data=payload)
+        return resp.status_code == 200 and resp.json().get("success", False)
+    except Exception as e:
+        logger.error(f"Turnstile verify failed: {e}")
+        return False
+
 
 # ---------- Models ----------
 class User(BaseModel):
@@ -122,6 +161,9 @@ class OrderItemIn(BaseModel):
 
 class OrderCreate(BaseModel):
     items: List[OrderItemIn]
+    turnstile_token: Optional[str] = None
+    elapsed_ms: Optional[int] = None
+    company: Optional[str] = ""  # honeypot: must stay empty
 
 class OrderItem(BaseModel):
     product_id: str
@@ -339,9 +381,28 @@ async def update_settings(body: StoreSettings, admin: User = Depends(require_adm
 
 # ---------- Orders ----------
 @api_router.post("/orders", response_model=Order)
-async def create_order(body: OrderCreate, user: User = Depends(get_current_user)):
+async def create_order(body: OrderCreate, request: Request, user: User = Depends(get_current_user)):
     if not body.items:
         raise HTTPException(status_code=400, detail="Cart is empty")
+    # Honeypot: hidden field must remain empty
+    if body.company:
+        raise HTTPException(status_code=400, detail="Order rejected")
+    # Minimum time on checkout (traps instant automated submissions)
+    if body.elapsed_ms is not None and body.elapsed_ms < ORDER_MIN_SECONDS * 1000:
+        raise HTTPException(status_code=400, detail="Please take a moment to review your order and try again.")
+    # Per-user rate limiting
+    if _rate_limited(user.user_id):
+        raise HTTPException(status_code=429, detail="Too many attempts. Please wait a minute and try again.")
+    # Cooldown between successful orders
+    last = _last_order_at.get(user.user_id)
+    if last and _time.time() - last < ORDER_COOLDOWN_SECONDS:
+        wait = int(ORDER_COOLDOWN_SECONDS - (_time.time() - last))
+        raise HTTPException(status_code=429, detail=f"Please wait {wait}s before placing another order.")
+    # Cloudflare Turnstile CAPTCHA (skipped until keys configured)
+    remote_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else None)
+    if not await verify_turnstile(body.turnstile_token, remote_ip):
+        raise HTTPException(status_code=400, detail="Human verification failed. Please try again.")
+
     items = []
     total = 0.0
     for it in body.items:
@@ -360,6 +421,7 @@ async def create_order(body: OrderCreate, user: User = Depends(get_current_user)
         created_at=datetime.now(timezone.utc).isoformat()
     )
     await db.orders.insert_one(order.model_dump())
+    _last_order_at[user.user_id] = _time.time()
     return order
 
 @api_router.get("/orders/my", response_model=List[Order])

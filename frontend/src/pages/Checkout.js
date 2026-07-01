@@ -1,16 +1,22 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { Mail, ShieldCheck, ArrowRight } from "lucide-react";
+import { Turnstile } from "@marsidev/react-turnstile";
 import { toast } from "sonner";
 import api from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
+
+const TURNSTILE_SITE_KEY = process.env.REACT_APP_TURNSTILE_SITE_KEY;
 
 export default function Checkout() {
   const { user, loading: authLoading, login } = useAuth();
   const { items, total, clearCart } = useCart();
   const [settings, setSettings] = useState(null);
   const [placing, setPlacing] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState(null);
+  const [honeypot, setHoneypot] = useState("");
+  const mountedAt = useRef(Date.now());
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -18,10 +24,17 @@ export default function Checkout() {
   }, []);
 
   const placeOrder = async () => {
+    if (TURNSTILE_SITE_KEY && !captchaToken) {
+      toast.error("Please complete the human verification.");
+      return;
+    }
     setPlacing(true);
     try {
       const { data } = await api.post("/orders", {
         items: items.map((i) => ({ product_id: i.product_id, quantity: i.quantity })),
+        turnstile_token: captchaToken,
+        elapsed_ms: Date.now() - mountedAt.current,
+        company: honeypot,
       });
       clearCart();
       navigate(`/order/${data.id}`);
@@ -126,16 +139,41 @@ export default function Checkout() {
               <span className="text-sm font-semibold text-[#1A1A1A]">Total</span>
               <span className="text-2xl font-medium text-[#1A1A1A]" data-testid="checkout-total">${total.toFixed(2)} CAD</span>
             </div>
+
+            {/* Honeypot: hidden from real users; bots that fill it are rejected */}
+            <input
+              type="text"
+              name="company"
+              tabIndex={-1}
+              autoComplete="off"
+              value={honeypot}
+              onChange={(e) => setHoneypot(e.target.value)}
+              aria-hidden="true"
+              style={{ position: "absolute", left: "-9999px", width: 1, height: 1, opacity: 0 }}
+            />
+
+            {TURNSTILE_SITE_KEY && (
+              <div className="mt-5 flex justify-center" data-testid="checkout-turnstile">
+                <Turnstile
+                  siteKey={TURNSTILE_SITE_KEY}
+                  options={{ theme: "light" }}
+                  onSuccess={(token) => setCaptchaToken(token)}
+                  onExpire={() => setCaptchaToken(null)}
+                  onError={() => setCaptchaToken(null)}
+                />
+              </div>
+            )}
+
             <button
               data-testid="place-order-button"
               onClick={placeOrder}
-              disabled={placing}
-              className="w-full mt-6 inline-flex items-center justify-center gap-2 bg-[#8C7B6B] text-[#1A1A1A] text-xs tracking-[0.15em] uppercase font-semibold px-8 py-4 rounded-full hover:bg-[#75665A] transition-colors disabled:opacity-60"
+              disabled={placing || (TURNSTILE_SITE_KEY && !captchaToken)}
+              className="w-full mt-6 inline-flex items-center justify-center gap-2 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-8 py-4 rounded-full hover:bg-[#75665A] transition-colors disabled:opacity-60"
             >
               {placing ? "Placing Order…" : <>Place Order <ArrowRight className="w-4 h-4" /></>}
             </button>
-            <p className="text-xs text-[#6E675F] mt-4 text-center">
-              Your order stays pending until we receive your matching e-Transfer.
+            <p className="text-xs text-[#6E675F] mt-4 text-center flex items-center justify-center gap-1">
+              <ShieldCheck className="w-3.5 h-3.5" /> Protected checkout · order stays pending until your e-Transfer is received.
             </p>
           </div>
         </div>
