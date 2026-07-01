@@ -45,6 +45,7 @@ class Product(BaseModel):
     image_url: str
     description: str = ""
     in_stock: bool = True
+    featured: bool = False
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
 class ProductCreate(BaseModel):
@@ -55,6 +56,7 @@ class ProductCreate(BaseModel):
     image_url: str
     description: str = ""
     in_stock: bool = True
+    featured: bool = False
 
 class StoreSettings(BaseModel):
     etransfer_email: str
@@ -175,8 +177,12 @@ async def logout(request: Request, response: Response):
 
 # ---------- Products ----------
 @api_router.get("/products", response_model=List[Product])
-async def list_products(category: Optional[str] = None):
-    query = {"category": category} if category else {}
+async def list_products(category: Optional[str] = None, featured: Optional[bool] = None):
+    query = {}
+    if category:
+        query["category"] = category
+    if featured is not None:
+        query["featured"] = featured
     docs = await db.products.find(query, {"_id": 0}).sort("created_at", 1).to_list(200)
     return [Product(**d) for d in docs]
 
@@ -341,13 +347,20 @@ DEFAULT_SETTINGS = {
     "instructions": "Send an Interac e-Transfer for the EXACT order total from the same email address used on your account. Include your order number in the transfer message. Orders are verified and shipped within 24 hours of payment receipt.",
 }
 
+BEST_SELLERS = {
+    ("Retatrutide", "10mg"), ("Tirzepatide", "10mg"), ("KLOW", "80mg"),
+    ("Wolverine (BPC-157 + TB-500)", "10mg + 10mg"), ("BPC-157", "10mg"),
+    ("GHK-Cu", "50mg"), ("MOTS-c", "10mg"), ("NAD+", "500mg"), ("Glutathione", "1500mg"),
+}
+
 @app.on_event("startup")
 async def seed_data():
     if await db.products.count_documents({}) == 0:
         docs = []
         for i, (name, cat, dosage, price, desc) in enumerate(SEED_PRODUCTS):
             docs.append(Product(name=name, category=cat, dosage=dosage, price=price,
-                                image_url=VIAL_IMAGES[i % len(VIAL_IMAGES)], description=desc).model_dump())
+                                image_url=VIAL_IMAGES[i % len(VIAL_IMAGES)], description=desc,
+                                featured=(name, dosage) in BEST_SELLERS).model_dump())
         await db.products.insert_many(docs)
     if not await db.settings.find_one({"key": "store_settings"}):
         await db.settings.insert_one(dict(DEFAULT_SETTINGS))

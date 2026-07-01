@@ -12,7 +12,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "../../components/ui/dialog";
 
-const EMPTY = { name: "", category: "", dosage: "", price: "", image_url: "", description: "", in_stock: true };
+const EMPTY = { name: "", category: "", dosage: "", price: "", image_url: "", description: "", in_stock: true, featured: false };
 
 export const AdminProducts = () => {
   const [products, setProducts] = useState([]);
@@ -30,7 +30,7 @@ export const AdminProducts = () => {
   const openCreate = () => { setEditing(null); setForm(EMPTY); setOpen(true); };
   const openEdit = (p) => {
     setEditing(p);
-    setForm({ name: p.name, category: p.category, dosage: p.dosage, price: String(p.price), image_url: p.image_url, description: p.description, in_stock: p.in_stock });
+    setForm({ name: p.name, category: p.category, dosage: p.dosage, price: String(p.price), image_url: p.image_url, description: p.description, in_stock: p.in_stock, featured: !!p.featured });
     setOpen(true);
   };
 
@@ -158,9 +158,15 @@ export const AdminProducts = () => {
               <Label htmlFor="p-desc">Description</Label>
               <Textarea id="p-desc" data-testid="product-form-description" value={form.description} onChange={set("description")} className="mt-1" rows={3} />
             </div>
-            <div className="flex items-center gap-3">
-              <Switch id="p-stock" data-testid="product-form-instock" checked={form.in_stock} onCheckedChange={(v) => setForm((f) => ({ ...f, in_stock: v }))} />
-              <Label htmlFor="p-stock">In Stock</Label>
+            <div className="flex items-center gap-6">
+              <div className="flex items-center gap-3">
+                <Switch id="p-stock" data-testid="product-form-instock" checked={form.in_stock} onCheckedChange={(v) => setForm((f) => ({ ...f, in_stock: v }))} />
+                <Label htmlFor="p-stock">In Stock</Label>
+              </div>
+              <div className="flex items-center gap-3">
+                <Switch id="p-featured" data-testid="product-form-featured" checked={form.featured} onCheckedChange={(v) => setForm((f) => ({ ...f, featured: v }))} />
+                <Label htmlFor="p-featured">Best Seller</Label>
+              </div>
             </div>
           </div>
           <DialogFooter>

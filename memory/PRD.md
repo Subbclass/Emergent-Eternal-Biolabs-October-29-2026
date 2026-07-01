@@ -26,6 +26,8 @@
 - Design: light theme, gold (#D4AF37), sunburst background, Cormorant Garamond + Outfit fonts
 
 ## Implemented (2026-07-01) — MVP complete, tested 100% (iteration_1.json)
+- Full catalog of 37 products (peptides + supplies) across 7 categories, prices from revivepeptides.ca (some estimated where not listed)
+- Best Sellers: `featured` flag on products, homepage Best Sellers row + admin "Best Seller" toggle, /api/products?featured=true
 - 10 seeded peptide products, category filter, product detail with qty selector
 - Cart page, checkout with e-transfer instruction panel, order placement (SP-XXXXXX numbers), confirmation page, My Orders
 - Emergent Google Auth (session exchange, /auth/me, logout), admin gating via `is_admin`
