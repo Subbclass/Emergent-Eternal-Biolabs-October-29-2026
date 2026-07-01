@@ -1,0 +1,44 @@
+# PRD — Solara Peptides (Online Store)
+
+## Original Problem Statement
+"Online Store" — clarified with user: peptides store, Emergent-managed Google social login, payment via Interac e-Transfer instructions on checkout (editable in admin), admin panel with product CRUD + pending-order verification (match dollar amount + sender email), light theme with gold highlights and sunburst background.
+
+## Architecture
+- FastAPI backend (port 8001, /api prefix) + MongoDB (motor) + React 19 frontend (CRA/craco, Tailwind, shadcn)
+- Auth: Emergent-managed Google OAuth. Sessions in `user_sessions` (httpOnly cookie `session_token`, 7-day expiry, Bearer fallback). Custom UUID `user_id`, all queries exclude `_id`.
+- Cart: client-side (localStorage) via CartContext. Order totals computed server-side.
+- Collections: users, user_sessions, products, orders, settings.
+
+## User Personas
+1. Researcher/buyer — browses catalog, adds to cart, checks out, pays by e-Transfer, tracks order status.
+2. Store admin — manages products, edits e-transfer settings, verifies pending orders by matching amount + sender email.
+
+## Core Requirements (static)
+- Product catalog (categories: Recovery, Growth Hormone, Metabolic, Cosmetic, Wellness), product detail, cart, checkout
+- E-transfer payment instructions on checkout/confirmation, editable in admin
+- Google login required for checkout (email used for payment matching)
+- Admin: product CRUD, order verification workflow (pending → verified → shipped → completed / cancelled), settings
+- Design: light theme, gold (#D4AF37), sunburst background, Cormorant Garamond + Outfit fonts
+
+## Implemented (2026-07-01) — MVP complete, tested 100% (iteration_1.json)
+- 10 seeded peptide products, category filter, product detail with qty selector
+- Cart page, checkout with e-transfer instruction panel, order placement (SP-XXXXXX numbers), confirmation page, My Orders
+- Emergent Google Auth (session exchange, /auth/me, logout), admin gating via `is_admin`
+- Admin panel: Orders tab (status filters, highlighted match email/amount, verify/ship/complete/cancel), Products CRUD dialog, E-Transfer Settings editor
+- Admin bootstrap: `ADMIN_EMAILS` env var in backend/.env (comma-separated Google emails)
+
+## Backlog (prioritized)
+- P0: User adds their real admin Google email to ADMIN_EMAILS and real e-transfer email in Admin → Settings
+- P1: Email notifications on order placed/verified (needs Resend/SendGrid key)
+- P1: Shipping address collection at checkout
+- P2: Product image upload (object storage) instead of URL field
+- P2: Order search + revenue stats in admin; shadcn AlertDialog for product delete
+- P2: Inventory quantity tracking (currently boolean in_stock)
+
+## Test Credentials
+See /app/memory/test_credentials.md (seeded admin + buyer session tokens).
+
+## Next Tasks
+1. Get user's admin Google email → add to ADMIN_EMAILS, restart backend
+2. User sets real e-transfer email/instructions via Admin → Settings
+3. P1 items above per user preference
