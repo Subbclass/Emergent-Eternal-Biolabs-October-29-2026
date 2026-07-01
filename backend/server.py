@@ -390,14 +390,23 @@ async def update_order_status(order_id: str, body: StatusUpdate, admin: User = D
     existing = await db.orders.find_one({"id": order_id}, {"_id": 0})
     if not existing:
         raise HTTPException(status_code=404, detail="Order not found")
+    prev = existing.get("status")
     update = {"status": body.status}
-    if body.status == "verified" and existing.get("status") != "verified":
+    if body.status == "verified" and prev != "verified":
         update["verified_at"] = datetime.now(timezone.utc).isoformat()
         # Decrement inventory on payment verification
         for item in existing.get("items", []):
             prod = await db.products.find_one({"id": item["product_id"]}, {"_id": 0})
             if prod:
                 new_qty = max(0, prod.get("stock_quantity", 0) - item.get("quantity", 0))
+                await db.products.update_one({"id": item["product_id"]},
+                                             {"$set": {"stock_quantity": new_qty, "in_stock": new_qty > 0}})
+    elif body.status == "cancelled" and prev in ("verified", "shipped", "completed"):
+        # Restore inventory when a paid order is cancelled
+        for item in existing.get("items", []):
+            prod = await db.products.find_one({"id": item["product_id"]}, {"_id": 0})
+            if prod:
+                new_qty = prod.get("stock_quantity", 0) + item.get("quantity", 0)
                 await db.products.update_one({"id": item["product_id"]},
                                              {"$set": {"stock_quantity": new_qty, "in_stock": new_qty > 0}})
     await db.orders.update_one({"id": order_id}, {"$set": update})

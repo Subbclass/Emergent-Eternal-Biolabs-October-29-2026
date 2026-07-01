@@ -28,6 +28,9 @@
 ## Implemented (2026-07-01) — MVP complete, tested 100% (iteration_1.json)
 - Full catalog of 37 products (peptides + supplies) across 7 categories, prices from revivepeptides.ca (some estimated where not listed)
 - Best Sellers: `featured` flag on products, homepage Best Sellers row + admin "Best Seller" toggle, /api/products?featured=true
+- Inventory tracking (iter2): stock_quantity per product, admin +/-/+10 controls + form field, auto Out-of-Stock at 0, decrement on order verify, restore on cancel
+- Object storage (Emergent objstore via EMERGENT_LLM_KEY): admin image upload for product photo + lab result; served publicly at /api/files/{path}
+- Lab Certified badge on all thumbnails + detail; "See Lab Results" toggles product image to uploaded lab report (iter2, tested 100% iteration_2.json)
 - 10 seeded peptide products, category filter, product detail with qty selector
 - Cart page, checkout with e-transfer instruction panel, order placement (SP-XXXXXX numbers), confirmation page, My Orders
 - Emergent Google Auth (session exchange, /auth/me, logout), admin gating via `is_admin`

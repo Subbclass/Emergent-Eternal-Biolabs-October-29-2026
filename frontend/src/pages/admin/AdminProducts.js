@@ -9,7 +9,7 @@ import { Textarea } from "../../components/ui/textarea";
 import { Label } from "../../components/ui/label";
 import { Switch } from "../../components/ui/switch";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from "../../components/ui/dialog";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
@@ -207,6 +207,7 @@ export const AdminProducts = () => {
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto" data-testid="admin-product-dialog">
           <DialogHeader>
             <DialogTitle className="font-display text-lg uppercase tracking-wide">{editing ? "Edit Product" : "Add Product"}</DialogTitle>
+            <DialogDescription>Manage product details, imagery, lab results, and inventory.</DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-2">
             <div className="grid grid-cols-2 gap-4">
