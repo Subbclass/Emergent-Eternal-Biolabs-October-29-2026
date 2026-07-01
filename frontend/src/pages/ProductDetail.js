@@ -65,7 +65,7 @@ export default function ProductDetail() {
 
         <div className="flex flex-col justify-center">
           <p className="text-xs tracking-[0.3em] uppercase font-semibold text-[#8C7B6B] mb-3">{product.category}</p>
-          <h1 className="font-display text-lg uppercase tracking-wide sm:text-3xl text-[#1A1A1A]" data-testid="product-detail-name">
+          <h1 className="font-product text-lg uppercase tracking-wide sm:text-3xl text-[#1A1A1A]" data-testid="product-detail-name">
             {product.name}
           </h1>
           <p className="text-lg text-[#6E675F] mt-2">{product.dosage} vial · Lyophilized</p>

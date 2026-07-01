@@ -29,7 +29,7 @@ export default function CartPage() {
               <img src={item.image_url} alt={item.name} className="w-full h-full object-cover" />
             </div>
             <div className="flex-1 min-w-0">
-              <h3 className="font-display text-sm uppercase tracking-wide text-[#1A1A1A] truncate">{item.name} <span className="text-[#6E675F] text-xs">{item.dosage}</span></h3>
+              <h3 className="font-product text-sm uppercase tracking-wide text-[#1A1A1A] truncate">{item.name} <span className="text-[#6E675F] text-xs">{item.dosage}</span></h3>
               <p className="text-sm text-[#6E675F]">${item.price.toFixed(2)} CAD each</p>
             </div>
             <div className="flex items-center border border-[#DDD7CF] rounded-full">
