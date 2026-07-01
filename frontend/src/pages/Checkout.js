@@ -131,7 +131,9 @@ export default function Checkout() {
             <div className="space-y-3">
               {items.map((i) => (
                 <div key={i.product_id} className="flex justify-between text-sm">
-                  <span className="text-[#1A1A1A]">{i.name} × {i.quantity}</span>
+                  <span className="text-[#1A1A1A]" data-testid={`checkout-summary-item-${i.product_id}`}>
+                    {i.name}{i.dosage ? ` ${i.dosage}` : ""} × {i.quantity}
+                  </span>
                   <span className="text-[#6E675F]">${(i.price * i.quantity).toFixed(2)}</span>
                 </div>
               ))}
