@@ -1,0 +1,90 @@
+import { useState, useEffect } from "react";
+import { useParams, Link } from "react-router-dom";
+import { CheckCircle2, Mail, Clock } from "lucide-react";
+import api from "../lib/api";
+import { StatusBadge } from "../components/StatusBadge";
+
+export default function OrderConfirmation() {
+  const { id } = useParams();
+  const [order, setOrder] = useState(null);
+  const [settings, setSettings] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    Promise.all([api.get(`/orders/${id}`), api.get("/settings")])
+      .then(([o, s]) => { setOrder(o.data); setSettings(s.data); })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [id]);
+
+  if (loading) {
+    return (
+      <div className="relative z-10 flex justify-center py-40">
+        <div className="w-8 h-8 border-2 border-[#D4AF37] border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+  if (!order) {
+    return <p className="relative z-10 text-center text-[#666660] py-40">Order not found.</p>;
+  }
+
+  return (
+    <div className="relative z-10 max-w-3xl mx-auto px-6 lg:px-8 py-16">
+      <div className="text-center mb-12">
+        <CheckCircle2 className="w-14 h-14 text-[#D4AF37] mx-auto mb-5" />
+        <h1 className="font-display font-light text-4xl sm:text-5xl tracking-tighter text-[#1A1A1A]" data-testid="order-confirmation-heading">
+          Order Placed
+        </h1>
+        <p className="text-base text-[#666660] mt-3">
+          Order <strong className="text-[#1A1A1A]" data-testid="order-number">{order.order_number}</strong>
+        </p>
+        <div className="mt-4 flex justify-center"><StatusBadge status={order.status} /></div>
+      </div>
+
+      {order.status === "pending" && (
+        <div className="border-2 border-[#D4AF37] rounded-lg p-8 bg-white mb-10" data-testid="confirmation-etransfer-instructions">
+          <div className="flex items-center gap-3 mb-6">
+            <Mail className="w-6 h-6 text-[#D4AF37]" />
+            <h2 className="font-display text-2xl tracking-tight text-[#1A1A1A]">Complete Your Payment</h2>
+          </div>
+          <div className="space-y-4 text-base leading-relaxed text-[#1A1A1A]">
+            <p>
+              1. Send an Interac e-Transfer of exactly{" "}
+              <strong className="text-[#D4AF37] text-xl" data-testid="confirmation-amount">${order.total.toFixed(2)} CAD</strong> to{" "}
+              <strong data-testid="confirmation-etransfer-email">{settings?.etransfer_email}</strong>.
+            </p>
+            <p>2. Send it from <strong>{order.email}</strong> so we can match your payment.</p>
+            <p>3. Put <strong>{order.order_number}</strong> in the transfer message.</p>
+          </div>
+          {settings?.instructions && (
+            <p className="text-sm text-[#666660] mt-6 pt-6 border-t border-[#E0E0D8]">{settings.instructions}</p>
+          )}
+          <div className="flex items-center gap-2 mt-6 text-sm text-[#666660]">
+            <Clock className="w-4 h-4 text-[#D4AF37]" />
+            Your order will be verified once payment is received.
+          </div>
+        </div>
+      )}
+
+      <div className="border border-[#E0E0D8] rounded-lg p-6 bg-white">
+        <p className="text-xs tracking-[0.2em] uppercase font-semibold text-[#666660] mb-5">Items</p>
+        {order.items.map((i) => (
+          <div key={i.product_id} className="flex justify-between text-sm py-2">
+            <span className="text-[#1A1A1A]">{i.name} {i.dosage} × {i.quantity}</span>
+            <span className="text-[#666660]">${(i.price * i.quantity).toFixed(2)}</span>
+          </div>
+        ))}
+        <div className="flex justify-between items-center border-t border-[#E0E0D8] mt-4 pt-4">
+          <span className="text-sm font-semibold text-[#1A1A1A]">Total</span>
+          <span className="text-xl font-medium text-[#1A1A1A]">${order.total.toFixed(2)} CAD</span>
+        </div>
+      </div>
+
+      <div className="text-center mt-10">
+        <Link to="/my-orders" data-testid="view-my-orders-link" className="text-xs tracking-[0.2em] uppercase font-semibold text-[#D4AF37] hover:text-[#C5A028]">
+          View My Orders →
+        </Link>
+      </div>
+    </div>
+  );
+}
