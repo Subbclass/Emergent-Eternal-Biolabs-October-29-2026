@@ -1,0 +1,106 @@
+{
+  "theme": "Light",
+  "archetype": "1 (Organic & Earthy) with Luxury E-commerce adjustments",
+  "domain": "E-commerce (Research Peptides)",
+  "colors": {
+    "background": "#FCFCFA",
+    "foreground": "#1A1A1A",
+    "primary": "#D4AF37",
+    "primary_foreground": "#1A1A1A",
+    "secondary": "#F5F5F0",
+    "secondary_foreground": "#1A1A1A",
+    "muted": "#E8E8E3",
+    "muted_foreground": "#666660",
+    "accent": "#F2EBD9",
+    "accent_foreground": "#1A1A1A",
+    "border": "#E0E0D8",
+    "ring": "#D4AF37",
+    "success": "#2D6A4F",
+    "pending_warning": "#D4AF37",
+    "instruction": "Use a subtle CSS-based radial gradient sunburst in the background. For example: 'bg-[radial-gradient(circle_at_top,_var(--tw-gradient-stops))] from-[#D4AF37]/10 via-transparent to-transparent' combined with the sun ray overlay. Never use pure #000000 for text, always use #1A1A1A."
+  },
+  "typography": {
+    "headings": {
+      "font_family": "Cormorant Garamond",
+      "weights": ["300", "400", "600"],
+      "style": "tracking-tight, elegant, high contrast in size. Use font-light for large headings to feel premium."
+    },
+    "body": {
+      "font_family": "Outfit",
+      "weights": ["300", "400", "500"],
+      "style": "Clean, highly legible, modern geometric."
+    },
+    "scale": {
+      "h1": "text-4xl sm:text-5xl lg:text-6xl tracking-tighter leading-none",
+      "h2": "text-2xl sm:text-3xl lg:text-4xl tracking-tight",
+      "h3": "text-xl sm:text-2xl",
+      "body": "text-base leading-relaxed",
+      "labels": "text-xs tracking-[0.2em] uppercase font-semibold text-muted-foreground"
+    }
+  },
+  "spacing_and_layout": {
+    "spacing_system": "Generous spacing. Use p-8, p-12, p-16 for sections. Avoid cramped elements.",
+    "product_catalog": "Bento Grid or masonry layout. Avoid standard boxes. Images should have transparent or pure white backgrounds with a subtle drop shadow on hover, not a visible card border.",
+    "dashboard": "Tight grid (gap-6). Cardless or max 8px border-radius with 1px border (#E0E0D8) and no shadow by default.",
+    "alignment": "Left-align product details and form inputs. Center-align hero headings only if symmetric.",
+    "containers": "max-w-7xl for e-commerce catalog, max-w-5xl for checkout to keep focus."
+  },
+  "components": {
+    "storefront": "Use raw HTML/Tailwind for expressive product layouts. Do not use Shadcn 'Card' for products. Custom styling. E-transfer instructions must be a highlighted, clearly legible block (Archetype: Swiss/High-Contrast approach for the payment block).",
+    "admin_dashboard": "Use Shadcn UI. Tables, Dropdowns, Dialogs. Customize radius to '0.5rem'.",
+    "buttons": "Flat background with 1px border for secondary. Primary buttons should be Solid Gold (#D4AF37) with text-[#1A1A1A] for accessibility, hover:bg-[#C5A028] hover:-translate-y-0.5 transition-transform.",
+    "navigation": "Crystal Glassmorphism: backdrop-blur-xl bg-[#FCFCFA]/80 border-b border-[#E0E0D8]/50."
+  },
+  "media": {
+    "hero_background": {
+      "url": "https://images.unsplash.com/photo-1639690381680-4f2f4ba2a2ec?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMzN8MHwxfHNlYXJjaHwyfHxzdW4lMjByYXlzJTIwbGlnaHQlMjBiYWNrZ3JvdW5kfGVufDB8fHx8MTc4Mjk0MDIyOHww&ixlib=rb-4.1.0&q=85",
+      "description": "Warm sun rays overlay (use with mix-blend-multiply and opacity-5 to opacity-10 to create the requested sunburst effect)"
+    },
+    "products": [
+      {
+        "url": "https://images.unsplash.com/photo-1618015358417-324e6c9a8400?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxODF8MHwxfHNlYXJjaHw0fHxtZWRpY2luZSUyMHZpYWwlMjB3aGl0ZSUyMGJhY2tncm91bmR8ZW58MHx8fHwxNzgyOTQwMjI4fDA&ixlib=rb-4.1.0&q=85",
+        "description": "Peptide product vial 1 (yellow/white)"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1618015359860-99eb20ee6794?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxODF8MHwxfHNlYXJjaHwzfHxtZWRpY2luZSUyMHZpYWwlMjB3aGl0ZSUyMGJhY2tncm91bmR8ZW58MHx8fHwxNzgyOTQwMjI4fDA&ixlib=rb-4.1.0&q=85",
+        "description": "Peptide product vial 2 (white/blue)"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1544991875-5dc1b05f607d?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxODF8MHwxfHNlYXJjaHwyfHxtZWRpY2luZSUyMHZpYWwlMjB3aGl0ZSUyMGJhY2tncm91bmR8ZW58MHx8fHwxNzgyOTQwMjI4fDA&ixlib=rb-4.1.0&q=85",
+        "description": "Peptide product vial 3 (blue tablets/vial)"
+      }
+    ],
+    "about_research": {
+      "url": "https://images.unsplash.com/photo-1602052577122-f73b9710adba?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MDV8MHwxfHNlYXJjaHwxfHxsYWJvcmF0b3J5JTIwcmVzZWFyY2glMjBtaWNyb3Njb3BlfGVufDB8fHx8MTc4Mjk0MDIyOHww&ixlib=rb-4.1.0&q=85",
+      "description": "Clean white laboratory setting for about/research sections"
+    }
+  },
+  "motion": {
+    "hover": "Subtle lifts (-translate-y-1) for products. Avoid heavy box shadows.",
+    "transitions": "transition-all duration-300 ease-in-out",
+    "page_load": "Fade-in for hero, staggered entrance for product grid items."
+  },
+  "accessibility": {
+    "contrast": "Ensure text over gold highlights meets 4.5:1. Dark charcoal #1A1A1A over #D4AF37 passes well. White over #D4AF37 fails WCAG AA, so use #1A1A1A text on primary gold buttons.",
+    "focus": "focus:ring-2 focus:ring-[#D4AF37] focus:ring-offset-2",
+    "animations": "Respect prefers-reduced-motion."
+  },
+  "data_testid_instructions": {
+    "rule": "All interactive and key informational elements MUST include a data-testid attribute in kebab-case, role-based.",
+    "examples": [
+      "data-testid='add-to-cart-button'",
+      "data-testid='checkout-etransfer-instructions'",
+      "data-testid='admin-verify-order-button'",
+      "data-testid='product-catalog-grid'"
+    ]
+  },
+  "instructions_to_main_agent": [
+    "Install fonts: 'Cormorant Garamond' and 'Outfit' via Google Fonts.",
+    "Implement the sun-burst background using a fixed absolute div with CSS radial-gradient (e.g., 'bg-[radial-gradient(circle_at_top,_var(--tw-gradient-stops))] from-[#D4AF37]/15 via-transparent to-transparent') AND overlay the provided sun rays image with 'opacity-5 mix-blend-multiply'.",
+    "For the E-transfer instructions on the checkout page: Make it the focal point of the checkout. Use a styled panel with a gold border and clear steps (1. Send amount X to Email Y, 2. Wait for verification).",
+    "Admin Panel: Create a clear 'Pending Verification' orders table. Highlight the required matching dollar amount and email.",
+    "Never use placeholder image URLs. Rely entirely on the provided media URLs.",
+    "E-commerce storefront should feel premium and airy (Archetype 1 + Luxury). Avoid looking like a generic SaaS dashboard.",
+    "File /app/design_guidelines.json was successfully created with raw JSON content."
+  ]
+}
