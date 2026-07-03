@@ -1,10 +1,11 @@
 import { useState, useEffect, useMemo } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Plus, Star, BadgeCheck, Search } from "lucide-react";
+import { ArrowRight, Plus, Star, BadgeCheck, Search, ChevronDown, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import api from "../lib/api";
 import { useCart } from "../context/CartContext";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetClose } from "../components/ui/sheet";
 
 const CATEGORY_ORDER = ["Weight Loss", "Recovery & Healing", "Growth Hormone", "Skin & Anti-Aging", "Cognitive & Energy", "Hormone & Libido", "Supplies"];
 
@@ -25,36 +26,36 @@ function ProductCard({ p, i, onAdd }) {
       className="group animate-fade-in"
       style={{ animationDelay: `${Math.min(i, 8) * 50}ms` }}
     >
-      <div className="relative bg-white rounded-lg overflow-hidden aspect-[4/3] mb-5 transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_20px_50px_-20px_rgba(140,123,107,0.35)]">
+      <div className="relative bg-white rounded-lg overflow-hidden aspect-[4/3] mb-3 sm:mb-5 transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_20px_50px_-20px_rgba(140,123,107,0.35)]">
         <img src={p.image_url} alt={p.name} className="w-full h-full object-cover" loading="lazy" />
         {p.featured && (
-          <span className="absolute top-3 left-3 inline-flex items-center gap-1 bg-[#8C7B6B] text-white text-[10px] tracking-[0.15em] uppercase font-semibold px-2.5 py-1 rounded-full" data-testid={`best-seller-badge-${p.id}`}>
-            <Star className="w-3 h-3 fill-white" /> Best Seller
+          <span className="absolute top-2 left-2 sm:top-3 sm:left-3 inline-flex items-center gap-1 bg-[#8C7B6B] text-white text-[8px] sm:text-[10px] tracking-[0.12em] uppercase font-semibold px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full" data-testid={`best-seller-badge-${p.id}`}>
+            <Star className="w-2.5 h-2.5 sm:w-3 sm:h-3 fill-white" /> Best Seller
           </span>
         )}
-        <span className="absolute top-3 right-3 inline-flex items-center gap-1 bg-white/90 backdrop-blur text-[#2D6A4F] text-[10px] tracking-[0.12em] uppercase font-semibold px-2.5 py-1 rounded-full border border-[#DDD7CF]" data-testid={`lab-certified-badge-${p.id}`}>
-          <BadgeCheck className="w-3 h-3" /> Lab Certified
+        <span className="absolute top-2 right-2 sm:top-3 sm:right-3 inline-flex items-center gap-1 bg-white/90 backdrop-blur text-[#2D6A4F] text-[8px] sm:text-[10px] tracking-[0.1em] uppercase font-semibold px-1.5 py-0.5 sm:px-2.5 sm:py-1 rounded-full border border-[#DDD7CF]" data-testid={`lab-certified-badge-${p.id}`}>
+          <BadgeCheck className="w-2.5 h-2.5 sm:w-3 sm:h-3" /> <span className="hidden sm:inline">Lab Certified</span>
         </span>
         {!p.in_stock && (
           <div className="absolute inset-0 bg-white/70 flex items-center justify-center">
-            <span className="text-xs tracking-[0.2em] uppercase font-semibold text-[#6E675F]">Out of Stock</span>
+            <span className="text-[10px] sm:text-xs tracking-[0.2em] uppercase font-semibold text-[#6E675F]">Out of Stock</span>
           </div>
         )}
       </div>
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h3 className="font-product text-sm sm:text-base uppercase tracking-wider text-[#1A1A1A]">
-            {p.name} <span className="normal-case text-[#6E675F] text-xs">{p.dosage}</span>
+      <div className="flex items-start justify-between gap-2 sm:gap-4">
+        <div className="min-w-0">
+          <h3 className="font-product text-xs sm:text-base uppercase tracking-wider text-[#1A1A1A]">
+            {p.name} <span className="normal-case text-[#6E675F] text-[10px] sm:text-xs">{p.dosage}</span>
           </h3>
-          <p className="text-base text-[#1A1A1A] font-medium mt-1" data-testid={`product-price-${p.id}`}>
-            ${p.price.toFixed(2)} <span className="text-xs text-[#6E675F]">CAD</span>
+          <p className="text-sm sm:text-base text-[#1A1A1A] font-medium mt-1" data-testid={`product-price-${p.id}`}>
+            ${p.price.toFixed(2)} <span className="text-[10px] sm:text-xs text-[#6E675F]">CAD</span>
           </p>
         </div>
         {p.in_stock && (
           <button
             data-testid={`add-to-cart-button-${p.id}`}
             onClick={(e) => onAdd(e, p)}
-            className="shrink-0 w-10 h-10 rounded-full border border-[#DDD7CF] flex items-center justify-center hover:bg-[#8C7B6B] hover:border-[#8C7B6B] transition-colors duration-300"
+            className="shrink-0 w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-[#DDD7CF] flex items-center justify-center hover:bg-[#8C7B6B] hover:border-[#8C7B6B] transition-colors duration-300"
             aria-label={`Add ${p.name} to cart`}
           >
             <Plus className="w-4 h-4 text-[#1A1A1A]" />
@@ -65,15 +66,24 @@ function ProductCard({ p, i, onAdd }) {
   );
 }
 
-function CategorySection({ category, products, onAdd }) {
+function CategorySection({ category, products, onAdd, defaultOpen, forceOpen }) {
+  const [open, setOpen] = useState(defaultOpen);
+  const expanded = forceOpen || open;
   return (
-    <section id={`cat-${slug(category)}`} className="scroll-mt-36 mb-20" data-testid={`category-section-${slug(category)}`}>
-      <div className="flex items-baseline gap-3 mb-8">
-        <h2 className="font-display text-lg sm:text-xl uppercase tracking-wide text-[#1A1A1A]">{category}</h2>
-        <span className="text-xs font-semibold text-[#8C7B6B]">{products.length} {products.length === 1 ? "product" : "products"}</span>
+    <section id={`cat-${slug(category)}`} className="scroll-mt-44 mb-10 lg:mb-20" data-testid={`category-section-${slug(category)}`}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        data-testid={`category-section-toggle-${slug(category)}`}
+        className="w-full flex items-center gap-3 mb-5 sm:mb-8 text-left lg:pointer-events-none"
+        aria-expanded={expanded}
+      >
+        <h2 className="font-display text-base sm:text-xl uppercase tracking-wide text-[#1A1A1A]">{category}</h2>
+        <span className="text-xs font-semibold text-[#8C7B6B] shrink-0">{products.length} {products.length === 1 ? "product" : "products"}</span>
         <div className="flex-1 h-px bg-[#DDD7CF]" />
-      </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-14">
+        <ChevronDown className={`w-5 h-5 text-[#8C7B6B] shrink-0 lg:hidden transition-transform duration-300 ${expanded ? "rotate-180" : ""}`} />
+      </button>
+      <div className={`${expanded ? "grid" : "hidden"} lg:grid grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-10 sm:gap-x-8 sm:gap-y-14`}>
         {products.map((p, i) => (
           <ProductCard key={p.id} p={p} i={i} onAdd={onAdd} />
         ))}
@@ -88,6 +98,7 @@ export default function Home() {
   const [query, setQuery] = useState("");
   const [sortBy, setSortBy] = useState("featured");
   const [loading, setLoading] = useState(true);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const { addItem } = useCart();
 
   useEffect(() => {
@@ -130,10 +141,28 @@ export default function Home() {
   }, [products]);
 
   const searching = query.trim().length > 0;
+  const filtersActive = category !== "All" || sortBy !== "featured";
+
+  const categoryPills = (testPrefix = "category-filter") => (
+    ["All", ...CATEGORY_ORDER].map((c) => (
+      <button
+        key={c}
+        data-testid={`${testPrefix}-${slug(c)}`}
+        onClick={() => setCategory(c)}
+        className={`shrink-0 text-xs tracking-[0.12em] uppercase font-semibold px-4 py-2 rounded-full border transition-colors duration-300 ${
+          category === c
+            ? "bg-[#1A1A1A] text-[#F7F5F2] border-[#1A1A1A]"
+            : "bg-transparent text-[#6E675F] border-[#DDD7CF] hover:border-[#8C7B6B] hover:text-[#1A1A1A]"
+        }`}
+      >
+        {c}{counts[c] ? ` · ${counts[c]}` : ""}
+      </button>
+    ))
+  );
 
   return (
     <div className="relative z-10">
-      <section className="max-w-7xl mx-auto px-6 lg:px-8 pt-20 pb-16">
+      <section className="max-w-7xl mx-auto px-6 lg:px-8 pt-14 sm:pt-20 pb-12 sm:pb-16">
         <p className="text-xs tracking-[0.3em] uppercase font-semibold text-[#8C7B6B] mb-5 animate-fade-in">
           Research-Grade · Third-Party Tested
         </p>
@@ -152,13 +181,13 @@ export default function Home() {
       </section>
 
       {!searching && category === "All" && bestSellers.length > 0 && (
-        <section className="max-w-7xl mx-auto px-6 lg:px-8 pb-16" data-testid="best-sellers-section">
-          <div className="flex items-center gap-3 mb-10">
+        <section className="max-w-7xl mx-auto px-6 lg:px-8 pb-12 sm:pb-16" data-testid="best-sellers-section">
+          <div className="flex items-center gap-3 mb-6 sm:mb-10">
             <Star className="w-5 h-5 text-[#8C7B6B] fill-[#8C7B6B]" />
-            <h2 className="font-display text-lg sm:text-xl uppercase tracking-wide text-[#1A1A1A]">Best Sellers</h2>
+            <h2 className="font-display text-base sm:text-xl uppercase tracking-wide text-[#1A1A1A]">Best Sellers</h2>
             <div className="flex-1 h-px bg-[#DDD7CF]" />
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-14" data-testid="best-sellers-grid">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-10 sm:gap-x-8 sm:gap-y-14" data-testid="best-sellers-grid">
             {bestSellers.slice(0, 8).map((p, i) => (
               <ProductCard key={p.id} p={p} i={i} onAdd={handleAdd} />
             ))}
@@ -167,10 +196,10 @@ export default function Home() {
       )}
 
       <div id="catalog" className="scroll-mt-20">
-        {/* Sticky browse bar: search + sort + category nav */}
+        {/* Sticky browse bar: search always; sort + pills on desktop only */}
         <div className="sticky top-16 z-30 bg-[#F7F5F2]/90 backdrop-blur-xl border-y border-[#DDD7CF]/60">
           <div className="max-w-7xl mx-auto px-6 lg:px-8 py-3 flex flex-col gap-3">
-            <div className="flex flex-col sm:flex-row gap-3 sm:items-center">
+            <div className="flex gap-3 items-center">
               <div className="relative flex-1 max-w-md">
                 <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-[#8C7B6B]" />
                 <input
@@ -182,8 +211,8 @@ export default function Home() {
                   className="w-full bg-white border border-[#DDD7CF] rounded-full pl-11 pr-4 py-2.5 text-sm text-[#1A1A1A] placeholder-[#6E675F]/60 focus:outline-none focus:border-[#8C7B6B] transition-colors"
                 />
               </div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs tracking-[0.15em] uppercase font-semibold text-[#6E675F] hidden sm:block">Sort</span>
+              <div className="hidden lg:flex items-center gap-2">
+                <span className="text-xs tracking-[0.15em] uppercase font-semibold text-[#6E675F]">Sort</span>
                 <Select value={sortBy} onValueChange={setSortBy}>
                   <SelectTrigger data-testid="product-sort-select" className="w-[190px] rounded-full bg-white border-[#DDD7CF] text-sm">
                     <SelectValue />
@@ -196,26 +225,13 @@ export default function Home() {
                 </Select>
               </div>
             </div>
-            <div className="flex gap-2 overflow-x-auto pb-1 -mb-1" data-testid="category-filter">
-              {["All", ...CATEGORY_ORDER].map((c) => (
-                <button
-                  key={c}
-                  data-testid={`category-filter-${slug(c)}`}
-                  onClick={() => setCategory(c)}
-                  className={`shrink-0 text-xs tracking-[0.12em] uppercase font-semibold px-4 py-2 rounded-full border transition-colors duration-300 ${
-                    category === c
-                      ? "bg-[#1A1A1A] text-[#F7F5F2] border-[#1A1A1A]"
-                      : "bg-transparent text-[#6E675F] border-[#DDD7CF] hover:border-[#8C7B6B] hover:text-[#1A1A1A]"
-                  }`}
-                >
-                  {c}{counts[c] ? ` · ${counts[c]}` : ""}
-                </button>
-              ))}
+            <div className="hidden lg:flex gap-2 overflow-x-auto pb-1 -mb-1" data-testid="category-filter">
+              {categoryPills()}
             </div>
           </div>
         </div>
 
-        <div className="max-w-7xl mx-auto px-6 lg:px-8 pt-12 pb-8">
+        <div className="max-w-7xl mx-auto px-6 lg:px-8 pt-8 lg:pt-12 pb-8">
           {loading ? (
             <div className="flex justify-center py-24">
               <div className="w-8 h-8 border-2 border-[#8C7B6B] border-t-transparent rounded-full animate-spin" />
@@ -234,13 +250,71 @@ export default function Home() {
                   {filtered.length} result{filtered.length === 1 ? "" : "s"} for "{query.trim()}"
                 </p>
               )}
-              {grouped.map(([cat, prods]) => (
-                <CategorySection key={cat} category={cat} products={prods} onAdd={handleAdd} />
+              {grouped.map(([cat, prods], idx) => (
+                <CategorySection
+                  key={cat}
+                  category={cat}
+                  products={prods}
+                  onAdd={handleAdd}
+                  defaultOpen={idx === 0}
+                  forceOpen={searching || category !== "All"}
+                />
               ))}
             </>
           )}
         </div>
       </div>
+
+      {/* Mobile bottom-sheet: Sort & Filter */}
+      <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
+        <SheetTrigger asChild>
+          <button
+            data-testid="mobile-filter-button"
+            className="lg:hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-40 inline-flex items-center gap-2 bg-[#1A1A1A] text-[#F7F5F2] text-xs tracking-[0.15em] uppercase font-semibold px-6 py-3.5 rounded-full shadow-[0_10px_30px_-10px_rgba(26,26,26,0.5)]"
+          >
+            <SlidersHorizontal className="w-4 h-4" /> Sort & Filter
+            {filtersActive && <span className="w-2 h-2 rounded-full bg-[#D4B36A]" data-testid="mobile-filter-active-dot" />}
+          </button>
+        </SheetTrigger>
+        <SheetContent side="bottom" className="rounded-t-2xl max-h-[80vh] overflow-y-auto bg-[#F7F5F2]" data-testid="mobile-filter-sheet">
+          <SheetHeader className="text-left">
+            <SheetTitle className="font-display text-base uppercase tracking-wide text-[#1A1A1A]">Sort & Filter</SheetTitle>
+          </SheetHeader>
+          <div className="mt-5">
+            <p className="text-xs tracking-[0.2em] uppercase font-semibold text-[#6E675F] mb-3">Sort by</p>
+            <div className="grid grid-cols-2 gap-2">
+              {Object.entries(SORTS).map(([k, s]) => (
+                <button
+                  key={k}
+                  data-testid={`mobile-sort-${k}`}
+                  onClick={() => setSortBy(k)}
+                  className={`text-xs font-semibold px-4 py-3 rounded-full border transition-colors ${
+                    sortBy === k
+                      ? "bg-[#1A1A1A] text-[#F7F5F2] border-[#1A1A1A]"
+                      : "bg-white text-[#6E675F] border-[#DDD7CF]"
+                  }`}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="mt-6">
+            <p className="text-xs tracking-[0.2em] uppercase font-semibold text-[#6E675F] mb-3">Category</p>
+            <div className="flex flex-wrap gap-2">
+              {categoryPills("mobile-category-filter")}
+            </div>
+          </div>
+          <SheetClose asChild>
+            <button
+              data-testid="mobile-filter-apply"
+              className="w-full mt-7 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-8 py-4 rounded-full"
+            >
+              Show {filtered.length} product{filtered.length === 1 ? "" : "s"}
+            </button>
+          </SheetClose>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }
