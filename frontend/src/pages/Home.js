@@ -4,6 +4,7 @@ import { ArrowRight, Plus, Star, BadgeCheck, Search, ChevronDown, SlidersHorizon
 import { toast } from "sonner";
 import api from "../lib/api";
 import { useCart } from "../context/CartContext";
+import { StarRating } from "../components/StarRating";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetClose } from "../components/ui/sheet";
 
@@ -47,6 +48,9 @@ function ProductCard({ p, i, onAdd }) {
           <h3 className="font-product text-xs sm:text-base uppercase tracking-wider text-[#1A1A1A]">
             {p.name} <span className="normal-case text-[#6E675F] text-[10px] sm:text-xs">{p.dosage}</span>
           </h3>
+          {p.rating_count > 0 && (
+            <div className="mt-1"><StarRating value={p.rating_avg} size="w-3 h-3" showValue count={p.rating_count} /></div>
+          )}
           <p className="text-sm sm:text-base text-[#1A1A1A] font-medium mt-1" data-testid={`product-price-${p.id}`}>
             ${p.price.toFixed(2)} <span className="text-[10px] sm:text-xs text-[#6E675F]">CAD</span>
           </p>

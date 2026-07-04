@@ -1,9 +1,22 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useParams, Link } from "react-router-dom";
-import { ArrowLeft, Minus, Plus, ShoppingBag, BadgeCheck, FlaskConical } from "lucide-react";
+import { ArrowLeft, Minus, Plus, ShoppingBag, BadgeCheck, FlaskConical, ShieldCheck, FileText, Download } from "lucide-react";
 import { toast } from "sonner";
 import api from "../lib/api";
 import { useCart } from "../context/CartContext";
+import { StarRating } from "../components/StarRating";
+import { ReconstitutionCalculator } from "../components/ReconstitutionCalculator";
+import { ProductReviews } from "../components/ProductReviews";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
+
+function CoaRow({ label, value }) {
+  return (
+    <div className="flex justify-between gap-4 py-2 border-b border-[#DDD7CF] last:border-0">
+      <span className="text-xs tracking-[0.1em] uppercase text-[#6E675F]">{label}</span>
+      <span className="text-sm font-semibold text-[#1A1A1A] text-right">{value}</span>
+    </div>
+  );
+}
 
 export default function ProductDetail() {
   const { id } = useParams();
@@ -13,12 +26,14 @@ export default function ProductDetail() {
   const [showLab, setShowLab] = useState(false);
   const { addItem } = useCart();
 
-  useEffect(() => {
+  const loadProduct = useCallback(() => {
     api.get(`/products/${id}`)
       .then(({ data }) => setProduct(data))
       .catch(() => toast.error("Product not found"))
       .finally(() => setLoading(false));
   }, [id]);
+
+  useEffect(() => { loadProduct(); }, [loadProduct]);
 
   if (loading) {
     return (
@@ -33,6 +48,8 @@ export default function ProductDetail() {
 
   const hasLab = !!product.lab_result_url;
   const activeImage = showLab && hasLab ? product.lab_result_url : product.image_url;
+  const paragraphs = (product.long_description || product.description || "").split(/\n\n+/).filter(Boolean);
+  const hasCoa = product.purity || product.lot_number || product.coa_lab || product.coa_file_url;
 
   return (
     <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 py-12">
@@ -69,6 +86,13 @@ export default function ProductDetail() {
             {product.name}
           </h1>
           <p className="text-lg text-[#6E675F] mt-2">{product.dosage} vial · Lyophilized</p>
+
+          {product.rating_count > 0 && (
+            <div className="mt-3">
+              <StarRating value={product.rating_avg} showValue count={product.rating_count} />
+            </div>
+          )}
+
           <p className="text-3xl font-medium text-[#1A1A1A] mt-6" data-testid="product-detail-price">
             ${product.price.toFixed(2)} <span className="text-sm text-[#6E675F]">CAD</span>
           </p>
@@ -104,12 +128,84 @@ export default function ProductDetail() {
             <p className="mt-10 text-sm tracking-[0.2em] uppercase font-semibold text-[#6E675F]" data-testid="out-of-stock-label">Currently out of stock</p>
           )}
 
-          <p className="text-xs text-[#6E675F] mt-10 border-t border-[#DDD7CF] pt-5 max-w-lg">
-            For laboratory research use only. Not for human or veterinary consumption.
-          </p>
+          {/* COA quick panel */}
+          {hasCoa && (
+            <div className="mt-8 border border-[#DDD7CF] rounded-lg bg-white p-5" data-testid="coa-panel">
+              <div className="flex items-center gap-2 mb-3">
+                <ShieldCheck className="w-4 h-4 text-[#2D6A4F]" />
+                <span className="text-xs tracking-[0.15em] uppercase font-semibold text-[#1A1A1A]">Certificate of Analysis</span>
+              </div>
+              {product.purity && <CoaRow label="Purity (HPLC)" value={<span data-testid="coa-purity" className="text-[#2D6A4F]">{product.purity}</span>} />}
+              <CoaRow label="Identity" value="Mass Spec Confirmed" />
+              {product.lot_number && <CoaRow label="Lot Number" value={<span data-testid="coa-lot">{product.lot_number}</span>} />}
+              {product.coa_test_date && <CoaRow label="Test Date" value={product.coa_test_date} />}
+              {product.coa_lab && <CoaRow label="Tested By" value={product.coa_lab} />}
+              {product.coa_file_url && (
+                <a href={product.coa_file_url} target="_blank" rel="noopener noreferrer" data-testid="download-coa-link"
+                  className="mt-4 w-full inline-flex items-center justify-center gap-2 bg-[#EFEBE6] text-[#1A1A1A] text-xs tracking-[0.15em] uppercase font-semibold px-6 py-3 rounded-full hover:bg-[#DDD7CF] transition-colors">
+                  <Download className="w-4 h-4" /> Download Full COA
+                </a>
+              )}
+            </div>
+          )}
         </div>
       </div>
+
+      {/* Detail tabs: description / references / calculator */}
+      <div className="mt-16 max-w-4xl">
+        <Tabs defaultValue="details">
+          <TabsList className="mb-6">
+            <TabsTrigger value="details" data-testid="tab-details">Details</TabsTrigger>
+            <TabsTrigger value="research" data-testid="tab-research">Research & References</TabsTrigger>
+            <TabsTrigger value="calculator" data-testid="tab-calculator">Reconstitution</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="details">
+            <div className="space-y-5" data-testid="long-description">
+              {paragraphs.map((para, i) => {
+                const lines = para.split("\n");
+                const isHeading = lines.length > 1 && lines[0].length < 40;
+                return isHeading ? (
+                  <div key={i}>
+                    <h3 className="font-display text-sm uppercase tracking-wide text-[#1A1A1A] mb-2">{lines[0]}</h3>
+                    <p className="text-base leading-relaxed text-[#6E675F]">{lines.slice(1).join(" ")}</p>
+                  </div>
+                ) : (
+                  <p key={i} className="text-base leading-relaxed text-[#6E675F]">{para}</p>
+                );
+              })}
+            </div>
+          </TabsContent>
+
+          <TabsContent value="research">
+            {product.references && product.references.length > 0 ? (
+              <ul className="space-y-3" data-testid="references-list">
+                {product.references.map((ref, i) => (
+                  <li key={i} className="flex gap-3 text-sm text-[#6E675F]">
+                    <FileText className="w-4 h-4 text-[#8C7B6B] shrink-0 mt-0.5" />
+                    <span>{ref}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-[#6E675F]">References available on request.</p>
+            )}
+          </TabsContent>
+
+          <TabsContent value="calculator">
+            <ReconstitutionCalculator dosage={product.dosage} />
+          </TabsContent>
+        </Tabs>
+      </div>
+
+      {/* Reviews */}
+      <div className="mt-16 max-w-4xl border-t border-[#DDD7CF] pt-12">
+        <ProductReviews productId={product.id} onRatingChange={loadProduct} />
+      </div>
+
+      <p className="text-xs text-[#6E675F] mt-16 border-t border-[#DDD7CF] pt-6 max-w-4xl">
+        For laboratory research use only. Not for human or veterinary consumption.
+      </p>
     </div>
   );
 }
-

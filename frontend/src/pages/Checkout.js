@@ -12,7 +12,7 @@ const TURNSTILE_OPTIONS = { theme: "light" };
 
 export default function Checkout() {
   const { user, loading: authLoading, login } = useAuth();
-  const { items, total, clearCart } = useCart();
+  const { items, subtotal, discountPercent, discountAmount, total, clearCart } = useCart();
   const [settings, setSettings] = useState(null);
   const [placing, setPlacing] = useState(false);
   const [captchaToken, setCaptchaToken] = useState(null);
@@ -138,9 +138,21 @@ export default function Checkout() {
                 </div>
               ))}
             </div>
-            <div className="flex justify-between items-center border-t border-[#DDD7CF] mt-5 pt-5">
-              <span className="text-sm font-semibold text-[#1A1A1A]">Total</span>
-              <span className="text-2xl font-medium text-[#1A1A1A]" data-testid="checkout-total">${total.toFixed(2)} CAD</span>
+            <div className="border-t border-[#DDD7CF] mt-5 pt-5 space-y-2">
+              <div className="flex justify-between text-sm">
+                <span className="text-[#6E675F]">Subtotal</span>
+                <span className="text-[#1A1A1A]" data-testid="checkout-subtotal">${subtotal.toFixed(2)}</span>
+              </div>
+              {discountPercent > 0 && (
+                <div className="flex justify-between text-sm" data-testid="checkout-discount-row">
+                  <span className="text-[#2D6A4F] font-medium">Volume discount ({discountPercent}%)</span>
+                  <span className="text-[#2D6A4F] font-medium" data-testid="checkout-discount-amount">−${discountAmount.toFixed(2)}</span>
+                </div>
+              )}
+              <div className="flex justify-between items-center pt-2 border-t border-[#DDD7CF]">
+                <span className="text-sm font-semibold text-[#1A1A1A]">Total</span>
+                <span className="text-2xl font-medium text-[#1A1A1A]" data-testid="checkout-total">${total.toFixed(2)} CAD</span>
+              </div>
             </div>
 
             {/* Honeypot: hidden from real users; bots that fill it are rejected */}

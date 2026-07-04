@@ -13,7 +13,7 @@ import {
 } from "../../components/ui/dialog";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-const EMPTY = { name: "", category: "", dosage: "", price: "", image_url: "", lab_result_url: "", description: "", stock_quantity: 0, featured: false };
+const EMPTY = { name: "", category: "", dosage: "", price: "", image_url: "", lab_result_url: "", coa_file_url: "", description: "", long_description: "", references: "", purity: "", lot_number: "", coa_test_date: "", coa_lab: "", stock_quantity: 0, featured: false };
 
 const uploadFile = async (file) => {
   const fd = new FormData();
@@ -81,7 +81,10 @@ export const AdminProducts = () => {
     setEditing(p);
     setForm({
       name: p.name, category: p.category, dosage: p.dosage, price: String(p.price),
-      image_url: p.image_url, lab_result_url: p.lab_result_url || "", description: p.description,
+      image_url: p.image_url, lab_result_url: p.lab_result_url || "", coa_file_url: p.coa_file_url || "",
+      description: p.description, long_description: p.long_description || "",
+      references: (p.references || []).join("\n"),
+      purity: p.purity || "", lot_number: p.lot_number || "", coa_test_date: p.coa_test_date || "", coa_lab: p.coa_lab || "",
       stock_quantity: p.stock_quantity ?? 0, featured: !!p.featured,
     });
     setOpen(true);
@@ -97,6 +100,12 @@ export const AdminProducts = () => {
       ...form, price: parseFloat(form.price),
       stock_quantity: parseInt(form.stock_quantity, 10) || 0,
       lab_result_url: form.lab_result_url || null,
+      coa_file_url: form.coa_file_url || null,
+      purity: form.purity || null,
+      lot_number: form.lot_number || null,
+      coa_test_date: form.coa_test_date || null,
+      coa_lab: form.coa_lab || null,
+      references: form.references.split("\n").map((s) => s.trim()).filter(Boolean),
     };
     try {
       if (editing) {
@@ -241,14 +250,51 @@ export const AdminProducts = () => {
               </div>
             </div>
             <div>
-              <Label>Lab Result Report (shown via "See Lab Results")</Label>
+              <Label htmlFor="p-desc">Short Description</Label>
+              <Textarea id="p-desc" data-testid="product-form-description" value={form.description} onChange={set("description")} className="mt-1" rows={2} />
+            </div>
+            <div>
+              <Label htmlFor="p-longdesc">Full Description (blank line separates sections; a short first line becomes a heading)</Label>
+              <Textarea id="p-longdesc" data-testid="product-form-long-description" value={form.long_description} onChange={set("long_description")} className="mt-1" rows={6} />
+            </div>
+            <div>
+              <Label htmlFor="p-refs">Research References (one per line)</Label>
+              <Textarea id="p-refs" data-testid="product-form-references" value={form.references} onChange={set("references")} className="mt-1" rows={3} placeholder="Study citation or link per line" />
+            </div>
+
+            <div className="border-t border-[#DDD7CF] pt-4">
+              <p className="text-xs tracking-[0.15em] uppercase font-semibold text-[#8C7B6B] mb-3">Certificate of Analysis</p>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="p-purity">Purity (HPLC)</Label>
+                  <Input id="p-purity" data-testid="product-form-purity" value={form.purity} onChange={set("purity")} className="mt-1" placeholder="e.g. 99.2%" />
+                </div>
+                <div>
+                  <Label htmlFor="p-lot">Lot Number</Label>
+                  <Input id="p-lot" data-testid="product-form-lot" value={form.lot_number} onChange={set("lot_number")} className="mt-1" placeholder="e.g. EB-WL-123456" />
+                </div>
+                <div>
+                  <Label htmlFor="p-testdate">Test Date</Label>
+                  <Input id="p-testdate" data-testid="product-form-testdate" type="date" value={form.coa_test_date} onChange={set("coa_test_date")} className="mt-1" />
+                </div>
+                <div>
+                  <Label htmlFor="p-lab">Testing Lab</Label>
+                  <Input id="p-lab" data-testid="product-form-lab-name" value={form.coa_lab} onChange={set("coa_lab")} className="mt-1" placeholder="e.g. Janoshik" />
+                </div>
+              </div>
+              <div className="mt-4">
+                <Label>COA Document / Image (downloadable)</Label>
+                <div className="mt-1">
+                  <ImageUploader value={form.coa_file_url} onChange={(url) => setForm((f) => ({ ...f, coa_file_url: url }))} testid="product-form-coa-upload" label="COA file" />
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <Label>Lab Result Image (shown via "See Lab Results")</Label>
               <div className="mt-1">
                 <ImageUploader value={form.lab_result_url} onChange={(url) => setForm((f) => ({ ...f, lab_result_url: url }))} testid="product-form-lab-upload" label="Lab result" />
               </div>
-            </div>
-            <div>
-              <Label htmlFor="p-desc">Description</Label>
-              <Textarea id="p-desc" data-testid="product-form-description" value={form.description} onChange={set("description")} className="mt-1" rows={3} />
             </div>
             <div className="flex items-center gap-3">
               <Switch id="p-featured" data-testid="product-form-featured" checked={form.featured} onCheckedChange={(v) => setForm((f) => ({ ...f, featured: v }))} />

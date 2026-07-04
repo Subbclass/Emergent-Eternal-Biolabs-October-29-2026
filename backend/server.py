@@ -129,10 +129,19 @@ class Product(BaseModel):
     price: float
     image_url: str
     lab_result_url: Optional[str] = None
+    coa_file_url: Optional[str] = None
     description: str = ""
+    long_description: str = ""
+    references: List[str] = []
+    purity: Optional[str] = None
+    lot_number: Optional[str] = None
+    coa_test_date: Optional[str] = None
+    coa_lab: Optional[str] = None
     in_stock: bool = True
     stock_quantity: int = 0
     featured: bool = False
+    rating_avg: float = 0.0
+    rating_count: int = 0
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
 class ProductCreate(BaseModel):
@@ -142,7 +151,14 @@ class ProductCreate(BaseModel):
     price: float
     image_url: str
     lab_result_url: Optional[str] = None
+    coa_file_url: Optional[str] = None
     description: str = ""
+    long_description: str = ""
+    references: List[str] = []
+    purity: Optional[str] = None
+    lot_number: Optional[str] = None
+    coa_test_date: Optional[str] = None
+    coa_lab: Optional[str] = None
     stock_quantity: int = 0
     featured: bool = False
 
@@ -150,10 +166,29 @@ class StockAdjust(BaseModel):
     delta: Optional[int] = None
     set_to: Optional[int] = None
 
+class ReviewCreate(BaseModel):
+    rating: int
+    comment: str = ""
+
+class Review(BaseModel):
+    id: str
+    product_id: str
+    user_id: str
+    user_name: str
+    rating: int
+    comment: str = ""
+    verified_purchase: bool = False
+    created_at: str
+
+class VolumeTier(BaseModel):
+    min_qty: int
+    percent: float
+
 class StoreSettings(BaseModel):
     etransfer_email: str
     etransfer_name: str
     instructions: str
+    volume_discounts: List[VolumeTier] = []
 
 class OrderItemIn(BaseModel):
     product_id: str
@@ -179,6 +214,9 @@ class Order(BaseModel):
     email: str
     customer_name: str = ""
     items: List[OrderItem]
+    subtotal: float = 0.0
+    discount_percent: float = 0.0
+    discount_amount: float = 0.0
     total: float
     status: str = "pending"
     created_at: str
@@ -288,6 +326,43 @@ async def get_product(product_id: str):
         raise HTTPException(status_code=404, detail="Product not found")
     return Product(**doc)
 
+
+# ---------- Reviews ----------
+async def recompute_rating(product_id: str):
+    reviews = await db.reviews.find({"product_id": product_id}, {"_id": 0, "rating": 1}).to_list(1000)
+    count = len(reviews)
+    avg = round(sum(r["rating"] for r in reviews) / count, 1) if count else 0.0
+    await db.products.update_one({"id": product_id}, {"$set": {"rating_avg": avg, "rating_count": count}})
+
+@api_router.get("/products/{product_id}/reviews", response_model=List[Review])
+async def list_reviews(product_id: str):
+    docs = await db.reviews.find({"product_id": product_id}, {"_id": 0}).sort("created_at", -1).to_list(500)
+    return [Review(**d) for d in docs]
+
+@api_router.post("/products/{product_id}/reviews", response_model=Review)
+async def create_review(product_id: str, body: ReviewCreate, user: User = Depends(get_current_user)):
+    if body.rating < 1 or body.rating > 5:
+        raise HTTPException(status_code=400, detail="Rating must be between 1 and 5")
+    product = await db.products.find_one({"id": product_id}, {"_id": 0})
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+    # Verified purchase = user has an order (verified or later) containing this product
+    verified = await db.orders.find_one({
+        "user_id": user.user_id,
+        "items.product_id": product_id,
+        "status": {"$in": ["verified", "shipped", "completed"]},
+    }) is not None
+    review = Review(
+        id=str(uuid.uuid4()), product_id=product_id, user_id=user.user_id,
+        user_name=user.name, rating=body.rating, comment=body.comment.strip()[:1000],
+        verified_purchase=verified, created_at=datetime.now(timezone.utc).isoformat(),
+    )
+    # One review per user per product: replace existing
+    await db.reviews.delete_many({"product_id": product_id, "user_id": user.user_id})
+    await db.reviews.insert_one(review.model_dump())
+    await recompute_rating(product_id)
+    return review
+
 @api_router.post("/admin/products", response_model=Product)
 async def create_product(body: ProductCreate, admin: User = Depends(require_admin)):
     data = body.model_dump()
@@ -369,6 +444,14 @@ async def serve_file(path: str):
 
 
 # ---------- Settings ----------
+async def volume_discount_percent(total_qty: int) -> float:
+    doc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0, "volume_discounts": 1})
+    tiers = (doc or {}).get("volume_discounts") or []
+    applicable = [t for t in tiers if total_qty >= t["min_qty"]]
+    if not applicable:
+        return 0.0
+    return float(max(applicable, key=lambda t: t["min_qty"])["percent"])
+
 @api_router.get("/settings", response_model=StoreSettings)
 async def get_settings():
     doc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0})
@@ -405,7 +488,8 @@ async def create_order(body: OrderCreate, request: Request, user: User = Depends
         raise HTTPException(status_code=400, detail="Human verification failed. Please try again.")
 
     items = []
-    total = 0.0
+    subtotal = 0.0
+    total_qty = 0
     for it in body.items:
         doc = await db.products.find_one({"id": it.product_id}, {"_id": 0})
         if not doc:
@@ -413,12 +497,18 @@ async def create_order(body: OrderCreate, request: Request, user: User = Depends
         qty = max(1, it.quantity)
         items.append(OrderItem(product_id=doc["id"], name=doc["name"], dosage=doc.get("dosage", ""),
                                price=doc["price"], quantity=qty))
-        total += doc["price"] * qty
+        subtotal += doc["price"] * qty
+        total_qty += qty
+    discount_percent = await volume_discount_percent(total_qty)
+    discount_amount = round(subtotal * discount_percent / 100, 2)
+    total = round(subtotal - discount_amount, 2)
     order = Order(
         id=str(uuid.uuid4()),
         order_number=f"SP-{uuid.uuid4().hex[:6].upper()}",
         user_id=user.user_id, email=user.email, customer_name=user.name,
-        items=items, total=round(total, 2), status="pending",
+        items=items, subtotal=round(subtotal, 2),
+        discount_percent=discount_percent, discount_amount=discount_amount,
+        total=total, status="pending",
         created_at=datetime.now(timezone.utc).isoformat()
     )
     await db.orders.insert_one(order.model_dump())
@@ -535,6 +625,12 @@ DEFAULT_SETTINGS = {
     "etransfer_email": "payments@eternalbiolabs.com",
     "etransfer_name": "Eternal Biolabs",
     "instructions": "Send an Interac e-Transfer for the EXACT order total from the same email address used on your account. Include your order number in the transfer message. Orders are verified and shipped within 24 hours of payment receipt.",
+    "volume_discounts": [
+        {"min_qty": 3, "percent": 5.0},
+        {"min_qty": 5, "percent": 8.0},
+        {"min_qty": 10, "percent": 12.0},
+        {"min_qty": 15, "percent": 15.0},
+    ],
 }
 
 BEST_SELLERS = {

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
+import { Plus, Trash2 } from "lucide-react";
 import api from "../../lib/api";
 import { Input } from "../../components/ui/input";
 import { Textarea } from "../../components/ui/textarea";
@@ -7,13 +8,13 @@ import { Label } from "../../components/ui/label";
 import { Button } from "../../components/ui/button";
 
 export const AdminSettings = () => {
-  const [form, setForm] = useState({ etransfer_email: "", etransfer_name: "", instructions: "" });
+  const [form, setForm] = useState({ etransfer_email: "", etransfer_name: "", instructions: "", volume_discounts: [] });
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     api.get("/settings")
-      .then(({ data }) => setForm(data))
+      .then(({ data }) => setForm({ ...data, volume_discounts: data.volume_discounts || [] }))
       .catch(() => toast.error("Failed to load settings"))
       .finally(() => setLoading(false));
   }, []);
@@ -24,8 +25,16 @@ export const AdminSettings = () => {
       return;
     }
     setSaving(true);
+    const payload = {
+      ...form,
+      volume_discounts: form.volume_discounts
+        .map((t) => ({ min_qty: parseInt(t.min_qty, 10) || 0, percent: parseFloat(t.percent) || 0 }))
+        .filter((t) => t.min_qty > 0 && t.percent > 0)
+        .sort((a, b) => a.min_qty - b.min_qty),
+    };
     try {
-      await api.put("/admin/settings", form);
+      await api.put("/admin/settings", payload);
+      setForm((f) => ({ ...f, volume_discounts: payload.volume_discounts }));
       toast.success("Settings saved — checkout page updated");
     } catch {
       toast.error("Failed to save settings");
@@ -36,6 +45,12 @@ export const AdminSettings = () => {
 
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
+  const setTier = (idx, key, val) => setForm((f) => ({
+    ...f, volume_discounts: f.volume_discounts.map((t, i) => (i === idx ? { ...t, [key]: val } : t)),
+  }));
+  const addTier = () => setForm((f) => ({ ...f, volume_discounts: [...f.volume_discounts, { min_qty: "", percent: "" }] }));
+  const removeTier = (idx) => setForm((f) => ({ ...f, volume_discounts: f.volume_discounts.filter((_, i) => i !== idx) }));
+
   if (loading) {
     return (
       <div className="flex justify-center py-20">
@@ -45,27 +60,56 @@ export const AdminSettings = () => {
   }
 
   return (
-    <div className="max-w-2xl border border-[#DDD7CF] rounded-lg bg-white p-8" data-testid="admin-settings-form">
-      <h2 className="font-display text-lg uppercase tracking-wide text-[#1A1A1A] mb-2">E-Transfer Payment Settings</h2>
-      <p className="text-sm text-[#6E675F] mb-8">These details are shown to customers on the checkout and order confirmation pages.</p>
+    <div className="max-w-2xl space-y-8">
+      <div className="border border-[#DDD7CF] rounded-lg bg-white p-8" data-testid="admin-settings-form">
+        <h2 className="font-display text-lg uppercase tracking-wide text-[#1A1A1A] mb-2">E-Transfer Payment Settings</h2>
+        <p className="text-sm text-[#6E675F] mb-8">These details are shown to customers on the checkout and order confirmation pages.</p>
 
-      <div className="space-y-6">
-        <div>
-          <Label htmlFor="s-email">E-Transfer Email (where customers send money)</Label>
-          <Input id="s-email" data-testid="settings-etransfer-email" value={form.etransfer_email} onChange={set("etransfer_email")} className="mt-1" />
+        <div className="space-y-6">
+          <div>
+            <Label htmlFor="s-email">E-Transfer Email (where customers send money)</Label>
+            <Input id="s-email" data-testid="settings-etransfer-email" value={form.etransfer_email} onChange={set("etransfer_email")} className="mt-1" />
+          </div>
+          <div>
+            <Label htmlFor="s-name">Recipient Name</Label>
+            <Input id="s-name" data-testid="settings-etransfer-name" value={form.etransfer_name} onChange={set("etransfer_name")} className="mt-1" />
+          </div>
+          <div>
+            <Label htmlFor="s-instructions">Payment Instructions</Label>
+            <Textarea id="s-instructions" data-testid="settings-instructions" value={form.instructions} onChange={set("instructions")} className="mt-1" rows={5} />
+          </div>
         </div>
-        <div>
-          <Label htmlFor="s-name">Recipient Name</Label>
-          <Input id="s-name" data-testid="settings-etransfer-name" value={form.etransfer_name} onChange={set("etransfer_name")} className="mt-1" />
-        </div>
-        <div>
-          <Label htmlFor="s-instructions">Payment Instructions</Label>
-          <Textarea id="s-instructions" data-testid="settings-instructions" value={form.instructions} onChange={set("instructions")} className="mt-1" rows={5} />
-        </div>
-        <Button data-testid="settings-save-button" onClick={save} disabled={saving} className="bg-[#8C7B6B] text-[#1A1A1A] hover:bg-[#75665A]">
-          {saving ? "Saving…" : "Save Settings"}
-        </Button>
       </div>
+
+      <div className="border border-[#DDD7CF] rounded-lg bg-white p-8" data-testid="admin-volume-discounts">
+        <h2 className="font-display text-lg uppercase tracking-wide text-[#1A1A1A] mb-2">Volume Discounts</h2>
+        <p className="text-sm text-[#6E675F] mb-6">Automatically apply a % discount based on total item quantity in an order. Highest matching tier wins.</p>
+
+        <div className="space-y-3">
+          <div className="grid grid-cols-[1fr_1fr_auto] gap-3 text-xs tracking-[0.1em] uppercase font-semibold text-[#6E675F]">
+            <span>Min Quantity</span><span>Discount %</span><span></span>
+          </div>
+          {form.volume_discounts.map((t, i) => (
+            <div key={i} className="grid grid-cols-[1fr_1fr_auto] gap-3 items-center" data-testid={`volume-tier-${i}`}>
+              <Input type="number" min="1" value={t.min_qty} onChange={(e) => setTier(i, "min_qty", e.target.value)} data-testid={`volume-tier-qty-${i}`} placeholder="e.g. 3" />
+              <Input type="number" min="0" step="0.5" value={t.percent} onChange={(e) => setTier(i, "percent", e.target.value)} data-testid={`volume-tier-percent-${i}`} placeholder="e.g. 5" />
+              <Button size="icon" variant="outline" onClick={() => removeTier(i)} data-testid={`volume-tier-remove-${i}`} className="text-red-700 border-red-200 hover:bg-red-50">
+                <Trash2 className="w-4 h-4" />
+              </Button>
+            </div>
+          ))}
+          {form.volume_discounts.length === 0 && (
+            <p className="text-sm text-[#6E675F]">No volume discounts configured.</p>
+          )}
+          <Button variant="outline" onClick={addTier} data-testid="add-volume-tier-button" className="mt-2">
+            <Plus className="w-4 h-4 mr-1" /> Add Tier
+          </Button>
+        </div>
+      </div>
+
+      <Button data-testid="settings-save-button" onClick={save} disabled={saving} className="bg-[#8C7B6B] text-white hover:bg-[#75665A]">
+        {saving ? "Saving…" : "Save All Settings"}
+      </Button>
     </div>
   );
 };

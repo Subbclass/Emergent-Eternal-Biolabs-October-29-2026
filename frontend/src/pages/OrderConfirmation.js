@@ -74,9 +74,23 @@ export default function OrderConfirmation() {
             <span className="text-[#6E675F]">${(i.price * i.quantity).toFixed(2)}</span>
           </div>
         ))}
-        <div className="flex justify-between items-center border-t border-[#DDD7CF] mt-4 pt-4">
-          <span className="text-sm font-semibold text-[#1A1A1A]">Total</span>
-          <span className="text-xl font-medium text-[#1A1A1A]">${order.total.toFixed(2)} CAD</span>
+        <div className="border-t border-[#DDD7CF] mt-4 pt-4 space-y-2">
+          {order.discount_percent > 0 && (
+            <>
+              <div className="flex justify-between text-sm">
+                <span className="text-[#6E675F]">Subtotal</span>
+                <span className="text-[#1A1A1A]">${(order.subtotal || order.total).toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-[#2D6A4F] font-medium">Volume discount ({order.discount_percent}%)</span>
+                <span className="text-[#2D6A4F] font-medium">−${order.discount_amount.toFixed(2)}</span>
+              </div>
+            </>
+          )}
+          <div className="flex justify-between items-center">
+            <span className="text-sm font-semibold text-[#1A1A1A]">Total</span>
+            <span className="text-xl font-medium text-[#1A1A1A]">${order.total.toFixed(2)} CAD</span>
+          </div>
         </div>
       </div>
 

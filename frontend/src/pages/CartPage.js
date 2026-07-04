@@ -1,9 +1,9 @@
 import { Link, useNavigate } from "react-router-dom";
-import { Minus, Plus, Trash2, ArrowRight, ShoppingBag } from "lucide-react";
+import { Minus, Plus, Trash2, ArrowRight, ShoppingBag, Tag } from "lucide-react";
 import { useCart } from "../context/CartContext";
 
 export default function CartPage() {
-  const { items, updateQuantity, removeItem, total } = useCart();
+  const { items, updateQuantity, removeItem, subtotal, discountPercent, discountAmount, total, nextTier, unitsToNextTier } = useCart();
   const navigate = useNavigate();
 
   if (items.length === 0) {
@@ -49,15 +49,36 @@ export default function CartPage() {
         ))}
       </div>
 
-      <div className="mt-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
-        <div>
-          <p className="text-xs tracking-[0.2em] uppercase font-semibold text-[#6E675F]">Total</p>
-          <p className="text-3xl font-medium text-[#1A1A1A]" data-testid="cart-total">${total.toFixed(2)} <span className="text-sm text-[#6E675F]">CAD</span></p>
+      {nextTier && (
+        <div className="mt-8 flex items-center gap-3 bg-[#EFEBE6] border border-[#DDD7CF] rounded-lg px-5 py-3" data-testid="volume-discount-hint">
+          <Tag className="w-4 h-4 text-[#8C7B6B] shrink-0" />
+          <p className="text-sm text-[#1A1A1A]">
+            Add <strong>{unitsToNextTier}</strong> more {unitsToNextTier === 1 ? "item" : "items"} to unlock <strong>{nextTier.percent}% off</strong> your order.
+          </p>
+        </div>
+      )}
+
+      <div className="mt-8 sm:ml-auto sm:max-w-sm">
+        <div className="space-y-2 border-t border-[#DDD7CF] pt-5">
+          <div className="flex justify-between text-sm">
+            <span className="text-[#6E675F]">Subtotal</span>
+            <span className="text-[#1A1A1A]" data-testid="cart-subtotal">${subtotal.toFixed(2)}</span>
+          </div>
+          {discountPercent > 0 && (
+            <div className="flex justify-between text-sm" data-testid="cart-discount-row">
+              <span className="text-[#2D6A4F] font-medium">Volume discount ({discountPercent}%)</span>
+              <span className="text-[#2D6A4F] font-medium" data-testid="cart-discount-amount">−${discountAmount.toFixed(2)}</span>
+            </div>
+          )}
+          <div className="flex justify-between items-center pt-2 border-t border-[#DDD7CF]">
+            <span className="text-xs tracking-[0.2em] uppercase font-semibold text-[#6E675F]">Total</span>
+            <span className="text-2xl sm:text-3xl font-medium text-[#1A1A1A]" data-testid="cart-total">${total.toFixed(2)} <span className="text-sm text-[#6E675F]">CAD</span></span>
+          </div>
         </div>
         <button
           data-testid="proceed-to-checkout-button"
           onClick={() => navigate("/checkout")}
-          className="inline-flex items-center gap-2 bg-[#8C7B6B] text-[#1A1A1A] text-xs tracking-[0.15em] uppercase font-semibold px-10 py-4 rounded-full hover:bg-[#75665A] hover:-translate-y-0.5 transition-transform duration-300"
+          className="w-full mt-6 inline-flex items-center justify-center gap-2 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-10 py-4 rounded-full hover:bg-[#75665A] hover:-translate-y-0.5 transition-transform duration-300"
         >
           Proceed to Checkout <ArrowRight className="w-4 h-4" />
         </button>
