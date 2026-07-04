@@ -31,7 +31,14 @@
 - Inventory tracking (iter2): stock_quantity per product, admin +/-/+10 controls + form field, auto Out-of-Stock at 0, decrement on order verify, restore on cancel
 - Object storage (Emergent objstore via EMERGENT_LLM_KEY): admin image upload for product photo + lab result; served publicly at /api/files/{path}
 - Lab Certified badge on all thumbnails + detail; "See Lab Results" toggles product image to uploaded lab report (iter2, tested 100% iteration_2.json)
-- Anti-bot on order submission (2026-07-01): honeypot field + min-time check, per-user rate limiting (8/60s), 30s cooldown between orders, and Cloudflare Turnstile CAPTCHA (activates when TURNSTILE_SECRET_KEY + REACT_APP_TURNSTILE_SITE_KEY set; currently empty/awaiting keys). Account creation already bot-resistant via Google OAuth.
+- Anti-bot on order submission (2026-07-01): honeypot field + min-time check, per-user rate limiting (8/60s), 30s cooldown between orders, and Cloudflare Turnstile CAPTCHA (ACTIVE with real keys). Account creation already bot-resistant via Google OAuth.
+- Mobile UX (2026-07-03/04): grouped catalog by category sections w/ sticky search+sort bar, 2-col mobile grid, collapsible sections (incl. Best Sellers), bottom-sheet Sort & Filter
+- High-impact competitive features (2026-07-04, tested 100% iteration_5.json):
+  - Structured COAs: purity/lot/test date/lab + downloadable COA file per product; COA panel on product page
+  - Deep product pages: long_description with headed sections, Research & References tab
+  - Reviews & ratings: 1-5 stars, verified-purchase badge, one per user, avg shown on cards + detail
+  - Volume discounts: qty tiers in settings (3=5%,5=8%,10=12%,15=15%), auto-applied server-side on orders; cart/checkout preview + "add X more" hint; admin tier editor
+  - Reconstitution calculator on product detail (mg/mL, draw volume, syringe units, doses per vial)
 - 10 seeded peptide products, category filter, product detail with qty selector
 - Cart page, checkout with e-transfer instruction panel, order placement (SP-XXXXXX numbers), confirmation page, My Orders
 - Emergent Google Auth (session exchange, /auth/me, logout), admin gating via `is_admin`
