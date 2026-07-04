@@ -99,6 +99,7 @@ export default function Home() {
   const [sortBy, setSortBy] = useState("featured");
   const [loading, setLoading] = useState(true);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [bestOpen, setBestOpen] = useState(true);
   const { addItem } = useCart();
 
   useEffect(() => {
@@ -182,12 +183,19 @@ export default function Home() {
 
       {!searching && category === "All" && bestSellers.length > 0 && (
         <section className="max-w-7xl mx-auto px-6 lg:px-8 pb-12 sm:pb-16" data-testid="best-sellers-section">
-          <div className="flex items-center gap-3 mb-6 sm:mb-10">
-            <Star className="w-5 h-5 text-[#8C7B6B] fill-[#8C7B6B]" />
+          <button
+            type="button"
+            onClick={() => setBestOpen((v) => !v)}
+            data-testid="best-sellers-toggle"
+            className="w-full flex items-center gap-3 mb-6 sm:mb-10 text-left lg:pointer-events-none"
+            aria-expanded={bestOpen}
+          >
+            <Star className="w-5 h-5 text-[#8C7B6B] fill-[#8C7B6B] shrink-0" />
             <h2 className="font-display text-base sm:text-xl uppercase tracking-wide text-[#1A1A1A]">Best Sellers</h2>
             <div className="flex-1 h-px bg-[#DDD7CF]" />
-          </div>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-10 sm:gap-x-8 sm:gap-y-14" data-testid="best-sellers-grid">
+            <ChevronDown className={`w-5 h-5 text-[#8C7B6B] shrink-0 lg:hidden transition-transform duration-300 ${bestOpen ? "rotate-180" : ""}`} />
+          </button>
+          <div className={`${bestOpen ? "grid" : "hidden"} lg:grid grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-10 sm:gap-x-8 sm:gap-y-14`} data-testid="best-sellers-grid">
             {bestSellers.slice(0, 8).map((p, i) => (
               <ProductCard key={p.id} p={p} i={i} onAdd={handleAdd} />
             ))}
