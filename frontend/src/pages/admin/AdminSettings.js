@@ -33,6 +33,7 @@ export const AdminSettings = () => {
       ...form,
       free_shipping_threshold: parseFloat(form.free_shipping_threshold) || 0,
       shipping_fee: parseFloat(form.shipping_fee) || 0,
+      etransfer_steps: form.etransfer_steps.map((s) => s.text.trim()).filter(Boolean),
       volume_discounts: form.volume_discounts
         .map((t) => ({ min_qty: parseInt(t.min_qty, 10) || 0, percent: parseFloat(t.percent) || 0 }))
         .filter((t) => t.min_qty > 0 && t.percent > 0)

@@ -1,0 +1,23 @@
+{
+  "summary": "Iteration 9 RETEST — Admin Settings 'Save All Settings' fix verified end-to-end. All 5 PUT /api/admin/settings requests returned 200 (no 422s). Success toast 'Settings saved — checkout page updated' appeared on every save. (1) Edited step 0 to 'RETEST: send {AMOUNT} to {ETRANSFER_EMAIL}' → saved, reload persisted. (2) Added a 4th step, saved, reload showed 4 steps; then removed 4th step, saved, reload showed 3 steps. (3) Shipping fee changed to 25, saved, reload showed 25, restored to 20 and saved. (4) CLEANUP: step 0 restored to default 'Send {AMOUNT} to {ETRANSFER_EMAIL} (recipient: {RECIPIENT_NAME})', shipping fee restored to 20 — final reload confirmed both. Fix at line 36 of AdminSettings.js (map to trimmed non-empty strings) is working correctly and admin can now save settings via the UI.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": ["/app/frontend/src/pages/admin/AdminSettings.js"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "AdminSettings.js save() now correctly transforms etransfer_steps from [{text,_key}] objects to trimmed non-empty strings before PUT (line 36). Fix mirrors the volume_discounts pattern (lines 37-40). No further changes needed.",
+    "Minor (non-blocking): product image URLs at /api/files/eternal-biolabs/products/*.png all return network errors on admin page load — unrelated to this iteration (pre-existing static asset issue) but worth flagging for future cleanup."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (frontend-only retest)", "frontend": "100% (5/5 saves succeeded with 200 + success toast; step edit, add, remove, fee change, and cleanup all persist across reload)"},
+  "test_credentials": "Admin session_token=admin_test_session_token_001 (from /app/memory/test_credentials.md).",
+  "seed_data_creation": "Restored to canonical state: etransfer_steps = 3 default steps (step 0 = 'Send {AMOUNT} to {ETRANSFER_EMAIL} (recipient: {RECIPIENT_NAME})', step 1 = 'Send it from {YOUR_EMAIL} — the email on your account. We match the sender email and exact amount to verify your payment.', step 2 = 'Include your order number {ORDER_NUMBER} in the transfer message.'). Shipping fee restored to 20. Other settings intact: etransfer_email=hypersunrise1991@gmail.com, etransfer_name='hyper sunrise', threshold=300, default volume tiers preserved.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Iteration 8's admin save 422 bug is fully resolved. All settings save flows (steps edit/add/remove, shipping fee, and general fields) work end-to-end and persist across reload. No open issues remaining for the Admin Settings save flow.",
+  "rca of the issue": "Original 422 was caused by AdminSettings.js payload spreading form.etransfer_steps as [{text,_key}] into PUT body while backend expected List[str]. Fix at line 36 (etransfer_steps: form.etransfer_steps.map((s) => s.text.trim()).filter(Boolean)) transforms to clean strings before PUT. Post-save setForm re-wraps strings back to {text,_key} for editor state (line 46). Verified via 5 consecutive live saves — all returned 200 and toast 'Settings saved — checkout page updated'."
+}
