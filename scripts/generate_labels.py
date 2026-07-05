@@ -129,15 +129,8 @@ VIALS = {
 VIAL_DIAMETER_MM = 22.0
 
 
-def choose_vial(dosage):
-    d = dosage.lower()
-    nums = [float(n) for n in re.findall(r'[\d.]+', d)]
-    total = sum(nums) if nums else 0
-    if 'ml' in d:
-        return '10ml' if total >= 10 else '5ml'
-    if 'iu' in d:
-        return '10ml' if total >= 1000 else '5ml'
-    return '10ml' if total >= 50 else '5ml'
+def choose_vial(name, dosage):
+    return '10ml' if 'nad+' in name.lower() else '5ml'
 
 
 def wrap_label_on_vial(label, vial_key):
@@ -240,7 +233,7 @@ def main():
         label.save(f'{OUT}/labels/{slug}.png')
         label.save(f'{OUT}/labels_pdf/{slug}.pdf', 'PDF', resolution=PDF_DPI)
         pdf_pages.append(label)
-        vial_key = choose_vial(p['dosage'])
+        vial_key = choose_vial(p['name'], p['dosage'])
         composite = compose_store_image(wrap_label_on_vial(label, vial_key), vial_key)
         composite.save(f'{OUT}/vials/{slug}.png')
         manifest.append((p['id'], slug, vial_key))

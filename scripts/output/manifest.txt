@@ -16,11 +16,11 @@ b56dbce5-6518-4fd0-b55b-0e8603944563	sermorelin-10mg	5ml
 69531355-f98f-4e25-902f-518665648b61	cjc-1295-no-dac-ipamorelin-5mg-5mg	5ml
 d910dbce-5a23-4c3d-9af2-780aae30daa8	igf-1-lr3-1mg	5ml
 7ec0adf6-ebfe-487a-9c8e-d7b11b88e1e1	hgh-10iu	5ml
-87b8a90e-efad-4cbe-bcba-2dd6e35804ae	ghk-cu-50mg	10ml
-2a66e10e-e42d-4d2d-ab9a-1241b6823d26	ghk-cu-100mg	10ml
-4de50c9f-5091-4d89-9b6b-cdf2bd5773b9	glow-70mg	10ml
-9d260e98-bd00-40ca-bcc8-29f9486fd35a	klow-80mg	10ml
-b98019e8-bbb6-45d8-9974-00342b60ea5a	glutathione-1500mg	10ml
+87b8a90e-efad-4cbe-bcba-2dd6e35804ae	ghk-cu-50mg	5ml
+2a66e10e-e42d-4d2d-ab9a-1241b6823d26	ghk-cu-100mg	5ml
+4de50c9f-5091-4d89-9b6b-cdf2bd5773b9	glow-70mg	5ml
+9d260e98-bd00-40ca-bcc8-29f9486fd35a	klow-80mg	5ml
+b98019e8-bbb6-45d8-9974-00342b60ea5a	glutathione-1500mg	5ml
 c6367326-4603-4f28-8c38-9eb2890a6f0d	melanotan-i-10mg	5ml
 23b31b5f-dca5-4b6b-b9cc-de46cc7b685a	melanotan-ii-10mg	5ml
 38f3d990-fee2-4f7b-8ee5-95c7b22a3961	nad-500mg	10ml
@@ -31,7 +31,7 @@ aadd0512-aa86-49c4-9ba9-4f6e78d9f549	semax-10mg	5ml
 b73e91c3-0f09-4bc6-98c3-0be8d749bec1	dsip-10mg	5ml
 dd84a4f0-65e5-4a41-b5d7-2f52bd231226	kisspeptin-10mg	5ml
 f3232187-7491-4740-a582-f70055e435f6	pt-141-bremelanotide-10mg	5ml
-0776115a-65da-4717-9e4b-d2a99ba5a184	hcg-5000iu	10ml
+0776115a-65da-4717-9e4b-d2a99ba5a184	hcg-5000iu	5ml
 241cc0a2-16ee-4ddb-8d79-78df7d60e030	bacteriostatic-water-3ml	5ml
-bf1fb866-4c4a-4968-a7c0-4b8aa7df00f9	bacteriostatic-water-10ml	10ml
-ade9c3c8-d314-49ef-a6bf-7430ce19968a	bacteriostatic-water-30ml	10ml
+bf1fb866-4c4a-4968-a7c0-4b8aa7df00f9	bacteriostatic-water-10ml	5ml
+ade9c3c8-d314-49ef-a6bf-7430ce19968a	bacteriostatic-water-30ml	5ml
