@@ -165,13 +165,14 @@ export default function ProductDetail() {
               {paragraphs.map((para, i) => {
                 const lines = para.split("\n");
                 const isHeading = lines.length > 1 && lines[0].length < 40;
+                const key = `${i}-${lines[0].slice(0, 30)}`;
                 return isHeading ? (
-                  <div key={i}>
+                  <div key={key}>
                     <h3 className="font-display text-sm uppercase tracking-wide text-[#1A1A1A] mb-2">{lines[0]}</h3>
                     <p className="text-base leading-relaxed text-[#6E675F]">{lines.slice(1).join(" ")}</p>
                   </div>
                 ) : (
-                  <p key={i} className="text-base leading-relaxed text-[#6E675F]">{para}</p>
+                  <p key={key} className="text-base leading-relaxed text-[#6E675F]">{para}</p>
                 );
               })}
             </div>
@@ -181,7 +182,7 @@ export default function ProductDetail() {
             {product.references && product.references.length > 0 ? (
               <ul className="space-y-3" data-testid="references-list">
                 {product.references.map((ref, i) => (
-                  <li key={i} className="flex gap-3 text-sm text-[#6E675F]">
+                  <li key={`${i}-${ref.slice(0, 30)}`} className="flex gap-3 text-sm text-[#6E675F]">
                     <FileText className="w-4 h-4 text-[#8C7B6B] shrink-0 mt-0.5" />
                     <span>{ref}</span>
                   </li>

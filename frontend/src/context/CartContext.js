@@ -57,7 +57,7 @@ export function CartProvider({ children }) {
   const subtotal = useMemo(() => items.reduce((sum, i) => sum + i.price * i.quantity, 0), [items]);
   const count = useMemo(() => items.reduce((sum, i) => sum + i.quantity, 0), [items]);
 
-  const { discountPercent, discountAmount, shipping, total, nextTier, unitsToNextTier, amountToFreeShip } = useMemo(() => {
+  const pricing = useMemo(() => {
     const sorted = [...tiers].sort((a, b) => a.min_qty - b.min_qty);
     const applicable = sorted.filter((t) => count >= t.min_qty);
     const pct = applicable.length ? applicable[applicable.length - 1].percent : 0;
@@ -73,16 +73,13 @@ export function CartProvider({ children }) {
       nextTier: next,
       unitsToNextTier: next ? next.min_qty - count : 0,
       amountToFreeShip: ship > 0 ? +(shipCfg.threshold - merch).toFixed(2) : 0,
+      freeShipThreshold: shipCfg.threshold,
     };
   }, [tiers, count, subtotal, items.length, shipCfg]);
 
   const value = useMemo(
-    () => ({ items, addItem, updateQuantity, removeItem, clearCart, subtotal, count,
-             discountPercent, discountAmount, shipping, total, nextTier, unitsToNextTier,
-             amountToFreeShip, freeShipThreshold: shipCfg.threshold, tiers }),
-    [items, addItem, updateQuantity, removeItem, clearCart, subtotal, count,
-     discountPercent, discountAmount, shipping, total, nextTier, unitsToNextTier,
-     amountToFreeShip, shipCfg.threshold, tiers]
+    () => ({ items, addItem, updateQuantity, removeItem, clearCart, subtotal, count, tiers, ...pricing }),
+    [items, addItem, updateQuantity, removeItem, clearCart, subtotal, count, tiers, pricing]
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

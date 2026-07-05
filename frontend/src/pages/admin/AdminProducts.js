@@ -41,6 +41,10 @@ function ImageUploader({ value, onChange, testid, label }) {
     }
   };
 
+  let uploadLabel = "Upload";
+  if (uploading) uploadLabel = "Uploading…";
+  else if (value) uploadLabel = "Replace";
+
   return (
     <div className="flex items-center gap-3">
       {value ? (
@@ -52,7 +56,7 @@ function ImageUploader({ value, onChange, testid, label }) {
       )}
       <input ref={inputRef} type="file" accept="image/*" className="hidden" data-testid={testid} onChange={handleFile} />
       <Button type="button" variant="outline" size="sm" disabled={uploading} onClick={() => inputRef.current?.click()}>
-        <Upload className="w-4 h-4 mr-1" /> {uploading ? "Uploading…" : value ? "Replace" : "Upload"}
+        <Upload className="w-4 h-4 mr-1" /> {uploadLabel}
       </Button>
       {value && (
         <button type="button" className="text-xs text-red-600 hover:underline" onClick={() => onChange("")}>

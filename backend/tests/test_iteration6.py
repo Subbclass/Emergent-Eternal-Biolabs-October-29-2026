@@ -12,10 +12,13 @@ NOTE: This suite expects TURNSTILE_SECRET_KEY to be TEMPORARILY blanked in
 import os
 import pytest
 import requests
+from dotenv import load_dotenv
+
+load_dotenv("/app/backend/.env")
 
 BASE = os.environ.get("REACT_APP_BACKEND_URL", "https://biolabs-preview.preview.emergentagent.com").rstrip("/")
-ADMIN_TOKEN = "admin_test_session_token_001"
-BUYER_TOKEN = "buyer_test_session_token_001"
+ADMIN_TOKEN = os.environ["TEST_ADMIN_SESSION_TOKEN"]
+BUYER_TOKEN = os.environ["TEST_BUYER_SESSION_TOKEN"]
 
 ADMIN_H = {"Authorization": f"Bearer {ADMIN_TOKEN}"}
 BUYER_H = {"Authorization": f"Bearer {BUYER_TOKEN}"}

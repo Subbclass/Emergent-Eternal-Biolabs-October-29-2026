@@ -65,6 +65,10 @@ export const AdminOrders = () => {
     }
   };
 
+  let confirmLabel = "Save Tracking";
+  if (savingTracking) confirmLabel = "Saving…";
+  else if (dialogOrder?.status === "verified") confirmLabel = "Mark as Shipped";
+
   return (
     <div>
       {filter === "pending" && (
@@ -88,13 +92,15 @@ export const AdminOrders = () => {
         ))}
       </div>
 
-      {loading ? (
+      {loading && (
         <div className="flex justify-center py-20">
           <div className="w-8 h-8 border-2 border-[#8C7B6B] border-t-transparent rounded-full animate-spin" />
         </div>
-      ) : orders.length === 0 ? (
+      )}
+      {!loading && orders.length === 0 && (
         <p className="text-center text-[#6E675F] py-20" data-testid="admin-no-orders">No {filter !== "all" ? filter : ""} orders.</p>
-      ) : (
+      )}
+      {!loading && orders.length > 0 && (
         <div className="border border-[#DDD7CF] rounded-lg bg-white overflow-x-auto">
           <Table data-testid="admin-orders-table">
             <TableHeader>
@@ -207,7 +213,7 @@ export const AdminOrders = () => {
               disabled={savingTracking || (dialogOrder?.status !== "verified" && !trackingInput.trim())}
               className="bg-[#8C7B6B] text-white hover:bg-[#75665A]"
             >
-              {savingTracking ? "Saving…" : dialogOrder?.status === "verified" ? "Mark as Shipped" : "Save Tracking"}
+              {confirmLabel}
             </Button>
           </DialogFooter>
         </DialogContent>

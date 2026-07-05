@@ -14,7 +14,10 @@ export const AdminSettings = () => {
 
   useEffect(() => {
     api.get("/settings")
-      .then(({ data }) => setForm({ ...data, volume_discounts: data.volume_discounts || [] }))
+      .then(({ data }) => setForm({
+        ...data,
+        volume_discounts: (data.volume_discounts || []).map((t) => ({ ...t, _key: crypto.randomUUID() })),
+      }))
       .catch(() => toast.error("Failed to load settings"))
       .finally(() => setLoading(false));
   }, []);
@@ -36,7 +39,7 @@ export const AdminSettings = () => {
     };
     try {
       await api.put("/admin/settings", payload);
-      setForm((f) => ({ ...f, volume_discounts: payload.volume_discounts }));
+      setForm((f) => ({ ...f, volume_discounts: payload.volume_discounts.map((t) => ({ ...t, _key: crypto.randomUUID() })) }));
       toast.success("Settings saved — checkout page updated");
     } catch {
       toast.error("Failed to save settings");
@@ -50,7 +53,7 @@ export const AdminSettings = () => {
   const setTier = (idx, key, val) => setForm((f) => ({
     ...f, volume_discounts: f.volume_discounts.map((t, i) => (i === idx ? { ...t, [key]: val } : t)),
   }));
-  const addTier = () => setForm((f) => ({ ...f, volume_discounts: [...f.volume_discounts, { min_qty: "", percent: "" }] }));
+  const addTier = () => setForm((f) => ({ ...f, volume_discounts: [...f.volume_discounts, { min_qty: "", percent: "", _key: crypto.randomUUID() }] }));
   const removeTier = (idx) => setForm((f) => ({ ...f, volume_discounts: f.volume_discounts.filter((_, i) => i !== idx) }));
 
   if (loading) {
@@ -107,7 +110,7 @@ export const AdminSettings = () => {
             <span>Min Quantity</span><span>Discount %</span><span></span>
           </div>
           {form.volume_discounts.map((t, i) => (
-            <div key={i} className="grid grid-cols-[1fr_1fr_auto] gap-3 items-center" data-testid={`volume-tier-${i}`}>
+            <div key={t._key || `${t.min_qty}-${t.percent}`} className="grid grid-cols-[1fr_1fr_auto] gap-3 items-center" data-testid={`volume-tier-${i}`}>
               <Input type="number" min="1" value={t.min_qty} onChange={(e) => setTier(i, "min_qty", e.target.value)} data-testid={`volume-tier-qty-${i}`} placeholder="e.g. 3" />
               <Input type="number" min="0" step="0.5" value={t.percent} onChange={(e) => setTier(i, "percent", e.target.value)} data-testid={`volume-tier-percent-${i}`} placeholder="e.g. 5" />
               <Button size="icon" variant="outline" onClick={() => removeTier(i)} data-testid={`volume-tier-remove-${i}`} className="text-red-700 border-red-200 hover:bg-red-50">

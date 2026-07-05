@@ -265,18 +265,20 @@ export default function Home() {
         </div>
 
         <div className="max-w-7xl mx-auto px-6 lg:px-8 pt-8 lg:pt-12 pb-8">
-          {loading ? (
+          {loading && (
             <div className="flex justify-center py-24">
               <div className="w-8 h-8 border-2 border-[#8C7B6B] border-t-transparent rounded-full animate-spin" />
             </div>
-          ) : filtered.length === 0 ? (
+          )}
+          {!loading && filtered.length === 0 && (
             <div className="text-center py-24">
               <p className="text-[#1A1A1A] font-medium" data-testid="no-products-message">No products match "{query}"</p>
               <button onClick={() => { setQuery(""); setCategory("All"); }} data-testid="clear-search-button" className="mt-4 text-xs tracking-[0.2em] uppercase font-semibold text-[#8C7B6B] hover:text-[#75665A]">
                 Clear search
               </button>
             </div>
-          ) : (
+          )}
+          {!loading && filtered.length > 0 && (
             <>
               {searching && (
                 <p className="text-sm text-[#6E675F] mb-8" data-testid="search-results-count">

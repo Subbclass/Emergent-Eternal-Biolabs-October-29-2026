@@ -38,6 +38,9 @@ export const ProductReviews = ({ productId, onRatingChange }) => {
 
   const myReview = user && reviews.find((r) => r.user_id === user.user_id);
 
+  let submitLabel = myReview ? "Update Review" : "Submit Review";
+  if (submitting) submitLabel = "Submitting…";
+
   return (
     <div data-testid="product-reviews">
       <h2 className="font-display text-lg uppercase tracking-wide text-[#1A1A1A] mb-6">
@@ -63,7 +66,7 @@ export const ProductReviews = ({ productId, onRatingChange }) => {
             disabled={submitting}
             className="mt-4 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-6 py-3 rounded-full hover:bg-[#75665A] transition-colors disabled:opacity-60"
           >
-            {submitting ? "Submitting…" : myReview ? "Update Review" : "Submit Review"}
+            {submitLabel}
           </button>
         </div>
       ) : (

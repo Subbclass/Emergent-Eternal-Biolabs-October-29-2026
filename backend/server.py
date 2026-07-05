@@ -445,6 +445,7 @@ async def serve_file(path: str):
     record = await db.files.find_one({"storage_path": path, "is_deleted": False}, {"_id": 0})
     if not record:
         raise HTTPException(status_code=404, detail="File not found")
+    data, content_type = b"", "application/octet-stream"
     try:
         data, content_type = get_object(path)
     except Exception:
@@ -475,33 +476,28 @@ async def update_settings(body: StoreSettings, admin: User = Depends(require_adm
 
 
 # ---------- Orders ----------
-@api_router.post("/orders", response_model=Order)
-async def create_order(body: OrderCreate, request: Request, user: User = Depends(get_current_user)):
+async def enforce_order_guards(body: OrderCreate, request: Request, user: User):
+    """Anti-bot / abuse checks: honeypot, min-time, rate limit, cooldown, Turnstile."""
     if not body.items:
         raise HTTPException(status_code=400, detail="Cart is empty")
-    # Honeypot: hidden field must remain empty
-    if body.company:
+    if body.company:  # honeypot: hidden field must remain empty
         raise HTTPException(status_code=400, detail="Order rejected")
-    # Minimum time on checkout (traps instant automated submissions)
     if body.elapsed_ms is not None and body.elapsed_ms < ORDER_MIN_SECONDS * 1000:
         raise HTTPException(status_code=400, detail="Please take a moment to review your order and try again.")
-    # Per-user rate limiting
     if _rate_limited(user.user_id):
         raise HTTPException(status_code=429, detail="Too many attempts. Please wait a minute and try again.")
-    # Cooldown between successful orders
     last = _last_order_at.get(user.user_id)
     if last and _time.time() - last < ORDER_COOLDOWN_SECONDS:
         wait = int(ORDER_COOLDOWN_SECONDS - (_time.time() - last))
         raise HTTPException(status_code=429, detail=f"Please wait {wait}s before placing another order.")
-    # Cloudflare Turnstile CAPTCHA (skipped until keys configured)
     remote_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else None)
     if not await verify_turnstile(body.turnstile_token, remote_ip):
         raise HTTPException(status_code=400, detail="Human verification failed. Please try again.")
 
-    items = []
-    subtotal = 0.0
-    total_qty = 0
-    for it in body.items:
+
+async def build_order_items(items_in: List[OrderItemIn]):
+    items, subtotal, total_qty = [], 0.0, 0
+    for it in items_in:
         doc = await db.products.find_one({"id": it.product_id}, {"_id": 0})
         if not doc:
             raise HTTPException(status_code=400, detail=f"Product {it.product_id} not found")
@@ -510,14 +506,24 @@ async def create_order(body: OrderCreate, request: Request, user: User = Depends
                                price=doc["price"], quantity=qty))
         subtotal += doc["price"] * qty
         total_qty += qty
-    discount_percent = await volume_discount_percent(total_qty)
-    discount_amount = round(subtotal * discount_percent / 100, 2)
-    merch_total = round(subtotal - discount_amount, 2)
+    return items, subtotal, total_qty
+
+
+async def shipping_for(merch_total: float) -> float:
     sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
     threshold = float(sdoc.get("free_shipping_threshold", 300.0))
     fee = float(sdoc.get("shipping_fee", 20.0))
-    shipping = 0.0 if merch_total >= threshold else fee
-    total = round(merch_total + shipping, 2)
+    return 0.0 if merch_total >= threshold else fee
+
+
+@api_router.post("/orders", response_model=Order)
+async def create_order(body: OrderCreate, request: Request, user: User = Depends(get_current_user)):
+    await enforce_order_guards(body, request, user)
+    items, subtotal, total_qty = await build_order_items(body.items)
+    discount_percent = await volume_discount_percent(total_qty)
+    discount_amount = round(subtotal * discount_percent / 100, 2)
+    merch_total = round(subtotal - discount_amount, 2)
+    shipping = await shipping_for(merch_total)
     order = Order(
         id=str(uuid.uuid4()),
         order_number=f"SP-{uuid.uuid4().hex[:6].upper()}",
@@ -525,7 +531,7 @@ async def create_order(body: OrderCreate, request: Request, user: User = Depends
         items=items, subtotal=round(subtotal, 2),
         discount_percent=discount_percent, discount_amount=discount_amount,
         shipping_fee=shipping,
-        total=total, status="pending",
+        total=round(merch_total + shipping, 2), status="pending",
         created_at=datetime.now(timezone.utc).isoformat()
     )
     await db.orders.insert_one(order.model_dump())
@@ -552,6 +558,16 @@ async def admin_orders(status: Optional[str] = None, admin: User = Depends(requi
     docs = await db.orders.find(query, {"_id": 0}).sort("created_at", -1).to_list(500)
     return [Order(**d) for d in docs]
 
+async def adjust_inventory(order_items: list, direction: int):
+    """direction=-1 decrements stock (order verified), +1 restores it (paid order cancelled)."""
+    for item in order_items:
+        prod = await db.products.find_one({"id": item["product_id"]}, {"_id": 0})
+        if prod:
+            new_qty = max(0, prod.get("stock_quantity", 0) + direction * item.get("quantity", 0))
+            await db.products.update_one({"id": item["product_id"]},
+                                         {"$set": {"stock_quantity": new_qty, "in_stock": new_qty > 0}})
+
+
 @api_router.put("/admin/orders/{order_id}/status", response_model=Order)
 async def update_order_status(order_id: str, body: StatusUpdate, admin: User = Depends(require_admin)):
     valid = ["pending", "verified", "shipped", "completed", "cancelled"]
@@ -566,21 +582,9 @@ async def update_order_status(order_id: str, body: StatusUpdate, admin: User = D
         update["tracking_number"] = body.tracking_number.strip()
     if body.status == "verified" and prev != "verified":
         update["verified_at"] = datetime.now(timezone.utc).isoformat()
-        # Decrement inventory on payment verification
-        for item in existing.get("items", []):
-            prod = await db.products.find_one({"id": item["product_id"]}, {"_id": 0})
-            if prod:
-                new_qty = max(0, prod.get("stock_quantity", 0) - item.get("quantity", 0))
-                await db.products.update_one({"id": item["product_id"]},
-                                             {"$set": {"stock_quantity": new_qty, "in_stock": new_qty > 0}})
+        await adjust_inventory(existing.get("items", []), -1)
     elif body.status == "cancelled" and prev in ("verified", "shipped", "completed"):
-        # Restore inventory when a paid order is cancelled
-        for item in existing.get("items", []):
-            prod = await db.products.find_one({"id": item["product_id"]}, {"_id": 0})
-            if prod:
-                new_qty = prod.get("stock_quantity", 0) + item.get("quantity", 0)
-                await db.products.update_one({"id": item["product_id"]},
-                                             {"$set": {"stock_quantity": new_qty, "in_stock": new_qty > 0}})
+        await adjust_inventory(existing.get("items", []), +1)
     await db.orders.update_one({"id": order_id}, {"$set": update})
     doc = await db.orders.find_one({"id": order_id}, {"_id": 0})
     return Order(**doc)
