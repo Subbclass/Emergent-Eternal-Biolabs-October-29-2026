@@ -17,6 +17,9 @@ export const AdminOrders = () => {
   const [orders, setOrders] = useState([]);
   const [filter, setFilter] = useState("pending");
   const [loading, setLoading] = useState(true);
+  const [dialogOrder, setDialogOrder] = useState(null);
+  const [trackingInput, setTrackingInput] = useState("");
+  const [savingTracking, setSavingTracking] = useState(false);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -35,6 +38,30 @@ export const AdminOrders = () => {
       load();
     } catch {
       toast.error("Failed to update order");
+    }
+  };
+
+  const openShipDialog = (order) => {
+    setDialogOrder(order);
+    setTrackingInput(order.tracking_number || "");
+  };
+
+  const confirmShipDialog = async () => {
+    setSavingTracking(true);
+    try {
+      if (dialogOrder.status === "verified") {
+        await api.put(`/admin/orders/${dialogOrder.id}/status`, { status: "shipped", tracking_number: trackingInput.trim() });
+        toast.success("Order marked as shipped");
+      } else {
+        await api.put(`/admin/orders/${dialogOrder.id}/tracking`, { tracking_number: trackingInput.trim() });
+        toast.success("Tracking number updated");
+      }
+      setDialogOrder(null);
+      load();
+    } catch {
+      toast.error("Failed to update order");
+    } finally {
+      setSavingTracking(false);
     }
   };
 

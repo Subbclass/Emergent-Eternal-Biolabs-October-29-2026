@@ -45,18 +45,28 @@
 - Admin panel: Orders tab (status filters, highlighted match email/amount, verify/ship/complete/cancel), Products CRUD dialog, E-Transfer Settings editor
 - Admin bootstrap: `ADMIN_EMAILS` env var in backend/.env (comma-separated Google emails)
 
+## Implemented (2026-07-05) — Branded vial images + shipping/tracking/bundles (tested iteration_6.json + browser verification)
+- Branded product images for all 37 products: generator script /app/scripts/generate_labels.py rebuilds the user's 40mm×20mm label design (template inpainting of retatrudite sample + Michroma font, auto-fit/2-line long names), wraps labels cylindrically onto user's 5ml/10ml blank vial photos (vial chosen by dosage: ≥50mg / ≥1000IU / ≥10mL → 10ml vial), composes 1000×1000 store shots. Uploaded via /app/scripts/upload_assets.py to Emergent object storage; products.image_url now /api/files/eternal-biolabs/products/{slug}.png
+- Print-ready label PDFs: exact 40×20mm page size per product + combined ALL_LABELS.pdf (37 pages); Admin → Labels tab lists all with download links (GET /api/admin/labels)
+- Free shipping threshold: settings free_shipping_threshold ($300 CAD) + shipping_fee ($20 flat), server-side calc in create_order (after volume discount), shipping_fee stored on order; cart nudge "Add $X more for FREE shipping" / unlocked banner, shipping rows in cart/checkout/confirmation; admin-editable in Settings → Shipping card
+- Order tracking: Order.tracking_number; admin Ship button opens dialog (optional tracking) → status shipped; pencil edit for shipped/completed via PUT /api/admin/orders/{id}/tracking; customer sees tracking in My Orders + order detail
+- "Bundles — Coming Soon" placeholder section on homepage (data-testid bundles-coming-soon)
+- DECISION: Subscriptions CANCELLED by user (doesn't fit manual e-transfer payments)
+
 ## Backlog (prioritized)
 - P0: User adds their real admin Google email to ADMIN_EMAILS and real e-transfer email in Admin → Settings
+- P1: Deployment readiness check so user can link custom domain eternalbiolabs.ca (run deployment_agent before deploy)
 - P1: Email notifications on order placed/verified (needs Resend/SendGrid key)
 - P1: Shipping address collection at checkout
-- P2: Product image upload (object storage) instead of URL field
+- P2: Bundles feature (currently Coming Soon placeholder)
 - P2: Order search + revenue stats in admin; shadcn AlertDialog for product delete
-- P2: Inventory quantity tracking (currently boolean in_stock)
+- P2: Refactor server.py (713 lines) into routers/models modules; migrate deprecated @app.on_event to lifespan
 
 ## Test Credentials
-See /app/memory/test_credentials.md (seeded admin + buyer session tokens).
+See /app/memory/test_credentials.md (seeded admin + buyer session tokens; sessions expire 2026-07-08 — reseed if expired).
+Test order for tracking flows: id test-track-order-001 / SP-TRACK1 (buyer test-buyer-001, status shipped).
 
 ## Next Tasks
-1. Get user's admin Google email → add to ADMIN_EMAILS, restart backend
-2. User sets real e-transfer email/instructions via Admin → Settings
-3. P1 items above per user preference
+1. User verification of vial images / label PDFs (Admin → Labels) — regenerate via scripts if user tweaks design
+2. Deployment readiness for eternalbiolabs.ca (P1)
+3. Get user's admin Google email → add to ADMIN_EMAILS, restart backend; user sets real e-transfer email via Admin → Settings
