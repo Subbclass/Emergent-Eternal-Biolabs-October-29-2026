@@ -201,11 +201,11 @@ def compose_store_image(vial_img, vial_key):
     bg = (c0[None, None] * (1 - dist[:, :, None]) + c1[None, None] * dist[:, :, None]).astype(np.uint8)
     canvas = Image.fromarray(bg)
 
-    target_h = 780 if vial_key == '10ml' else 620
+    target_h = 700 if vial_key == '10ml' else 560
     ratio = target_h / vial_img.height
     v = vial_img.resize((int(vial_img.width * ratio), target_h), Image.LANCZOS)
     x = (size - v.width) // 2
-    y = size - target_h - 90
+    y = 500 - target_h // 2
 
     sh = Image.new('L', (size, size), 0)
     sd = ImageDraw.Draw(sh)
