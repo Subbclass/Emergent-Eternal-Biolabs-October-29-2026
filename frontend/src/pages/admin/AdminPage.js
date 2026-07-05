@@ -5,6 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/ta
 import { AdminOrders } from "./AdminOrders";
 import { AdminProducts } from "./AdminProducts";
 import { AdminSettings } from "./AdminSettings";
+import { AdminLabels } from "./AdminLabels";
 
 export default function AdminPage() {
   const { user, loading } = useAuth();
@@ -31,10 +32,12 @@ export default function AdminPage() {
         <TabsList className="mb-8">
           <TabsTrigger value="orders" data-testid="admin-tab-orders">Orders</TabsTrigger>
           <TabsTrigger value="products" data-testid="admin-tab-products">Products</TabsTrigger>
-          <TabsTrigger value="settings" data-testid="admin-tab-settings">E-Transfer Settings</TabsTrigger>
+          <TabsTrigger value="labels" data-testid="admin-tab-labels">Labels</TabsTrigger>
+          <TabsTrigger value="settings" data-testid="admin-tab-settings">Settings</TabsTrigger>
         </TabsList>
         <TabsContent value="orders"><AdminOrders /></TabsContent>
         <TabsContent value="products"><AdminProducts /></TabsContent>
+        <TabsContent value="labels"><AdminLabels /></TabsContent>
         <TabsContent value="settings"><AdminSettings /></TabsContent>
       </Tabs>
     </div>

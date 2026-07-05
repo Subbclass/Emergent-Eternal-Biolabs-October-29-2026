@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
-import { CheckCircle2, Mail, Clock } from "lucide-react";
+import { CheckCircle2, Mail, Clock, Truck } from "lucide-react";
 import api from "../lib/api";
 import { StatusBadge } from "../components/StatusBadge";
 
@@ -66,6 +66,16 @@ export default function OrderConfirmation() {
         </div>
       )}
 
+      {order.tracking_number && (
+        <div className="border border-[#DDD7CF] rounded-lg p-6 bg-white mb-10 flex items-center gap-4" data-testid="order-tracking-box">
+          <Truck className="w-6 h-6 text-[#8C7B6B] shrink-0" />
+          <div>
+            <p className="text-xs tracking-[0.2em] uppercase font-semibold text-[#6E675F]">Tracking Number</p>
+            <p className="text-lg font-medium text-[#1A1A1A] mt-1" data-testid="order-tracking-number">{order.tracking_number}</p>
+          </div>
+        </div>
+      )}
+
       <div className="border border-[#DDD7CF] rounded-lg p-6 bg-white">
         <p className="text-xs tracking-[0.2em] uppercase font-semibold text-[#6E675F] mb-5">Items</p>
         {order.items.map((i) => (
@@ -87,6 +97,14 @@ export default function OrderConfirmation() {
               </div>
             </>
           )}
+          <div className="flex justify-between text-sm" data-testid="confirmation-shipping-row">
+            <span className="text-[#6E675F]">Shipping</span>
+            {(order.shipping_fee || 0) > 0 ? (
+              <span className="text-[#1A1A1A]" data-testid="confirmation-shipping-amount">${order.shipping_fee.toFixed(2)}</span>
+            ) : (
+              <span className="text-[#2D6A4F] font-medium" data-testid="confirmation-shipping-amount">FREE</span>
+            )}
+          </div>
           <div className="flex justify-between items-center">
             <span className="text-sm font-semibold text-[#1A1A1A]">Total</span>
             <span className="text-xl font-medium text-[#1A1A1A]">${order.total.toFixed(2)} CAD</span>

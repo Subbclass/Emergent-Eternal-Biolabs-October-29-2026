@@ -12,7 +12,7 @@ const TURNSTILE_OPTIONS = { theme: "light" };
 
 export default function Checkout() {
   const { user, loading: authLoading, login } = useAuth();
-  const { items, subtotal, discountPercent, discountAmount, total, clearCart } = useCart();
+  const { items, subtotal, discountPercent, discountAmount, shipping, total, clearCart } = useCart();
   const [settings, setSettings] = useState(null);
   const [placing, setPlacing] = useState(false);
   const [captchaToken, setCaptchaToken] = useState(null);
@@ -149,6 +149,14 @@ export default function Checkout() {
                   <span className="text-[#2D6A4F] font-medium" data-testid="checkout-discount-amount">−${discountAmount.toFixed(2)}</span>
                 </div>
               )}
+              <div className="flex justify-between text-sm" data-testid="checkout-shipping-row">
+                <span className="text-[#6E675F]">Shipping</span>
+                {shipping > 0 ? (
+                  <span className="text-[#1A1A1A]" data-testid="checkout-shipping-amount">${shipping.toFixed(2)}</span>
+                ) : (
+                  <span className="text-[#2D6A4F] font-medium" data-testid="checkout-shipping-amount">FREE</span>
+                )}
+              </div>
               <div className="flex justify-between items-center pt-2 border-t border-[#DDD7CF]">
                 <span className="text-sm font-semibold text-[#1A1A1A]">Total</span>
                 <span className="text-2xl font-medium text-[#1A1A1A]" data-testid="checkout-total">${total.toFixed(2)} CAD</span>

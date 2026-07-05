@@ -8,7 +8,7 @@ import { Label } from "../../components/ui/label";
 import { Button } from "../../components/ui/button";
 
 export const AdminSettings = () => {
-  const [form, setForm] = useState({ etransfer_email: "", etransfer_name: "", instructions: "", volume_discounts: [] });
+  const [form, setForm] = useState({ etransfer_email: "", etransfer_name: "", instructions: "", volume_discounts: [], free_shipping_threshold: 300, shipping_fee: 20 });
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -27,6 +27,8 @@ export const AdminSettings = () => {
     setSaving(true);
     const payload = {
       ...form,
+      free_shipping_threshold: parseFloat(form.free_shipping_threshold) || 0,
+      shipping_fee: parseFloat(form.shipping_fee) || 0,
       volume_discounts: form.volume_discounts
         .map((t) => ({ min_qty: parseInt(t.min_qty, 10) || 0, percent: parseFloat(t.percent) || 0 }))
         .filter((t) => t.min_qty > 0 && t.percent > 0)
@@ -77,6 +79,21 @@ export const AdminSettings = () => {
           <div>
             <Label htmlFor="s-instructions">Payment Instructions</Label>
             <Textarea id="s-instructions" data-testid="settings-instructions" value={form.instructions} onChange={set("instructions")} className="mt-1" rows={5} />
+          </div>
+        </div>
+      </div>
+
+      <div className="border border-[#DDD7CF] rounded-lg bg-white p-8" data-testid="admin-shipping-settings">
+        <h2 className="font-display text-lg uppercase tracking-wide text-[#1A1A1A] mb-2">Shipping</h2>
+        <p className="text-sm text-[#6E675F] mb-6">Orders at or above the threshold ship free. Orders below it pay the flat fee.</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+          <div>
+            <Label htmlFor="s-threshold">Free Shipping Threshold (CAD)</Label>
+            <Input id="s-threshold" type="number" min="0" step="1" data-testid="settings-free-shipping-threshold" value={form.free_shipping_threshold} onChange={set("free_shipping_threshold")} className="mt-1" />
+          </div>
+          <div>
+            <Label htmlFor="s-shipfee">Flat Shipping Fee (CAD)</Label>
+            <Input id="s-shipfee" type="number" min="0" step="0.5" data-testid="settings-shipping-fee" value={form.shipping_fee} onChange={set("shipping_fee")} className="mt-1" />
           </div>
         </div>
       </div>

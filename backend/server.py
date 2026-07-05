@@ -192,6 +192,8 @@ class StoreSettings(BaseModel):
     etransfer_name: str
     instructions: str
     volume_discounts: List[VolumeTier] = []
+    free_shipping_threshold: float = 300.0
+    shipping_fee: float = 20.0
 
 class OrderItemIn(BaseModel):
     product_id: str
@@ -220,13 +222,19 @@ class Order(BaseModel):
     subtotal: float = 0.0
     discount_percent: float = 0.0
     discount_amount: float = 0.0
+    shipping_fee: float = 0.0
     total: float
     status: str = "pending"
     created_at: str
     verified_at: Optional[str] = None
+    tracking_number: Optional[str] = None
 
 class StatusUpdate(BaseModel):
     status: str
+    tracking_number: Optional[str] = None
+
+class TrackingUpdate(BaseModel):
+    tracking_number: str
 
 
 # ---------- Auth helpers ----------
@@ -504,13 +512,19 @@ async def create_order(body: OrderCreate, request: Request, user: User = Depends
         total_qty += qty
     discount_percent = await volume_discount_percent(total_qty)
     discount_amount = round(subtotal * discount_percent / 100, 2)
-    total = round(subtotal - discount_amount, 2)
+    merch_total = round(subtotal - discount_amount, 2)
+    sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
+    threshold = float(sdoc.get("free_shipping_threshold", 300.0))
+    fee = float(sdoc.get("shipping_fee", 20.0))
+    shipping = 0.0 if merch_total >= threshold else fee
+    total = round(merch_total + shipping, 2)
     order = Order(
         id=str(uuid.uuid4()),
         order_number=f"SP-{uuid.uuid4().hex[:6].upper()}",
         user_id=user.user_id, email=user.email, customer_name=user.name,
         items=items, subtotal=round(subtotal, 2),
         discount_percent=discount_percent, discount_amount=discount_amount,
+        shipping_fee=shipping,
         total=total, status="pending",
         created_at=datetime.now(timezone.utc).isoformat()
     )
@@ -548,6 +562,8 @@ async def update_order_status(order_id: str, body: StatusUpdate, admin: User = D
         raise HTTPException(status_code=404, detail="Order not found")
     prev = existing.get("status")
     update = {"status": body.status}
+    if body.tracking_number is not None:
+        update["tracking_number"] = body.tracking_number.strip()
     if body.status == "verified" and prev != "verified":
         update["verified_at"] = datetime.now(timezone.utc).isoformat()
         # Decrement inventory on payment verification
@@ -568,6 +584,24 @@ async def update_order_status(order_id: str, body: StatusUpdate, admin: User = D
     await db.orders.update_one({"id": order_id}, {"$set": update})
     doc = await db.orders.find_one({"id": order_id}, {"_id": 0})
     return Order(**doc)
+
+@api_router.put("/admin/orders/{order_id}/tracking", response_model=Order)
+async def update_order_tracking(order_id: str, body: TrackingUpdate, admin: User = Depends(require_admin)):
+    result = await db.orders.update_one({"id": order_id}, {"$set": {"tracking_number": body.tracking_number.strip()}})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Order not found")
+    doc = await db.orders.find_one({"id": order_id}, {"_id": 0})
+    return Order(**doc)
+
+
+# ---------- Label PDFs (admin) ----------
+@api_router.get("/admin/labels")
+async def list_labels(admin: User = Depends(require_admin)):
+    docs = await db.files.find(
+        {"storage_path": {"$regex": f"^{APP_NAME}/labels/"}, "is_deleted": False},
+        {"_id": 0}).sort("original_filename", 1).to_list(300)
+    return [{"name": d["original_filename"], "url_path": f"/api/files/{d['storage_path']}",
+             "size": d.get("size")} for d in docs]
 
 
 # ---------- Seed ----------
@@ -634,6 +668,8 @@ DEFAULT_SETTINGS = {
         {"min_qty": 10, "percent": 12.0},
         {"min_qty": 15, "percent": 15.0},
     ],
+    "free_shipping_threshold": 300.0,
+    "shipping_fee": 20.0,
 }
 
 BEST_SELLERS = {

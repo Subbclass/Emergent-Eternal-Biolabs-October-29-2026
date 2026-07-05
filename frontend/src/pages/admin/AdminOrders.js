@@ -1,10 +1,15 @@
 import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, Truck, XCircle, PackageCheck } from "lucide-react";
+import { CheckCircle2, Truck, XCircle, PackageCheck, Pencil } from "lucide-react";
 import api from "../../lib/api";
 import { StatusBadge } from "../../components/StatusBadge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
 import { Button } from "../../components/ui/button";
+import { Input } from "../../components/ui/input";
+import { Label } from "../../components/ui/label";
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
+} from "../../components/ui/dialog";
 
 const FILTERS = ["pending", "verified", "shipped", "completed", "cancelled", "all"];
 
@@ -72,6 +77,7 @@ export const AdminOrders = () => {
                 <TableHead>Match Sender Email</TableHead>
                 <TableHead>Match Amount</TableHead>
                 <TableHead>Items</TableHead>
+                <TableHead>Tracking</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
@@ -94,6 +100,23 @@ export const AdminOrders = () => {
                   <TableCell className="text-[#6E675F] max-w-[200px] truncate">
                     {o.items.map((i) => `${i.name} ×${i.quantity}`).join(", ")}
                   </TableCell>
+                  <TableCell className="max-w-[160px]">
+                    <span className="flex items-center gap-1.5">
+                      <span className="truncate text-sm" data-testid={`admin-order-tracking-${o.order_number}`}>
+                        {o.tracking_number || "—"}
+                      </span>
+                      {["shipped", "completed"].includes(o.status) && (
+                        <button
+                          data-testid={`admin-edit-tracking-button-${o.order_number}`}
+                          onClick={() => openShipDialog(o)}
+                          className="p-1 text-[#8C7B6B] hover:text-[#1A1A1A] transition-colors shrink-0"
+                          aria-label="Edit tracking number"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </span>
+                  </TableCell>
                   <TableCell><StatusBadge status={o.status} /></TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-2">
@@ -108,7 +131,7 @@ export const AdminOrders = () => {
                         </>
                       )}
                       {o.status === "verified" && (
-                        <Button size="sm" variant="outline" data-testid={`admin-ship-order-button-${o.order_number}`} onClick={() => updateStatus(o.id, "shipped")}>
+                        <Button size="sm" variant="outline" data-testid={`admin-ship-order-button-${o.order_number}`} onClick={() => openShipDialog(o)}>
                           <Truck className="w-4 h-4 mr-1" /> Ship
                         </Button>
                       )}
@@ -125,6 +148,43 @@ export const AdminOrders = () => {
           </Table>
         </div>
       )}
+
+      <Dialog open={!!dialogOrder} onOpenChange={(open) => !open && setDialogOrder(null)}>
+        <DialogContent data-testid="tracking-dialog">
+          <DialogHeader>
+            <DialogTitle className="font-display uppercase tracking-wide">
+              {dialogOrder?.status === "verified" ? "Ship Order" : "Edit Tracking"} {dialogOrder?.order_number}
+            </DialogTitle>
+            <DialogDescription>
+              {dialogOrder?.status === "verified"
+                ? "Add a tracking number (optional) — the customer will see it in My Orders."
+                : "Update the tracking number shown to the customer."}
+            </DialogDescription>
+          </DialogHeader>
+          <div>
+            <Label htmlFor="tracking-number">Tracking Number</Label>
+            <Input
+              id="tracking-number"
+              data-testid="tracking-number-input"
+              value={trackingInput}
+              onChange={(e) => setTrackingInput(e.target.value)}
+              placeholder="e.g. 1234 5678 9012 CA"
+              className="mt-1"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDialogOrder(null)} data-testid="tracking-dialog-cancel">Cancel</Button>
+            <Button
+              data-testid="tracking-dialog-confirm"
+              onClick={confirmShipDialog}
+              disabled={savingTracking || (dialogOrder?.status !== "verified" && !trackingInput.trim())}
+              className="bg-[#8C7B6B] text-white hover:bg-[#75665A]"
+            >
+              {savingTracking ? "Saving…" : dialogOrder?.status === "verified" ? "Mark as Shipped" : "Save Tracking"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

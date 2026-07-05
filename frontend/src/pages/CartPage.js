@@ -1,9 +1,9 @@
 import { Link, useNavigate } from "react-router-dom";
-import { Minus, Plus, Trash2, ArrowRight, ShoppingBag, Tag } from "lucide-react";
+import { Minus, Plus, Trash2, ArrowRight, ShoppingBag, Tag, Truck } from "lucide-react";
 import { useCart } from "../context/CartContext";
 
 export default function CartPage() {
-  const { items, updateQuantity, removeItem, subtotal, discountPercent, discountAmount, total, nextTier, unitsToNextTier } = useCart();
+  const { items, updateQuantity, removeItem, subtotal, discountPercent, discountAmount, shipping, total, nextTier, unitsToNextTier, amountToFreeShip, freeShipThreshold } = useCart();
   const navigate = useNavigate();
 
   if (items.length === 0) {
@@ -49,8 +49,22 @@ export default function CartPage() {
         ))}
       </div>
 
+      {amountToFreeShip > 0 ? (
+        <div className="mt-8 flex items-center gap-3 bg-[#F6F1E7] border border-[#D4B36A]/50 rounded-lg px-5 py-3" data-testid="free-shipping-nudge">
+          <Truck className="w-4 h-4 text-[#8C7B6B] shrink-0" />
+          <p className="text-sm text-[#1A1A1A]">
+            Add <strong>${amountToFreeShip.toFixed(2)}</strong> more for <strong>FREE shipping</strong> (orders of ${freeShipThreshold}+ CAD ship free).
+          </p>
+        </div>
+      ) : (
+        <div className="mt-8 flex items-center gap-3 bg-[#EAF2EC] border border-[#2D6A4F]/30 rounded-lg px-5 py-3" data-testid="free-shipping-unlocked">
+          <Truck className="w-4 h-4 text-[#2D6A4F] shrink-0" />
+          <p className="text-sm text-[#2D6A4F] font-medium">You've unlocked FREE shipping on this order.</p>
+        </div>
+      )}
+
       {nextTier && (
-        <div className="mt-8 flex items-center gap-3 bg-[#EFEBE6] border border-[#DDD7CF] rounded-lg px-5 py-3" data-testid="volume-discount-hint">
+        <div className="mt-4 flex items-center gap-3 bg-[#EFEBE6] border border-[#DDD7CF] rounded-lg px-5 py-3" data-testid="volume-discount-hint">
           <Tag className="w-4 h-4 text-[#8C7B6B] shrink-0" />
           <p className="text-sm text-[#1A1A1A]">
             Add <strong>{unitsToNextTier}</strong> more {unitsToNextTier === 1 ? "item" : "items"} to unlock <strong>{nextTier.percent}% off</strong> your order.
@@ -70,6 +84,14 @@ export default function CartPage() {
               <span className="text-[#2D6A4F] font-medium" data-testid="cart-discount-amount">−${discountAmount.toFixed(2)}</span>
             </div>
           )}
+          <div className="flex justify-between text-sm" data-testid="cart-shipping-row">
+            <span className="text-[#6E675F]">Shipping</span>
+            {shipping > 0 ? (
+              <span className="text-[#1A1A1A]" data-testid="cart-shipping-amount">${shipping.toFixed(2)}</span>
+            ) : (
+              <span className="text-[#2D6A4F] font-medium" data-testid="cart-shipping-amount">FREE</span>
+            )}
+          </div>
           <div className="flex justify-between items-center pt-2 border-t border-[#DDD7CF]">
             <span className="text-xs tracking-[0.2em] uppercase font-semibold text-[#6E675F]">Total</span>
             <span className="text-2xl sm:text-3xl font-medium text-[#1A1A1A]" data-testid="cart-total">${total.toFixed(2)} <span className="text-sm text-[#6E675F]">CAD</span></span>

@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { Package } from "lucide-react";
+import { Package, Truck } from "lucide-react";
 import api from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { StatusBadge } from "../components/StatusBadge";
@@ -60,6 +60,11 @@ export default function MyOrders() {
                 <p className="text-sm text-[#6E675F] mt-1">
                   {new Date(o.created_at).toLocaleDateString()} · {o.items.reduce((s, i) => s + i.quantity, 0)} item(s)
                 </p>
+                {o.tracking_number && (
+                  <p className="text-xs text-[#8C7B6B] font-semibold mt-1.5 flex items-center gap-1.5" data-testid={`order-tracking-${o.order_number}`}>
+                    <Truck className="w-3.5 h-3.5" /> Tracking: {o.tracking_number}
+                  </p>
+                )}
               </div>
               <div className="flex items-center gap-5">
                 <StatusBadge status={o.status} />
