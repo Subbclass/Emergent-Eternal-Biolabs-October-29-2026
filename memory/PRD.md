@@ -60,6 +60,11 @@
 - Nested ternaries flattened (Home, AdminOrders, AdminProducts uploader label, ProductReviews submit label); index keys replaced (ProductDetail content-based, AdminSettings tier _key uuid — _key stripped before API save)
 - NOT applied (false positives): `is None` comparisons are correct Python; hook-dep warnings for module imports/setters; heavy page-component splits deferred (P2 refactor)
 
+## Customizable e-transfer steps (2026-07-05, tested iteration_8 + retest iteration_9 — all pass)
+- settings.etransfer_steps: List[str] with placeholders {AMOUNT} {ETRANSFER_EMAIL} {RECIPIENT_NAME} {YOUR_EMAIL} {ORDER_NUMBER}; defaults = original 3 steps (DEFAULT_ETRANSFER_STEPS in server.py); PUT strips empties, empty list resets to defaults
+- Shared renderer /app/frontend/src/components/EtransferSteps.js substitutes placeholders (bold + testids; unknown tokens render literally); used by Checkout ({ORDER_NUMBER}→"shown after you place the order") and OrderConfirmation ({ORDER_NUMBER}→actual SP-XXX)
+- Admin → Settings → "Checkout Payment Steps" editor: add/remove/edit steps with placeholder hint chips; steps held as {text,_key} in form state, mapped to strings on save
+
 ## Backlog (prioritized)
 - P0: User adds their real admin Google email to ADMIN_EMAILS and real e-transfer email in Admin → Settings
 - P1: Deployment readiness check so user can link custom domain eternalbiolabs.ca (run deployment_agent before deploy)
