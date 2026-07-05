@@ -187,10 +187,17 @@ class VolumeTier(BaseModel):
     min_qty: int
     percent: float
 
+DEFAULT_ETRANSFER_STEPS = [
+    "Send {AMOUNT} to {ETRANSFER_EMAIL} (recipient: {RECIPIENT_NAME})",
+    "Send it from {YOUR_EMAIL} — the email on your account. We match the sender email and exact amount to verify your payment.",
+    "Include your order number {ORDER_NUMBER} in the transfer message.",
+]
+
 class StoreSettings(BaseModel):
     etransfer_email: str
     etransfer_name: str
     instructions: str
+    etransfer_steps: List[str] = Field(default_factory=lambda: list(DEFAULT_ETRANSFER_STEPS))
     volume_discounts: List[VolumeTier] = []
     free_shipping_threshold: float = 300.0
     shipping_fee: float = 20.0
@@ -471,6 +478,9 @@ async def get_settings():
 
 @api_router.put("/admin/settings", response_model=StoreSettings)
 async def update_settings(body: StoreSettings, admin: User = Depends(require_admin)):
+    body.etransfer_steps = [s.strip() for s in body.etransfer_steps if s.strip()]
+    if not body.etransfer_steps:
+        body.etransfer_steps = list(DEFAULT_ETRANSFER_STEPS)
     await db.settings.update_one({"key": "store_settings"}, {"$set": body.model_dump()}, upsert=True)
     return body
 
@@ -674,6 +684,7 @@ DEFAULT_SETTINGS = {
     ],
     "free_shipping_threshold": 300.0,
     "shipping_fee": 20.0,
+    "etransfer_steps": list(DEFAULT_ETRANSFER_STEPS),
 }
 
 BEST_SELLERS = {

@@ -16,6 +16,7 @@ export const AdminSettings = () => {
     api.get("/settings")
       .then(({ data }) => setForm({
         ...data,
+        etransfer_steps: (data.etransfer_steps || []).map((s) => ({ text: s, _key: crypto.randomUUID() })),
         volume_discounts: (data.volume_discounts || []).map((t) => ({ ...t, _key: crypto.randomUUID() })),
       }))
       .catch(() => toast.error("Failed to load settings"))
@@ -39,7 +40,11 @@ export const AdminSettings = () => {
     };
     try {
       await api.put("/admin/settings", payload);
-      setForm((f) => ({ ...f, volume_discounts: payload.volume_discounts.map((t) => ({ ...t, _key: crypto.randomUUID() })) }));
+      setForm((f) => ({
+        ...f,
+        etransfer_steps: payload.etransfer_steps.map((s) => ({ text: s, _key: crypto.randomUUID() })),
+        volume_discounts: payload.volume_discounts.map((t) => ({ ...t, _key: crypto.randomUUID() })),
+      }));
       toast.success("Settings saved — checkout page updated");
     } catch {
       toast.error("Failed to save settings");
@@ -55,6 +60,12 @@ export const AdminSettings = () => {
   }));
   const addTier = () => setForm((f) => ({ ...f, volume_discounts: [...f.volume_discounts, { min_qty: "", percent: "", _key: crypto.randomUUID() }] }));
   const removeTier = (idx) => setForm((f) => ({ ...f, volume_discounts: f.volume_discounts.filter((_, i) => i !== idx) }));
+
+  const setStep = (idx, text) => setForm((f) => ({
+    ...f, etransfer_steps: f.etransfer_steps.map((s, i) => (i === idx ? { ...s, text } : s)),
+  }));
+  const addStep = () => setForm((f) => ({ ...f, etransfer_steps: [...f.etransfer_steps, { text: "", _key: crypto.randomUUID() }] }));
+  const removeStep = (idx) => setForm((f) => ({ ...f, etransfer_steps: f.etransfer_steps.filter((_, i) => i !== idx) }));
 
   if (loading) {
     return (
@@ -82,6 +93,35 @@ export const AdminSettings = () => {
           <div>
             <Label htmlFor="s-instructions">Payment Instructions</Label>
             <Textarea id="s-instructions" data-testid="settings-instructions" value={form.instructions} onChange={set("instructions")} className="mt-1" rows={5} />
+          </div>
+
+          <div data-testid="admin-etransfer-steps">
+            <Label>Checkout Payment Steps</Label>
+            <p className="text-xs text-[#6E675F] mt-1 mb-3">
+              Shown as numbered steps on checkout and order confirmation. Placeholders are filled automatically:
+              {" "}<code className="bg-[#EFEBE6] px-1 rounded">{"{AMOUNT}"}</code>
+              {" "}<code className="bg-[#EFEBE6] px-1 rounded">{"{ETRANSFER_EMAIL}"}</code>
+              {" "}<code className="bg-[#EFEBE6] px-1 rounded">{"{RECIPIENT_NAME}"}</code>
+              {" "}<code className="bg-[#EFEBE6] px-1 rounded">{"{YOUR_EMAIL}"}</code>
+              {" "}<code className="bg-[#EFEBE6] px-1 rounded">{"{ORDER_NUMBER}"}</code>
+            </p>
+            <div className="space-y-2">
+              {form.etransfer_steps.map((s, i) => (
+                <div key={s._key} className="flex gap-2 items-start" data-testid={`etransfer-step-row-${i}`}>
+                  <span className="shrink-0 w-7 h-7 mt-1 rounded-full bg-[#EFEBE6] text-[#6E675F] text-xs font-bold flex items-center justify-center">{i + 1}</span>
+                  <Textarea rows={2} value={s.text} onChange={(e) => setStep(i, e.target.value)} data-testid={`etransfer-step-input-${i}`} className="flex-1" />
+                  <Button size="icon" variant="outline" onClick={() => removeStep(i)} data-testid={`etransfer-step-remove-${i}`} className="text-red-700 border-red-200 hover:bg-red-50 mt-1">
+                    <Trash2 className="w-4 h-4" />
+                  </Button>
+                </div>
+              ))}
+              {form.etransfer_steps.length === 0 && (
+                <p className="text-sm text-[#6E675F]">No steps — the default 3 steps will be shown.</p>
+              )}
+              <Button variant="outline" onClick={addStep} data-testid="add-etransfer-step-button" className="mt-1">
+                <Plus className="w-4 h-4 mr-1" /> Add Step
+              </Button>
+            </div>
           </div>
         </div>
       </div>

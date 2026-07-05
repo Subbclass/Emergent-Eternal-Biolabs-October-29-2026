@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import api from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
+import { EtransferSteps } from "../components/EtransferSteps";
 
 const TURNSTILE_SITE_KEY = process.env.REACT_APP_TURNSTILE_SITE_KEY;
 const TURNSTILE_OPTIONS = { theme: "light" };
@@ -95,28 +96,17 @@ export default function Checkout() {
               <Mail className="w-6 h-6 text-[#8C7B6B]" />
               <h2 className="font-display text-lg sm:text-xl uppercase tracking-wide text-[#1A1A1A]">Payment by Interac e-Transfer</h2>
             </div>
-            <ol className="space-y-5">
-              <li className="flex gap-4">
-                <span className="shrink-0 w-7 h-7 rounded-full bg-[#8C7B6B] text-[#1A1A1A] text-sm font-bold flex items-center justify-center">1</span>
-                <p className="text-base leading-relaxed text-[#1A1A1A]">
-                  Send <strong data-testid="checkout-amount" className="text-[#8C7B6B]">${total.toFixed(2)} CAD</strong> to{" "}
-                  <strong data-testid="checkout-etransfer-email">{settings?.etransfer_email || "…"}</strong>
-                  {settings?.etransfer_name && <> (recipient: <strong>{settings.etransfer_name}</strong>)</>}
-                </p>
-              </li>
-              <li className="flex gap-4">
-                <span className="shrink-0 w-7 h-7 rounded-full bg-[#8C7B6B] text-[#1A1A1A] text-sm font-bold flex items-center justify-center">2</span>
-                <p className="text-base leading-relaxed text-[#1A1A1A]">
-                  Send it from <strong data-testid="checkout-user-email">{user.email}</strong> — the email on your account. We match the sender email and exact amount to verify your payment.
-                </p>
-              </li>
-              <li className="flex gap-4">
-                <span className="shrink-0 w-7 h-7 rounded-full bg-[#8C7B6B] text-[#1A1A1A] text-sm font-bold flex items-center justify-center">3</span>
-                <p className="text-base leading-relaxed text-[#1A1A1A]">
-                  Include your order number (shown after you place the order) in the transfer message.
-                </p>
-              </li>
-            </ol>
+            <EtransferSteps
+              testidPrefix="checkout"
+              steps={settings?.etransfer_steps || []}
+              values={{
+                AMOUNT: { text: `$${total.toFixed(2)} CAD`, testid: "checkout-amount", className: "text-[#8C7B6B]" },
+                ETRANSFER_EMAIL: { text: settings?.etransfer_email || "…", testid: "checkout-etransfer-email" },
+                RECIPIENT_NAME: { text: settings?.etransfer_name || "", testid: "checkout-etransfer-name" },
+                YOUR_EMAIL: { text: user.email, testid: "checkout-user-email" },
+                ORDER_NUMBER: { text: "(shown after you place the order)", plain: true },
+              }}
+            />
             {settings?.instructions && (
               <p className="text-sm text-[#6E675F] mt-6 pt-6 border-t border-[#DDD7CF]" data-testid="checkout-custom-instructions">
                 {settings.instructions}

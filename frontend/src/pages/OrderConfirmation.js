@@ -3,6 +3,7 @@ import { useParams, Link } from "react-router-dom";
 import { CheckCircle2, Mail, Clock, Truck } from "lucide-react";
 import api from "../lib/api";
 import { StatusBadge } from "../components/StatusBadge";
+import { EtransferSteps } from "../components/EtransferSteps";
 
 export default function OrderConfirmation() {
   const { id } = useParams();
@@ -47,15 +48,17 @@ export default function OrderConfirmation() {
             <Mail className="w-6 h-6 text-[#8C7B6B]" />
             <h2 className="font-display text-lg uppercase tracking-wide text-[#1A1A1A]">Complete Your Payment</h2>
           </div>
-          <div className="space-y-4 text-base leading-relaxed text-[#1A1A1A]">
-            <p>
-              1. Send an Interac e-Transfer of exactly{" "}
-              <strong className="text-[#8C7B6B] text-xl" data-testid="confirmation-amount">${order.total.toFixed(2)} CAD</strong> to{" "}
-              <strong data-testid="confirmation-etransfer-email">{settings?.etransfer_email}</strong>.
-            </p>
-            <p>2. Send it from <strong>{order.email}</strong> so we can match your payment.</p>
-            <p>3. Put <strong>{order.order_number}</strong> in the transfer message.</p>
-          </div>
+          <EtransferSteps
+            testidPrefix="confirmation"
+            steps={settings?.etransfer_steps || []}
+            values={{
+              AMOUNT: { text: `$${order.total.toFixed(2)} CAD`, testid: "confirmation-amount", className: "text-[#8C7B6B] text-xl" },
+              ETRANSFER_EMAIL: { text: settings?.etransfer_email || "…", testid: "confirmation-etransfer-email" },
+              RECIPIENT_NAME: { text: settings?.etransfer_name || "" },
+              YOUR_EMAIL: { text: order.email },
+              ORDER_NUMBER: { text: order.order_number, testid: "confirmation-order-number" },
+            }}
+          />
           {settings?.instructions && (
             <p className="text-sm text-[#6E675F] mt-6 pt-6 border-t border-[#DDD7CF]">{settings.instructions}</p>
           )}

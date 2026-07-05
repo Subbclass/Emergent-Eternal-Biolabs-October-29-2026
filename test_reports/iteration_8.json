@@ -1,0 +1,48 @@
+{
+  "summary": "Iteration 8 — customizable e-transfer steps feature. Backend (GET /api/settings + PUT /api/admin/settings) works flawlessly: 9/9 pytest passed (default steps returned with all 5 placeholders, custom steps persisted, empty strings stripped, empty list resets to defaults, 422 on dict-shape steps, 403 for non-admin, regression on shipping/tiers). Frontend Checkout + OrderConfirmation renderers work correctly — 4 custom steps display, {AMOUNT} bold with taupe class inside step 1 as $90.00 CAD, {YOUR_EMAIL}=buyer.tester@example.com, {ETRANSFER_EMAIL}=hypersunrise1991@gmail.com, {ORDER_NUMBER}='(shown after you place the order)' on checkout and bold SP-TRACK1 on confirmation. Regression PASSED: after reset, default 3-step wording restored on checkout. HOWEVER — one CRITICAL bug found: the Admin Settings 'Save All Settings' button is COMPLETELY BROKEN due to the AdminSettings.js payload sending etransfer_steps as list of {text,_key} objects (never stripped client-side), which the backend Pydantic List[str] rejects with 422 → 'Failed to save settings' toast. Admin cannot save ANY setting changes via the UI while etransfer_steps are held as objects.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "AdminSettings.js (save handler)",
+        "issue": "PUT /api/admin/settings sends etransfer_steps as [{text, _key}, ...] instead of [string, ...]. Backend responds 422 (Pydantic 'string_type' violation) → toast 'Failed to save settings'. Admin cannot save ANY change (e-transfer email/name/instructions/threshold/fee/tiers/steps) because the whole payload is rejected. Reproduced live — 422 body shown in test log: {\"loc\":[\"body\",\"etransfer_steps\",0],\"msg\":\"Input should be a valid string\",\"input\":{\"text\":\"...\",\"_key\":\"...\"}}.",
+        "selector": "[data-testid=\"settings-save-button\"]",
+        "priority": "CRITICAL"
+      }
+    ],
+    "integration_issues": [
+      {
+        "flow": "Admin -> Settings -> Save",
+        "issue": "Frontend never strips the internal _key/text wrapper before PUT. Two lines to change in /app/frontend/src/pages/admin/AdminSettings.js save(): (1) build the payload with etransfer_steps: form.etransfer_steps.map((s) => s.text).filter((t) => t.trim()) and (2) fix the post-save setForm() branch (line 45) to re-wrap the CLEAN string list (payload.etransfer_steps in code post-fix will be strings, but currently the assumption `{text: s, _key: ...}` on line 45 would double-wrap if the payload were already strings — this branch needs to consume the stripped strings and re-map to {text, _key} for the editor state).",
+        "affected_selectors": ["settings-save-button", "etransfer-step-input-*", "settings-etransfer-email", "settings-etransfer-name", "settings-free-shipping-threshold", "settings-shipping-fee", "volume-tier-*"]
+      }
+    ],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration8.py",
+    "/app/test_reports/pytest/iteration8.xml"
+  ],
+  "action_items": [
+    "FIX AdminSettings.js save(): map etransfer_steps to strings before PUT — replace payload construction so etransfer_steps: form.etransfer_steps.map(s => s.text).filter(t => t && t.trim()) is sent as List[str]. Also update the success-branch setForm on ~line 43-47 to re-wrap those strings (currently the code assumes s is a string in payload but treats them as objects — bug present regardless of fix path).",
+    "Optionally add a UI-level trim/empty-guard (backend already strips)."
+  ],
+  "critical_code_review_comments": [
+    "AdminSettings.js line 32-40 & 43-47: `const payload = { ...form, ... }` spreads etransfer_steps as objects [{text,_key}]; backend expects List[str] → 422. This is the entire reason 'Save All Settings' has been silently broken. Fix by transforming steps to strings before PUT (mirror what volume_discounts does — see line 36-39).",
+    "EtransferSteps.js renderer is CLEAN — token split via regex, {UNKNOWN} tokens render as literal text (documented behavior), values.plain flag drops the <strong> wrapper for the checkout ORDER_NUMBER case, class prop cleanly applied via className (correctly bolds and colors {AMOUNT}).",
+    "Backend update_settings sanitization is correct: strips whitespace-only + empty entries, resets to DEFAULT_ETRANSFER_STEPS when list becomes empty. Auth guard via require_admin dependency intact (403 verified for buyer token).",
+    "GET /api/settings returns 200 with etransfer_steps even if the pre-existing settings doc was created before the field existed (verified via live GET returning full 3 defaults with all 5 placeholders present).",
+    "Checkout.js + OrderConfirmation.js correctly pass values map to EtransferSteps with checkout-* and confirmation-* testid prefixes; amount uses className `text-[#8C7B6B]` (taupe) on checkout and `text-[#8C7B6B] text-xl` on confirmation as designed."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration8.py (new)",
+    "/app/test_reports/pytest/iteration8.xml (new)"
+  ],
+  "success_rate": {"backend": "100% (9/9 pytest passed)", "frontend": "80% — checkout + confirmation + regression PASSED; Admin Settings save BROKEN (422 on every save)"},
+  "test_credentials": "Admin cookie session_token=admin_test_session_token_001, Buyer cookie session_token=buyer_test_session_token_001 (per /app/memory/test_credentials.md; valid until 2026-07-08).",
+  "seed_data_creation": "Cleaned up as required: etransfer_steps RESTORED to defaults (PUT with empty list — verified via GET /api/settings returning the 3 canonical DEFAULT_ETRANSFER_STEPS strings). Order test-track-order-001 RESTORED to status 'shipped' with tracking_number '9999 0000 1111 CA' via direct Mongo update. Settings threshold=300, fee=20, and 4 default volume tiers (3=5%, 5=8%, 10=12%, 15=15%) confirmed intact after reset. Current etransfer_email in DB is 'hypersunrise1991@gmail.com' (admin has previously customized it away from the seed default 'payments@eternalbiolabs.com') — this is not a bug, just the current admin-configured value.",
+  "retest_needed": true,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "The customizable e-transfer steps feature is 90% working. Only the Admin UI Save flow is broken (payload contains {text,_key} objects instead of strings). Backend + Checkout/Confirmation rendering are verified via live tests. Once main agent fixes AdminSettings.js save() to strip step objects to strings, verify end-to-end by (a) editing step 0 in /admin Settings, adding a 4th step, clicking Save and confirming a green success toast, (b) reloading and confirming edits persist, (c) checkout page reflects the new steps. Test order test-track-order-001 is currently back to 'shipped'; if flipping to pending again, remember to flip back.",
+  "rca of the issue": "AdminSettings.js keeps etransfer_steps as a UI-state array of {text, _key} for stable React keys during in-place editing (line 19 initializes it from server strings, line 67 addStep pushes {text:'', _key: uuid}). The save() function at line 32 spreads `...form` into the payload — this includes etransfer_steps STILL as [{text,_key}] because there is no transform. Contrast this with volume_discounts (line 36-39) which is explicitly mapped to {min_qty, percent} before PUT. Fix: add `etransfer_steps: form.etransfer_steps.map((s) => (s.text || '').trim()).filter(Boolean)` to the payload. Additionally, the post-save setForm branch on line 43-47 will need `etransfer_steps: payload.etransfer_steps.map((s) => ({ text: s, _key: crypto.randomUUID() }))` to work with the fixed strings-payload (currently `s` is an object but the code treats it like a string — coincidentally 'wraps' the object under a .text property which would show `[object Object]` in the textarea)."
+}
