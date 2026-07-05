@@ -53,6 +53,13 @@
 - "Bundles — Coming Soon" placeholder section on homepage (data-testid bundles-coming-soon)
 - DECISION: Subscriptions CANCELLED by user (doesn't fit manual e-transfer payments)
 
+## Code quality pass (2026-07-05, regression-tested iteration_7.json — zero regressions)
+- server.py: create_order split into enforce_order_guards/build_order_items/shipping_for; update_order_status uses adjust_inventory(items, ±1); serve_file pre-inits data/content_type
+- Test tokens moved to env (TEST_ADMIN_SESSION_TOKEN/TEST_BUYER_SESSION_TOKEN in backend/.env), test_iteration6.py loads via dotenv
+- CartContext value memo split into pricing memo (freeShipThreshold now inside pricing)
+- Nested ternaries flattened (Home, AdminOrders, AdminProducts uploader label, ProductReviews submit label); index keys replaced (ProductDetail content-based, AdminSettings tier _key uuid — _key stripped before API save)
+- NOT applied (false positives): `is None` comparisons are correct Python; hook-dep warnings for module imports/setters; heavy page-component splits deferred (P2 refactor)
+
 ## Backlog (prioritized)
 - P0: User adds their real admin Google email to ADMIN_EMAILS and real e-transfer email in Admin → Settings
 - P1: Deployment readiness check so user can link custom domain eternalbiolabs.ca (run deployment_agent before deploy)
