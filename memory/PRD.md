@@ -74,6 +74,11 @@
 - Confirmation page shows "Shipping To" box; Admin Orders shows city/province under email + full address inside Ship/tracking dialog
 - CAUTION for future agents: twice this session, edits to server.py/Checkout.js were lost during testing-agent runs (file revert race). Always re-grep for critical code after a testing run before trusting state.
 
+## Under Construction mode (2026-07-05, tested iteration_13 — all pass, mode left OFF)
+- settings.under_construction bool; public GET /api/site-mode; admin-only PUT /api/admin/site-mode
+- App.js gate (after AuthCallback hash check): if ON and user not admin → UnderConstruction page (logo + heading + Login button only) on ALL routes; logged-in non-admins see "administrator access only" + Sign Out; admins get the full site
+- Admin panel: SiteModeToggle switch card at top of /admin (amber when ON)
+
 ## Backlog (prioritized)
 - P0: User adds their real admin Google email to ADMIN_EMAILS and real e-transfer email in Admin → Settings
 - P1: Deployment readiness check so user can link custom domain eternalbiolabs.ca (run deployment_agent before deploy)
