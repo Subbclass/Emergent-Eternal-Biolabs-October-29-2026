@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
-import { CheckCircle2, Mail, Clock, Truck } from "lucide-react";
+import { CheckCircle2, Mail, Clock, Truck, MapPin } from "lucide-react";
 import api from "../lib/api";
 import { StatusBadge } from "../components/StatusBadge";
 import { EtransferSteps } from "../components/EtransferSteps";
@@ -65,6 +65,20 @@ export default function OrderConfirmation() {
           <div className="flex items-center gap-2 mt-6 text-sm text-[#6E675F]">
             <Clock className="w-4 h-4 text-[#8C7B6B]" />
             Your order will be verified once payment is received.
+          </div>
+        </div>
+      )}
+
+      {order.shipping_address && (
+        <div className="border border-[#DDD7CF] rounded-lg p-6 bg-white mb-10" data-testid="order-shipping-address">
+          <p className="text-xs tracking-[0.2em] uppercase font-semibold text-[#6E675F] flex items-center gap-2">
+            <MapPin className="w-4 h-4" /> Shipping To
+          </p>
+          <div className="text-base text-[#1A1A1A] mt-3 leading-relaxed">
+            <p data-testid="shipping-address-name">{order.shipping_address.name}</p>
+            <p>{order.shipping_address.line1}{order.shipping_address.line2 ? `, ${order.shipping_address.line2}` : ""}</p>
+            <p>{order.shipping_address.city}, {order.shipping_address.province} {order.shipping_address.postal_code}</p>
+            {order.shipping_address.phone && <p className="text-sm text-[#6E675F] mt-1">Phone: {order.shipping_address.phone}</p>}
           </div>
         </div>
       )}

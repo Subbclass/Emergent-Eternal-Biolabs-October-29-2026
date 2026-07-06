@@ -124,6 +124,11 @@ export const AdminOrders = () => {
                     <span className={o.status === "pending" ? "font-semibold bg-[#EAE5DE] px-2 py-1 rounded" : ""} data-testid={`admin-order-email-${o.order_number}`}>
                       {o.email}
                     </span>
+                    {o.shipping_address && (
+                      <p className="text-xs text-[#8C7B6B] mt-1" data-testid={`admin-order-city-${o.order_number}`}>
+                        {o.shipping_address.city}, {o.shipping_address.province}
+                      </p>
+                    )}
                   </TableCell>
                   <TableCell>
                     <span className={o.status === "pending" ? "font-bold text-[#6B5D50] bg-[#EAE5DE] px-2 py-1 rounded" : "font-medium"} data-testid={`admin-order-amount-${o.order_number}`}>
@@ -195,6 +200,15 @@ export const AdminOrders = () => {
             </DialogDescription>
           </DialogHeader>
           <div>
+            {dialogOrder?.shipping_address && (
+              <div className="mb-4 bg-[#F7F5F2] border border-[#DDD7CF] rounded-lg p-4 text-sm text-[#1A1A1A]" data-testid="dialog-shipping-address">
+                <p className="text-[10px] tracking-[0.2em] uppercase font-semibold text-[#6E675F] mb-1.5">Ship To</p>
+                <p className="font-medium">{dialogOrder.shipping_address.name}</p>
+                <p>{dialogOrder.shipping_address.line1}{dialogOrder.shipping_address.line2 ? `, ${dialogOrder.shipping_address.line2}` : ""}</p>
+                <p>{dialogOrder.shipping_address.city}, {dialogOrder.shipping_address.province} {dialogOrder.shipping_address.postal_code}</p>
+                {dialogOrder.shipping_address.phone && <p className="text-[#6E675F]">Phone: {dialogOrder.shipping_address.phone}</p>}
+              </div>
+            )}
             <Label htmlFor="tracking-number">Tracking Number</Label>
             <Input
               id="tracking-number"

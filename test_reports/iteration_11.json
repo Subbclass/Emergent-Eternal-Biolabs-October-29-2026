@@ -1,0 +1,46 @@
+{
+  "summary": "Iteration 11 — Shipping-address checkout feature is HALF-IMPLEMENTED and CRITICALLY BROKEN in two places. Backend server.py has no `validate_shipping_address` / `POSTAL_RE` (contrary to the review notes at ~line 512) and, worse, `create_order` references a `shipping_address` variable that is never defined -> every valid POST /api/orders throws `NameError: name 'shipping_address' is not defined` and returns 500. Frontend Checkout.js references `<ShippingAddressForm .../>` and `address`/`setAddress` but never imports the component or declares the state -> /checkout crashes at render with `ReferenceError: ShippingAddressForm is not defined` (verified in browser). Users cannot check out at all. Only the missing-field (422) Pydantic guard, the read-side GETs, the OrderConfirmation page, and the AdminOrders row+dialog work correctly on the seeded SP-TRACK1 order. Regression: cannot verify e-transfer steps/Turnstile/totals on /checkout because the page crashes before rendering anything. Admin Labels + Settings tabs still load fine.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/orders", "issue": "server.py line 561 uses `shipping_address=shipping_address` but the variable is never defined in create_order — every request with a shipping_address body returns 500 Internal Server Error (NameError). Reproduced with Turnstile blanked. This blocks ALL new order creation once the frontend is fixed.", "priority": "CRITICAL"},
+      {"endpoint": "POST /api/orders", "issue": "Missing `validate_shipping_address` and `POSTAL_RE` referenced in the review notes. Pydantic only enforces field-presence (empty strings pass), so 'Please complete your shipping address.' and 'valid Canadian postal code' error messages are NEVER produced. There is also no postal-code uppercase normalization — postal 'm5v 2t6' would be stored as-is.", "priority": "CRITICAL"}
+    ],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Checkout", "issue": "ReferenceError: ShippingAddressForm is not defined at render (page shows red 'Uncaught runtime errors' overlay). Checkout.js is missing (a) import of ShippingAddressForm/validateShippingAddress/EMPTY_ADDRESS from '../components/ShippingAddressForm', (b) `const [address, setAddress] = useState(EMPTY_ADDRESS)` (with localStorage-load + user.name prefill), (c) address validation short-circuit BEFORE the captcha check in placeOrder, and (d) `shipping_address: address` in the POST /orders payload. As a result no shipping-address-form / place-order-button interaction is testable.", "selector": "[data-testid=shipping-address-form]", "priority": "CRITICAL"},
+      {"component": "Checkout", "issue": "Because /checkout crashes before rendering, the regression check on e-transfer steps + Turnstile widget + order totals on the checkout page could NOT be verified. Cart page and admin tabs (Orders/Labels/Settings) are unaffected.", "selector": "[data-testid=checkout-turnstile], [data-testid=checkout-total]", "priority": "HIGH"}
+    ],
+    "integration_issues": [
+      {"flow": "Place order", "issue": "Checkout.js never sends `shipping_address` in the POST /orders payload — even if the render bug were fixed only by declaring the state, the request body would still fail 422 (Field required) at the backend.", "affected_selectors": ["[data-testid=place-order-button]"]}
+    ],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration6.py"
+  ],
+  "action_items": [
+    "Fix Checkout.js: import { ShippingAddressForm, validateShippingAddress, EMPTY_ADDRESS } from '../components/ShippingAddressForm'; add address state with localStorage 'shipping_address' load + user.name prefill; call validateShippingAddress(address) BEFORE the captcha check and toast the returned message; include `shipping_address: address` in the POST /orders payload; on success save address to localStorage 'shipping_address' before navigate.",
+    "Fix backend server.py create_order: add `validate_shipping_address(body.shipping_address)` (empty-field checks + Canadian postal regex `^[A-Za-z]\\d[A-Za-z][ -]?\\d[A-Za-z]\\d$`) that raises 400 with 'Please complete your shipping address.' / 'Please enter a valid Canadian postal code.'; normalize postal_code to uppercase (strip whitespace, then upper); pass the normalized ShippingAddress into `Order(..., shipping_address=<addr>, ...)` (currently references an undefined name).",
+    "After both fixes, re-run iteration_6 order-creation tests with valid shipping_address payloads (payloads currently omit shipping_address and will now hit 422)."
+  ],
+  "critical_code_review_comments": [
+    "server.py line 561: `shipping_address=shipping_address,` references an undefined local — 100% deterministic NameError/500 for every valid order-creation request. Impossible for this code path to have been exercised end-to-end.",
+    "server.py has NO `validate_shipping_address` and NO `POSTAL_RE` despite the review request pointing to ~line 512. Empty-string city/name/province and any postal format currently pass all validation.",
+    "Checkout.js references `ShippingAddressForm`, `address`, and `setAddress` (line 94) but has none of the corresponding imports/state declarations. The dev build compiles because CRA doesn't verify JSX identifiers, but the page crashes on first render — indicates the feature was never smoke-tested in the browser.",
+    "Once fixed, Checkout.js should ALSO write to localStorage 'shipping_address' AFTER a successful order (before navigate) — currently no such write is planned.",
+    "ShippingAddressForm.js itself is clean and self-contained (PROVINCES has all 13, validateShippingAddress covers required fields + postal regex, data-testids present) — no changes needed there."
+  ],
+  "updated_files": [],
+  "success_rate": {
+    "backend": "40% — GET /orders/my, GET /admin/orders, 422 on missing shipping_address all pass. POST /api/orders happy-path + subfield-validation + postal-normalization all fail (500 NameError / no validator).",
+    "frontend": "50% — OrderConfirmation and AdminOrders (row + dialog) render seeded shipping_address correctly with all expected testids. /checkout is completely broken (runtime ReferenceError)."
+  },
+  "test_credentials": "Admin session_token=admin_test_session_token_001, Buyer session_token=buyer_test_session_token_001 (cookie httpOnly, secure, sameSite=None) — from /app/memory/test_credentials.md. Verified valid.",
+  "seed_data_creation": "None. Used existing seeded SP-TRACK1 order for read-side verification. No new orders were created (the endpoint 500s). TURNSTILE_SECRET_KEY was temporarily blanked in /app/backend/.env for the POST tests and has been RESTORED to 0x4AAAAAADuKqrFwE3MoDlaazP88JeKHhOA with backend restarted (verified /api/products still 200).",
+  "retest_needed": true,
+  "main_agent_can_self_test": false,
+  "context_for_next_testing_agent": "After main agent fixes Checkout.js (imports + address state + payload + localStorage persist) and server.py create_order (define/validate/normalize shipping_address before instantiating Order), re-run: (1) temporarily blank TURNSTILE_SECRET_KEY + restart backend, (2) POST /api/orders with missing/empty-city/invalid-postal/valid-lowercase-postal to verify 422/400/400/200-with-normalized-M5V 2T6, (3) restore TURNSTILE_SECRET_KEY + restart, (4) Playwright /checkout with buyer cookie + seeded cart to verify shipping-address-form renders with data-testids, validation toasts short-circuit before captcha complaint, and localStorage 'shipping_address' is written after a successful order. OrderConfirmation + AdminOrders read-side already verified working in this iteration and can be smoke-tested only.",
+  "rca of the issue": "Main agent's iteration_11 implementation of the shipping-address feature is unfinished. In backend/server.py, the ShippingAddress model and OrderCreate field were added correctly, but the create_order handler was never updated to declare a local `shipping_address` object (normalized/validated) — line 561 references a name that doesn't exist. In frontend/src/pages/Checkout.js, `<ShippingAddressForm address={address} onChange={setAddress} />` was inserted at line 94 but the corresponding `import`, `useState`, `useEffect`(localStorage load / user.name prefill), placeOrder validation, and POST payload changes were all omitted. Both mistakes are consistent with an incomplete patch/merge — the code was committed without ever loading /checkout or POSTing a real order. Mitigation: complete the two files per the action items above; then this iteration's test plan can be executed end-to-end."
+}

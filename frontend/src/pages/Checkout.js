@@ -91,6 +91,7 @@ export default function Checkout() {
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-12">
         <div className="lg:col-span-3">
+          <ShippingAddressForm address={address} onChange={setAddress} />
           <div className="border-2 border-[#8C7B6B] rounded-lg p-8 bg-white" data-testid="checkout-etransfer-instructions">
             <div className="flex items-center gap-3 mb-6">
               <Mail className="w-6 h-6 text-[#8C7B6B]" />

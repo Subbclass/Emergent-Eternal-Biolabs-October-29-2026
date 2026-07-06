@@ -3,6 +3,7 @@ from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
+import re
 import uuid
 import logging
 import httpx
@@ -206,8 +207,19 @@ class OrderItemIn(BaseModel):
     product_id: str
     quantity: int
 
+class ShippingAddress(BaseModel):
+    name: str
+    line1: str
+    line2: Optional[str] = None
+    city: str
+    province: str
+    postal_code: str
+    country: str = "Canada"
+    phone: Optional[str] = None
+
 class OrderCreate(BaseModel):
     items: List[OrderItemIn]
+    shipping_address: ShippingAddress
     turnstile_token: Optional[str] = None
     elapsed_ms: Optional[int] = None
     company: Optional[str] = ""  # honeypot: must stay empty
@@ -235,6 +247,7 @@ class Order(BaseModel):
     created_at: str
     verified_at: Optional[str] = None
     tracking_number: Optional[str] = None
+    shipping_address: Optional[ShippingAddress] = None
 
 class StatusUpdate(BaseModel):
     status: str
@@ -545,6 +558,7 @@ async def create_order(body: OrderCreate, request: Request, user: User = Depends
         discount_percent=discount_percent, discount_amount=discount_amount,
         shipping_fee=shipping,
         total=round(merch_total + shipping, 2), status="pending",
+        shipping_address=shipping_address,
         created_at=datetime.now(timezone.utc).isoformat()
     )
     await db.orders.insert_one(order.model_dump())
