@@ -202,6 +202,10 @@ class StoreSettings(BaseModel):
     volume_discounts: List[VolumeTier] = []
     free_shipping_threshold: float = 300.0
     shipping_fee: float = 20.0
+    under_construction: bool = False
+
+class SiteModeUpdate(BaseModel):
+    under_construction: bool
 
 class OrderItemIn(BaseModel):
     product_id: str
@@ -486,6 +490,17 @@ async def volume_discount_percent(total_qty: int) -> float:
     if not applicable:
         return 0.0
     return float(max(applicable, key=lambda t: t["min_qty"])["percent"])
+
+@api_router.get("/site-mode")
+async def get_site_mode():
+    doc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0, "under_construction": 1})
+    return {"under_construction": bool((doc or {}).get("under_construction", False))}
+
+@api_router.put("/admin/site-mode")
+async def set_site_mode(body: SiteModeUpdate, admin: User = Depends(require_admin)):
+    await db.settings.update_one({"key": "store_settings"},
+                                 {"$set": {"under_construction": body.under_construction}}, upsert=True)
+    return {"under_construction": body.under_construction}
 
 @api_router.get("/settings", response_model=StoreSettings)
 async def get_settings():

@@ -1,8 +1,10 @@
 import "@/App.css";
+import { useState, useEffect } from "react";
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { Toaster } from "./components/ui/sonner";
-import { AuthProvider } from "./context/AuthContext";
+import { AuthProvider, useAuth } from "./context/AuthContext";
 import { CartProvider } from "./context/CartContext";
+import api from "./lib/api";
 import AuthCallback from "./components/AuthCallback";
 import { Navbar } from "./components/Navbar";
 import { Footer } from "./components/Footer";
@@ -14,13 +16,36 @@ import Checkout from "./pages/Checkout";
 import OrderConfirmation from "./pages/OrderConfirmation";
 import MyOrders from "./pages/MyOrders";
 import AdminPage from "./pages/admin/AdminPage";
+import UnderConstruction from "./pages/UnderConstruction";
 
 function AppRouter() {
   const location = useLocation();
+  const { user, loading: authLoading } = useAuth();
+  const [siteMode, setSiteMode] = useState(null);
+
+  useEffect(() => {
+    api.get("/site-mode")
+      .then(({ data }) => setSiteMode(data))
+      .catch(() => setSiteMode({ under_construction: false }));
+  }, []);
+
   // Check URL fragment for session_id BEFORE any routing (auth callback)
   if (location.hash?.includes("session_id=")) {
     return <AuthCallback />;
   }
+
+  if (siteMode === null || authLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center" data-testid="site-mode-loading">
+        <div className="w-8 h-8 border-2 border-[#8C7B6B] border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (siteMode.under_construction && !user?.is_admin) {
+    return <UnderConstruction />;
+  }
+
   return (
     <div className="min-h-screen flex flex-col">
       <Sunburst />

@@ -1,11 +1,67 @@
 import { useNavigate } from "react-router-dom";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { Construction } from "lucide-react";
+import api from "../../lib/api";
 import { useAuth } from "../../context/AuthContext";
+import { Switch } from "../../components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/tabs";
 import { AdminOrders } from "./AdminOrders";
 import { AdminProducts } from "./AdminProducts";
 import { AdminSettings } from "./AdminSettings";
 import { AdminLabels } from "./AdminLabels";
+
+function SiteModeToggle() {
+  const [mode, setMode] = useState(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    api.get("/site-mode").then(({ data }) => setMode(data.under_construction)).catch(() => setMode(false));
+  }, []);
+
+  const toggle = async (checked) => {
+    setSaving(true);
+    try {
+      await api.put("/admin/site-mode", { under_construction: checked });
+      setMode(checked);
+      toast.success(checked
+        ? "Site is now hidden behind the Under Construction page"
+        : "Site is now live for everyone");
+    } catch {
+      toast.error("Failed to update site mode");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (mode === null) return null;
+
+  return (
+    <div
+      className={`flex items-center justify-between gap-4 border rounded-lg px-6 py-4 mb-8 ${mode ? "border-[#B45309] bg-[#FEF3E2]" : "border-[#DDD7CF] bg-white"}`}
+      data-testid="site-mode-card"
+    >
+      <div className="flex items-center gap-4 min-w-0">
+        <Construction className={`w-6 h-6 shrink-0 ${mode ? "text-[#B45309]" : "text-[#8C7B6B]"}`} />
+        <div className="min-w-0">
+          <p className="font-display text-sm uppercase tracking-wide text-[#1A1A1A]">Under Construction Mode</p>
+          <p className="text-xs text-[#6E675F] mt-0.5" data-testid="site-mode-status">
+            {mode
+              ? "ON — visitors see only the Under Construction page. Admins can log in and use the full site."
+              : "OFF — the store is visible to everyone."}
+          </p>
+        </div>
+      </div>
+      <Switch
+        checked={mode}
+        onCheckedChange={toggle}
+        disabled={saving}
+        data-testid="under-construction-toggle"
+        aria-label="Toggle under construction mode"
+      />
+    </div>
+  );
+}
 
 export default function AdminPage() {
   const { user, loading } = useAuth();
@@ -27,6 +83,8 @@ export default function AdminPage() {
     <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 py-12" data-testid="admin-panel">
       <p className="text-xs tracking-[0.3em] uppercase font-semibold text-[#8C7B6B] mb-2">Admin Panel</p>
       <h1 className="font-display text-lg uppercase tracking-wide sm:text-3xl uppercase tracking-wide text-[#1A1A1A] mb-10">Store Management</h1>
+
+      <SiteModeToggle />
 
       <Tabs defaultValue="orders">
         <TabsList className="mb-8">
