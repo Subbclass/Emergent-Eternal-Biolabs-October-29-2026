@@ -102,17 +102,23 @@ export default function OrderConfirmation() {
           </div>
         ))}
         <div className="border-t border-[#DDD7CF] mt-4 pt-4 space-y-2">
-          {order.discount_percent > 0 && (
-            <>
-              <div className="flex justify-between text-sm">
-                <span className="text-[#6E675F]">Subtotal</span>
-                <span className="text-[#1A1A1A]">${(order.subtotal || order.total).toFixed(2)}</span>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-[#2D6A4F] font-medium">Volume discount ({order.discount_percent}%)</span>
-                <span className="text-[#2D6A4F] font-medium">−${order.discount_amount.toFixed(2)}</span>
-              </div>
-            </>
+          {(order.discount_amount > 0 || order.rewards_discount > 0) && (
+            <div className="flex justify-between text-sm">
+              <span className="text-[#6E675F]">Subtotal</span>
+              <span className="text-[#1A1A1A]">${(order.subtotal || order.total).toFixed(2)}</span>
+            </div>
+          )}
+          {order.discount_amount > 0 && (
+            <div className="flex justify-between text-sm">
+              <span className="text-[#2D6A4F] font-medium">Bulk discounts</span>
+              <span className="text-[#2D6A4F] font-medium">−${order.discount_amount.toFixed(2)}</span>
+            </div>
+          )}
+          {(order.rewards_discount || 0) > 0 && (
+            <div className="flex justify-between text-sm" data-testid="confirmation-rewards-row">
+              <span className="text-[#8A6D2F] font-medium">Rewards ({order.rewards_points_used} points)</span>
+              <span className="text-[#8A6D2F] font-medium" data-testid="confirmation-rewards-amount">−${order.rewards_discount.toFixed(2)}</span>
+            </div>
           )}
           <div className="flex justify-between text-sm" data-testid="confirmation-shipping-row">
             <span className="text-[#6E675F]">Shipping</span>

@@ -1,11 +1,12 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Mail, ShieldCheck, ArrowRight } from "lucide-react";
+import { Mail, ShieldCheck, ArrowRight, Gift } from "lucide-react";
 import { Turnstile } from "@marsidev/react-turnstile";
 import { toast } from "sonner";
 import api from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
+import { Seo } from "../components/Seo";
 import { EtransferSteps } from "../components/EtransferSteps";
 import { ShippingAddressForm, validateShippingAddress, EMPTY_ADDRESS } from "../components/ShippingAddressForm";
 
@@ -22,12 +23,13 @@ const loadSavedAddress = () => {
 
 export default function Checkout() {
   const { user, loading: authLoading, login } = useAuth();
-  const { items, subtotal, discountPercent, discountAmount, shipping, total, clearCart } = useCart();
+  const { items, subtotal, discountAmount, merchTotal, shipping, total, clearCart } = useCart();
   const [settings, setSettings] = useState(null);
   const [placing, setPlacing] = useState(false);
   const [captchaToken, setCaptchaToken] = useState(null);
   const [honeypot, setHoneypot] = useState("");
   const [address, setAddress] = useState(loadSavedAddress);
+  const [redeem, setRedeem] = useState(false);
   const mountedAt = useRef(Date.now());
   const navigate = useNavigate();
 
@@ -38,6 +40,12 @@ export default function Checkout() {
   useEffect(() => {
     if (user?.name) setAddress((a) => (a.name ? a : { ...a, name: user.name }));
   }, [user]);
+
+  const redeemRate = settings?.rewards_redeem_rate || 100;
+  const rewardsAvailable = !!settings?.rewards_enabled && (user?.points || 0) > 0;
+  const rewardsValue = rewardsAvailable ? +Math.min(user.points / redeemRate, merchTotal).toFixed(2) : 0;
+  const rewardsApplied = redeem && rewardsValue > 0 ? rewardsValue : 0;
+  const payTotal = +(total - rewardsApplied).toFixed(2);
 
   const placeOrder = async () => {
     const addressError = validateShippingAddress(address);
@@ -55,6 +63,7 @@ export default function Checkout() {
       const { data } = await api.post("/orders", {
         items: items.map((i) => ({ product_id: i.product_id, quantity: i.quantity })),
         shipping_address: shippingAddress,
+        redeem_points: redeem,
         turnstile_token: captchaToken,
         elapsed_ms: Date.now() - mountedAt.current,
         company: honeypot,
@@ -109,6 +118,7 @@ export default function Checkout() {
 
   return (
     <div className="relative z-10 max-w-5xl mx-auto px-6 lg:px-8 py-16">
+      <Seo title="Checkout" path="/checkout" noindex />
       <h1 className="font-display text-lg uppercase tracking-wide sm:text-3xl uppercase tracking-wide text-[#1A1A1A] mb-12">Checkout</h1>
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-12">
@@ -123,7 +133,7 @@ export default function Checkout() {
               testidPrefix="checkout"
               steps={settings?.etransfer_steps || []}
               values={{
-                AMOUNT: { text: `$${total.toFixed(2)} CAD`, testid: "checkout-amount", className: "text-[#8C7B6B]" },
+                AMOUNT: { text: `$${payTotal.toFixed(2)} CAD`, testid: "checkout-amount", className: "text-[#8C7B6B]" },
                 ETRANSFER_EMAIL: { text: settings?.etransfer_email || "…", testid: "checkout-etransfer-email" },
                 RECIPIENT_NAME: { text: settings?.etransfer_name || "", testid: "checkout-etransfer-name" },
                 YOUR_EMAIL: { text: user.email, testid: "checkout-user-email" },
@@ -151,15 +161,38 @@ export default function Checkout() {
                 </div>
               ))}
             </div>
+
+            {rewardsAvailable && rewardsValue > 0 && (
+              <label className="mt-5 flex items-start gap-3 bg-[#F6F1E7] border border-[#D4B36A]/50 rounded-lg px-4 py-3 cursor-pointer" data-testid="rewards-redeem-box">
+                <input
+                  type="checkbox"
+                  checked={redeem}
+                  onChange={(e) => setRedeem(e.target.checked)}
+                  data-testid="redeem-points-checkbox"
+                  className="mt-0.5 accent-[#8C7B6B]"
+                />
+                <span className="text-sm text-[#1A1A1A]">
+                  <Gift className="w-3.5 h-3.5 inline mr-1 text-[#8C7B6B]" />
+                  Apply my <strong>{user.points}</strong> reward points — save <strong>${rewardsValue.toFixed(2)}</strong>
+                </span>
+              </label>
+            )}
+
             <div className="border-t border-[#DDD7CF] mt-5 pt-5 space-y-2">
               <div className="flex justify-between text-sm">
                 <span className="text-[#6E675F]">Subtotal</span>
                 <span className="text-[#1A1A1A]" data-testid="checkout-subtotal">${subtotal.toFixed(2)}</span>
               </div>
-              {discountPercent > 0 && (
+              {discountAmount > 0 && (
                 <div className="flex justify-between text-sm" data-testid="checkout-discount-row">
-                  <span className="text-[#2D6A4F] font-medium">Volume discount ({discountPercent}%)</span>
+                  <span className="text-[#2D6A4F] font-medium">Bulk discounts</span>
                   <span className="text-[#2D6A4F] font-medium" data-testid="checkout-discount-amount">−${discountAmount.toFixed(2)}</span>
+                </div>
+              )}
+              {rewardsApplied > 0 && (
+                <div className="flex justify-between text-sm" data-testid="checkout-rewards-row">
+                  <span className="text-[#8A6D2F] font-medium">Rewards</span>
+                  <span className="text-[#8A6D2F] font-medium" data-testid="checkout-rewards-amount">−${rewardsApplied.toFixed(2)}</span>
                 </div>
               )}
               <div className="flex justify-between text-sm" data-testid="checkout-shipping-row">
@@ -172,7 +205,7 @@ export default function Checkout() {
               </div>
               <div className="flex justify-between items-center pt-2 border-t border-[#DDD7CF]">
                 <span className="text-sm font-semibold text-[#1A1A1A]">Total</span>
-                <span className="text-2xl font-medium text-[#1A1A1A]" data-testid="checkout-total">${total.toFixed(2)} CAD</span>
+                <span className="text-2xl font-medium text-[#1A1A1A]" data-testid="checkout-total">${payTotal.toFixed(2)} CAD</span>
               </div>
             </div>
 

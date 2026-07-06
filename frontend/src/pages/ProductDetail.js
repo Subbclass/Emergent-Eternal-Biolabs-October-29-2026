@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import api from "../lib/api";
 import { useCart } from "../context/CartContext";
 import { StarRating } from "../components/StarRating";
+import { Seo } from "../components/Seo";
 import { ReconstitutionCalculator } from "../components/ReconstitutionCalculator";
 import { ProductReviews } from "../components/ProductReviews";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
@@ -53,6 +54,35 @@ export default function ProductDetail() {
 
   return (
     <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 py-12">
+      <Seo
+        title={`${product.name} ${product.dosage}`.trim()}
+        description={product.description || undefined}
+        path={`/product/${product.id}`}
+        image={product.image_url}
+        jsonLd={{
+          "@context": "https://schema.org",
+          "@type": "Product",
+          name: `${product.name} ${product.dosage}`.trim(),
+          image: product.image_url,
+          description: product.description,
+          sku: product.id,
+          brand: { "@type": "Brand", name: "Eternal Biolabs" },
+          offers: {
+            "@type": "Offer",
+            priceCurrency: "CAD",
+            price: product.price.toFixed(2),
+            availability: product.in_stock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+            url: `${window.location.origin}/product/${product.id}`,
+          },
+          ...(product.rating_count > 0 && {
+            aggregateRating: {
+              "@type": "AggregateRating",
+              ratingValue: product.rating_avg,
+              reviewCount: product.rating_count,
+            },
+          }),
+        }}
+      />
       <Link to="/" data-testid="back-to-shop-link" className="inline-flex items-center gap-2 text-xs tracking-[0.2em] uppercase font-semibold text-[#6E675F] hover:text-[#1A1A1A] transition-colors mb-10">
         <ArrowLeft className="w-4 h-4" /> Back to Shop
       </Link>
@@ -96,6 +126,20 @@ export default function ProductDetail() {
           <p className="text-3xl font-medium text-[#1A1A1A] mt-6" data-testid="product-detail-price">
             ${product.price.toFixed(2)} <span className="text-sm text-[#6E675F]">CAD</span>
           </p>
+
+          {(() => {
+            const productTiers = product.volume_tiers?.length ? product.volume_tiers : tiers;
+            if (!productTiers?.length) return null;
+            return (
+              <div className="mt-4 flex flex-wrap gap-2" data-testid="product-volume-tiers">
+                {[...productTiers].sort((a, b) => a.min_qty - b.min_qty).map((t) => (
+                  <span key={`${t.min_qty}-${t.percent}`} className="inline-flex items-center text-[11px] font-semibold text-[#8A6D2F] bg-[#D4B36A]/10 border border-[#D4B36A]/40 rounded-full px-3 py-1">
+                    Buy {t.min_qty}+ · {t.percent}% off
+                  </span>
+                ))}
+              </div>
+            );
+          })()}
           <p className="text-base leading-relaxed text-[#6E675F] mt-6 max-w-lg">{product.description}</p>
 
           {product.in_stock ? (

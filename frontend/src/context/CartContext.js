@@ -3,6 +3,13 @@ import api from "../lib/api";
 
 const CartContext = createContext(null);
 
+export const lineDiscountPercent = (item, defaultTiers) => {
+  const tiers = item.volume_tiers?.length ? item.volume_tiers : defaultTiers || [];
+  const applicable = tiers.filter((t) => item.quantity >= t.min_qty);
+  if (!applicable.length) return 0;
+  return applicable.reduce((m, t) => (t.min_qty > m.min_qty ? t : m)).percent;
+};
+
 export function CartProvider({ children }) {
   const [items, setItems] = useState(() => {
     try {
@@ -39,6 +46,7 @@ export function CartProvider({ children }) {
       return [...prev, {
         product_id: product.id, name: product.name, dosage: product.dosage,
         price: product.price, image_url: product.image_url, quantity,
+        volume_tiers: product.volume_tiers || [],
       }];
     });
   }, []);
@@ -58,24 +66,23 @@ export function CartProvider({ children }) {
   const count = useMemo(() => items.reduce((sum, i) => sum + i.quantity, 0), [items]);
 
   const pricing = useMemo(() => {
-    const sorted = [...tiers].sort((a, b) => a.min_qty - b.min_qty);
-    const applicable = sorted.filter((t) => count >= t.min_qty);
-    const pct = applicable.length ? applicable[applicable.length - 1].percent : 0;
-    const amt = +(subtotal * pct / 100).toFixed(2);
-    const merch = +(subtotal - amt).toFixed(2);
+    let discountAmount = 0;
+    for (const it of items) {
+      const pct = lineDiscountPercent(it, tiers);
+      if (pct > 0) discountAmount += +(it.price * it.quantity * pct / 100).toFixed(2);
+    }
+    discountAmount = +discountAmount.toFixed(2);
+    const merch = +(subtotal - discountAmount).toFixed(2);
     const ship = items.length > 0 && merch < shipCfg.threshold ? shipCfg.fee : 0;
-    const next = sorted.find((t) => t.min_qty > count) || null;
     return {
-      discountPercent: pct,
-      discountAmount: amt,
+      discountAmount,
+      merchTotal: merch,
       shipping: ship,
       total: +(merch + ship).toFixed(2),
-      nextTier: next,
-      unitsToNextTier: next ? next.min_qty - count : 0,
       amountToFreeShip: ship > 0 ? +(shipCfg.threshold - merch).toFixed(2) : 0,
       freeShipThreshold: shipCfg.threshold,
     };
-  }, [tiers, count, subtotal, items.length, shipCfg]);
+  }, [tiers, items, subtotal, shipCfg]);
 
   const value = useMemo(
     () => ({ items, addItem, updateQuantity, removeItem, clearCart, subtotal, count, tiers, ...pricing }),

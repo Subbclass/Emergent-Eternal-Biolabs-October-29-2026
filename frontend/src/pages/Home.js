@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import api from "../lib/api";
 import { useCart } from "../context/CartContext";
 import { StarRating } from "../components/StarRating";
+import { Seo } from "../components/Seo";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetClose } from "../components/ui/sheet";
 
@@ -167,6 +168,25 @@ export default function Home() {
 
   return (
     <div className="relative z-10">
+      <Seo
+        path="/"
+        jsonLd={{
+          "@context": "https://schema.org",
+          "@graph": [
+            {
+              "@type": "Organization",
+              name: "Eternal Biolabs",
+              url: window.location.origin,
+              logo: `${window.location.origin}/eb-logo.png`,
+            },
+            {
+              "@type": "WebSite",
+              name: "Eternal Biolabs",
+              url: window.location.origin,
+            },
+          ],
+        }}
+      />
       <section className="max-w-7xl mx-auto px-6 lg:px-8 pt-14 sm:pt-20 pb-12 sm:pb-16">
         <p className="text-xs tracking-[0.3em] uppercase font-semibold text-[#8C7B6B] mb-5 animate-fade-in">
           Research-Grade · Third-Party Tested

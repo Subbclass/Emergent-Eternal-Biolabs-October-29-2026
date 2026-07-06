@@ -24,6 +24,7 @@ client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
 ADMIN_EMAILS = [e.strip().lower() for e in os.environ.get('ADMIN_EMAILS', '').split(',') if e.strip()]
+SUPER_ADMIN_EMAILS = [e.strip().lower() for e in os.environ.get('SUPER_ADMIN_EMAILS', '').split(',') if e.strip()]
 AUTH_SESSION_URL = "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data"
 
 # ---------- Object storage ----------
@@ -121,9 +122,15 @@ class User(BaseModel):
     name: str
     picture: Optional[str] = None
     is_admin: bool = False
+    is_super_admin: bool = False
+    points: int = 0
 
 class SessionRequest(BaseModel):
     session_id: str
+
+class VolumeTier(BaseModel):
+    min_qty: int
+    percent: float
 
 class Product(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
@@ -146,6 +153,7 @@ class Product(BaseModel):
     featured: bool = False
     rating_avg: float = 0.0
     rating_count: int = 0
+    volume_tiers: List[VolumeTier] = []
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
 class ProductCreate(BaseModel):
@@ -165,6 +173,7 @@ class ProductCreate(BaseModel):
     coa_lab: Optional[str] = None
     stock_quantity: int = 0
     featured: bool = False
+    volume_tiers: List[VolumeTier] = []
 
 class StockAdjust(BaseModel):
     delta: Optional[int] = None
@@ -184,10 +193,6 @@ class Review(BaseModel):
     verified_purchase: bool = False
     created_at: str
 
-class VolumeTier(BaseModel):
-    min_qty: int
-    percent: float
-
 DEFAULT_ETRANSFER_STEPS = [
     "Send {AMOUNT} to {ETRANSFER_EMAIL} (recipient: {RECIPIENT_NAME})",
     "Send it from {YOUR_EMAIL} — the email on your account. We match the sender email and exact amount to verify your payment.",
@@ -204,6 +209,9 @@ class StoreSettings(BaseModel):
     shipping_fee: float = 20.0
     under_construction: bool = False
     ship_from: str = ""
+    rewards_enabled: bool = True
+    rewards_earn_rate: float = 1.0
+    rewards_redeem_rate: float = 100.0
 
 class SiteModeUpdate(BaseModel):
     under_construction: bool
@@ -225,6 +233,7 @@ class ShippingAddress(BaseModel):
 class OrderCreate(BaseModel):
     items: List[OrderItemIn]
     shipping_address: ShippingAddress
+    redeem_points: bool = False
     turnstile_token: Optional[str] = None
     elapsed_ms: Optional[int] = None
     company: Optional[str] = ""  # honeypot: must stay empty
@@ -235,6 +244,7 @@ class OrderItem(BaseModel):
     dosage: str = ""
     price: float
     quantity: int
+    discount_percent: float = 0.0
 
 class Order(BaseModel):
     id: str
@@ -246,6 +256,9 @@ class Order(BaseModel):
     subtotal: float = 0.0
     discount_percent: float = 0.0
     discount_amount: float = 0.0
+    rewards_discount: float = 0.0
+    rewards_points_used: int = 0
+    points_earned: int = 0
     shipping_fee: float = 0.0
     total: float
     status: str = "pending"
@@ -292,6 +305,11 @@ async def require_admin(user: User = Depends(get_current_user)) -> User:
         raise HTTPException(status_code=403, detail="Admin access required")
     return user
 
+async def require_super_admin(user: User = Depends(get_current_user)) -> User:
+    if not user.is_super_admin:
+        raise HTTPException(status_code=403, detail="Super admin access required")
+    return user
+
 
 # ---------- Auth routes ----------
 @api_router.post("/auth/session")
@@ -303,19 +321,22 @@ async def create_session(body: SessionRequest, response: Response):
     data = resp.json()
     email = data["email"].lower()
     existing = await db.users.find_one({"email": email}, {"_id": 0})
-    is_admin = email in ADMIN_EMAILS
+    is_super = email in SUPER_ADMIN_EMAILS
+    is_admin = email in ADMIN_EMAILS or is_super
     if existing:
         user_id = existing["user_id"]
+        is_admin = existing.get("is_admin", False) or is_admin
+        is_super = existing.get("is_super_admin", False) or is_super
         await db.users.update_one({"user_id": user_id}, {"$set": {
             "name": data["name"], "picture": data.get("picture"),
-            "is_admin": existing.get("is_admin", False) or is_admin
+            "is_admin": is_admin, "is_super_admin": is_super
         }})
-        is_admin = existing.get("is_admin", False) or is_admin
     else:
         user_id = f"user_{uuid.uuid4().hex[:12]}"
         await db.users.insert_one({
             "user_id": user_id, "email": email, "name": data["name"],
-            "picture": data.get("picture"), "is_admin": is_admin,
+            "picture": data.get("picture"), "is_admin": is_admin, "is_super_admin": is_super,
+            "points": 0,
             "created_at": datetime.now(timezone.utc).isoformat()
         })
     session_token = data["session_token"]
@@ -329,7 +350,7 @@ async def create_session(body: SessionRequest, response: Response):
         secure=True, samesite="none", path="/", max_age=7 * 24 * 3600
     )
     return {"user_id": user_id, "email": email, "name": data["name"],
-            "picture": data.get("picture"), "is_admin": is_admin}
+            "picture": data.get("picture"), "is_admin": is_admin, "is_super_admin": is_super}
 
 @api_router.get("/auth/me", response_model=User)
 async def get_me(user: User = Depends(get_current_user)):
@@ -443,6 +464,8 @@ async def delete_product(product_id: str, admin: User = Depends(require_admin)):
 
 
 # ---------- File upload / serving ----------
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+
 @api_router.post("/admin/upload")
 async def upload_file(file: UploadFile = File(...), admin: User = Depends(require_admin)):
     ext = file.filename.split(".")[-1].lower() if "." in file.filename else "bin"
@@ -450,6 +473,8 @@ async def upload_file(file: UploadFile = File(...), admin: User = Depends(requir
         raise HTTPException(status_code=400, detail="Unsupported file type")
     path = f"{APP_NAME}/uploads/{uuid.uuid4().hex}.{ext}"
     data = await file.read()
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="File too large (max 10MB)")
     content_type = MIME_TYPES.get(ext, file.content_type or "application/octet-stream")
     try:
         result = put_object(path, data, content_type)
@@ -484,13 +509,24 @@ async def serve_file(path: str, download: int = 0):
 
 
 # ---------- Settings ----------
-async def volume_discount_percent(total_qty: int) -> float:
-    doc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0, "volume_discounts": 1})
-    tiers = (doc or {}).get("volume_discounts") or []
-    applicable = [t for t in tiers if total_qty >= t["min_qty"]]
-    if not applicable:
-        return 0.0
-    return float(max(applicable, key=lambda t: t["min_qty"])["percent"])
+@api_router.get("/sitemap.xml")
+async def sitemap(request: Request):
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host", "")
+    base = f"https://{host}"
+    products = await db.products.find({}, {"_id": 0, "id": 1}).to_list(500)
+    urls = [f"<url><loc>{base}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>"]
+    urls += [f"<url><loc>{base}/product/{p['id']}</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>" for p in products]
+    xml = ('<?xml version="1.0" encoding="UTF-8"?>'
+           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(urls) + "</urlset>")
+    return Response(content=xml, media_type="application/xml",
+                    headers={"Cache-Control": "public, max-age=3600"})
+
+
+async def rewards_config():
+    doc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
+    return (bool(doc.get("rewards_enabled", True)),
+            float(doc.get("rewards_earn_rate", 1.0)),
+            float(doc.get("rewards_redeem_rate", 100.0)))
 
 @api_router.get("/site-mode")
 async def get_site_mode():
@@ -537,18 +573,31 @@ async def enforce_order_guards(body: OrderCreate, request: Request, user: User):
         raise HTTPException(status_code=400, detail="Human verification failed. Please try again.")
 
 
+def tier_percent(tiers: list, qty: int) -> float:
+    applicable = [t for t in tiers if qty >= t["min_qty"]]
+    if not applicable:
+        return 0.0
+    return float(max(applicable, key=lambda t: t["min_qty"])["percent"])
+
+
 async def build_order_items(items_in: List[OrderItemIn]):
-    items, subtotal, total_qty = [], 0.0, 0
+    """Per-product volume discounts: product's own tiers, falling back to the global default tiers."""
+    sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0, "volume_discounts": 1}) or {}
+    default_tiers = sdoc.get("volume_discounts") or []
+    items, subtotal, discount_total = [], 0.0, 0.0
     for it in items_in:
         doc = await db.products.find_one({"id": it.product_id}, {"_id": 0})
         if not doc:
             raise HTTPException(status_code=400, detail=f"Product {it.product_id} not found")
         qty = max(1, it.quantity)
+        tiers = doc.get("volume_tiers") or default_tiers
+        pct = tier_percent(tiers, qty)
+        line_total = doc["price"] * qty
+        discount_total += round(line_total * pct / 100, 2)
         items.append(OrderItem(product_id=doc["id"], name=doc["name"], dosage=doc.get("dosage", ""),
-                               price=doc["price"], quantity=qty))
-        subtotal += doc["price"] * qty
-        total_qty += qty
-    return items, subtotal, total_qty
+                               price=doc["price"], quantity=qty, discount_percent=pct))
+        subtotal += line_total
+    return items, round(subtotal, 2), round(discount_total, 2)
 
 
 async def shipping_for(merch_total: float) -> float:
@@ -575,23 +624,34 @@ def validate_shipping_address(sa: ShippingAddress) -> ShippingAddress:
 async def create_order(body: OrderCreate, request: Request, user: User = Depends(get_current_user)):
     await enforce_order_guards(body, request, user)
     shipping_address = validate_shipping_address(body.shipping_address)
-    items, subtotal, total_qty = await build_order_items(body.items)
-    discount_percent = await volume_discount_percent(total_qty)
-    discount_amount = round(subtotal * discount_percent / 100, 2)
+    items, subtotal, discount_amount = await build_order_items(body.items)
     merch_total = round(subtotal - discount_amount, 2)
+    rewards_discount, points_used = 0.0, 0
+    if body.redeem_points:
+        enabled, _, redeem_rate = await rewards_config()
+        if enabled and redeem_rate > 0:
+            udoc = await db.users.find_one({"user_id": user.user_id}, {"_id": 0, "points": 1}) or {}
+            pts = int(udoc.get("points") or 0)
+            rewards_discount = round(min(pts / redeem_rate, merch_total), 2)
+            points_used = int(round(rewards_discount * redeem_rate))
+            if points_used <= 0:
+                rewards_discount, points_used = 0.0, 0
     shipping = await shipping_for(merch_total)
     order = Order(
         id=str(uuid.uuid4()),
         order_number=f"SP-{uuid.uuid4().hex[:6].upper()}",
         user_id=user.user_id, email=user.email, customer_name=user.name,
-        items=items, subtotal=round(subtotal, 2),
-        discount_percent=discount_percent, discount_amount=discount_amount,
+        items=items, subtotal=subtotal,
+        discount_percent=0.0, discount_amount=discount_amount,
+        rewards_discount=rewards_discount, rewards_points_used=points_used,
         shipping_fee=shipping,
-        total=round(merch_total + shipping, 2), status="pending",
+        total=round(merch_total - rewards_discount + shipping, 2), status="pending",
         shipping_address=shipping_address,
         created_at=datetime.now(timezone.utc).isoformat()
     )
     await db.orders.insert_one(order.model_dump())
+    if points_used:
+        await db.users.update_one({"user_id": user.user_id}, {"$inc": {"points": -points_used}})
     _last_order_at[user.user_id] = _time.time()
     return order
 
@@ -610,9 +670,18 @@ async def get_order(order_id: str, user: User = Depends(get_current_user)):
     return Order(**doc)
 
 @api_router.get("/admin/orders", response_model=List[Order])
-async def admin_orders(status: Optional[str] = None, admin: User = Depends(require_admin)):
-    query = {"status": status} if status else {}
-    docs = await db.orders.find(query, {"_id": 0}).sort("created_at", -1).to_list(500)
+async def admin_orders(status: Optional[str] = None, q: Optional[str] = None, sort: str = "date_desc",
+                       admin: User = Depends(require_admin)):
+    query = {}
+    if status:
+        query["status"] = status
+    if q and q.strip():
+        rx = {"$regex": re.escape(q.strip()), "$options": "i"}
+        query["$or"] = [{"order_number": rx}, {"email": rx}, {"customer_name": rx}, {"tracking_number": rx}]
+    sort_map = {"date_desc": ("created_at", -1), "date_asc": ("created_at", 1),
+                "total_desc": ("total", -1), "total_asc": ("total", 1)}
+    key, direction = sort_map.get(sort, ("created_at", -1))
+    docs = await db.orders.find(query, {"_id": 0}).sort(key, direction).to_list(500)
     return [Order(**d) for d in docs]
 
 async def adjust_inventory(order_items: list, direction: int):
@@ -640,8 +709,23 @@ async def update_order_status(order_id: str, body: StatusUpdate, admin: User = D
     if body.status == "verified" and prev != "verified":
         update["verified_at"] = datetime.now(timezone.utc).isoformat()
         await adjust_inventory(existing.get("items", []), -1)
-    elif body.status == "cancelled" and prev in ("verified", "shipped", "completed"):
-        await adjust_inventory(existing.get("items", []), +1)
+        enabled, earn_rate, _ = await rewards_config()
+        if enabled and not existing.get("points_earned"):
+            base = max(0.0, existing.get("total", 0.0) - existing.get("shipping_fee", 0.0))
+            pts = int(base * earn_rate)
+            if pts > 0:
+                update["points_earned"] = pts
+                await db.users.update_one({"user_id": existing["user_id"]}, {"$inc": {"points": pts}})
+    elif body.status == "cancelled" and prev != "cancelled":
+        if prev in ("verified", "shipped", "completed"):
+            await adjust_inventory(existing.get("items", []), +1)
+            if existing.get("points_earned"):
+                await db.users.update_one({"user_id": existing["user_id"]},
+                                          {"$inc": {"points": -int(existing["points_earned"])}})
+                update["points_earned"] = 0
+        if existing.get("rewards_points_used"):
+            await db.users.update_one({"user_id": existing["user_id"]},
+                                      {"$inc": {"points": int(existing["rewards_points_used"])}})
     await db.orders.update_one({"id": order_id}, {"$set": update})
     doc = await db.orders.find_one({"id": order_id}, {"_id": 0})
     return Order(**doc)
@@ -653,6 +737,41 @@ async def update_order_tracking(order_id: str, body: TrackingUpdate, admin: User
         raise HTTPException(status_code=404, detail="Order not found")
     doc = await db.orders.find_one({"id": order_id}, {"_id": 0})
     return Order(**doc)
+
+
+# ---------- Users (admin) ----------
+class AdminToggle(BaseModel):
+    is_admin: bool
+
+@api_router.get("/admin/users")
+async def list_users(admin: User = Depends(require_admin)):
+    users = await db.users.find({}, {"_id": 0}).sort("created_at", -1).to_list(2000)
+    stats = {}
+    async for row in db.orders.aggregate([
+        {"$match": {"status": {"$in": ["verified", "shipped", "completed"]}}},
+        {"$group": {"_id": "$user_id", "orders_count": {"$sum": 1}, "total_spent": {"$sum": "$total"}}},
+    ]):
+        stats[row["_id"]] = row
+    return [{
+        "user_id": u["user_id"], "email": u["email"], "name": u.get("name", ""),
+        "picture": u.get("picture"), "is_admin": bool(u.get("is_admin")),
+        "is_super_admin": bool(u.get("is_super_admin")), "points": int(u.get("points") or 0),
+        "created_at": u.get("created_at"),
+        "orders_count": stats.get(u["user_id"], {}).get("orders_count", 0),
+        "total_spent": round(stats.get(u["user_id"], {}).get("total_spent", 0.0), 2),
+    } for u in users]
+
+@api_router.put("/admin/users/{user_id}/admin")
+async def toggle_user_admin(user_id: str, body: AdminToggle, su: User = Depends(require_super_admin)):
+    target = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found")
+    if target.get("is_super_admin"):
+        raise HTTPException(status_code=400, detail="Cannot change a super admin's permissions")
+    if user_id == su.user_id:
+        raise HTTPException(status_code=400, detail="You cannot change your own permissions")
+    await db.users.update_one({"user_id": user_id}, {"$set": {"is_admin": body.is_admin}})
+    return {"user_id": user_id, "is_admin": body.is_admin}
 
 
 # ---------- Label PDFs (admin) ----------
@@ -733,6 +852,9 @@ DEFAULT_SETTINGS = {
     "shipping_fee": 20.0,
     "etransfer_steps": list(DEFAULT_ETRANSFER_STEPS),
     "ship_from": "",
+    "rewards_enabled": True,
+    "rewards_earn_rate": 1.0,
+    "rewards_redeem_rate": 100.0,
 }
 
 BEST_SELLERS = {
@@ -761,6 +883,16 @@ async def seed_data():
 
 
 app.include_router(api_router)
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    return response
 
 app.add_middleware(
     CORSMiddleware,

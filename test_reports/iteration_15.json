@@ -1,0 +1,48 @@
+{
+  "summary": "Iteration 15 — verified all 4 new features (admin orders search/sort, super-admin user mgmt, rewards earn/redeem/refund, per-product volume tiers) + SEO + security headers. Backend: 29/29 pytest tests pass (test_iteration15_features.py). Frontend: 6/7 flows PASS — 1 CRITICAL BUG: ProductDetail page crashes with 'ReferenceError: tiers is not defined' at /product/{id} (line 131 references `tiers` but it's not destructured from useCart()). This also prevents Product JSON-LD from rendering. Cart discount + Checkout redeem + Rewards banner + Admin Users tab + Admin Orders search/sort + Rewards settings card + Product edit dialog volume-tier section — all verified working end-to-end in browser with seeded session cookies.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "ProductDetail (/app/frontend/src/pages/ProductDetail.js line 131)",
+        "issue": "Uncaught runtime error: `ReferenceError: tiers is not defined`. useCart() at line 28 only destructures `addItem` — but line 131 uses bare `tiers` (fallback for per-product volume tiers when product.volume_tiers is empty). Page crashes for every product; the error overlay covers content. As a side effect, Product JSON-LD (Product/Offer schema) never mounts because Helmet unmounts on crash — hurting SEO for product pages.",
+        "selector": "[data-testid=\"product-detail-image\"] (never renders)",
+        "priority": "CRITICAL"
+      }
+    ],
+    "integration_issues": [
+      {
+        "flow": "Admin Orders search when a status filter other than 'ALL' is active",
+        "issue": "The `search` input value is combined with the currently-selected status pill (default PENDING). Searching an existing shipped/completed order (e.g. 'TRACK1') while the PENDING chip is active returns 'No orders match \"TRACK1\"' even though SP-TRACK1 exists. Backend supports omitting `status` for cross-status search; UI never sends q without a status unless user first clicks ALL. Consider auto-switching to ALL when search text is entered, or making it explicit in the empty-state.",
+        "affected_selectors": ["[data-testid=\"admin-order-search-input\"]"]
+      }
+    ],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration15_features.py",
+    "/app/test_reports/pytest/iteration15.xml"
+  ],
+  "action_items": [
+    "P0 — Fix /app/frontend/src/pages/ProductDetail.js: change `const { addItem } = useCart();` to `const { addItem, tiers } = useCart();` (or inline destructure at line ~28). This restores product page rendering + JSON-LD SEO.",
+    "P2 — In AdminOrders.js, if the user types a search query, either auto-switch filter to 'all' or show a hint in the empty state: 'No orders match \"X\" in {status}. Try searching in All.'",
+    "P3 — /api/auth/me returns 401 for anonymous visitors and pollutes the console on every page load — consider returning 200 with `{user: null}` to keep the console clean (already noted iter 13, not fixed)."
+  ],
+  "critical_code_review_comments": [
+    "ProductDetail.js:131 — `tiers is not defined`: production-visible crash. Also causes JSON-LD to never mount for product pages, silently breaking one of this iteration's SEO deliverables. Please add a small Playwright smoke on /product/:id that asserts Product JSON-LD is present to catch regressions like this in future.",
+    "AdminOrders.js:35-49 — Search is scoped to the active status filter. UX-wise the search box is above the filter chips so users may expect a global search. Not a functional bug; documenting for main agent.",
+    "server.py auth flow line 328 — once `is_super_admin` is stored True on a user, subsequent /auth/session calls OR the email being removed from SUPER_ADMIN_EMAILS cannot demote them (the code uses `existing OR env`). This is fine for real accounts but caused test drift here — admin.tester@example.com was flagged is_super_admin=True in DB (from a prior session). I corrected it in-DB so the 403 path could be tested; consider a periodic reconciliation script or a super-admin removal endpoint.",
+    "server.py:600 — build_order_items applies discount using product's own volume_tiers if any exist (else global default). Per-product tiers correctly override defaults; tested via API round-trip. LGTM.",
+    "server.py:718 — points earned = int(base * earn_rate). Using int() truncates fractions (0.99->0). Consider round() to avoid tiny under-award."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration15_features.py (new)"
+  ],
+  "success_rate": {"backend": "100% (29/29)", "frontend": "85% (6 of 7 flow suites pass; ProductDetail crash is P0)"},
+  "test_credentials": "Super admin session_token=superadmin_test_session_token_001 (test-superadmin-001, superadmin.tester@example.com). Regular admin session_token=admin_test_session_token_001. Buyer session_token=buyer_test_session_token_001 with 500 points. Fixed admin.tester@example.com to is_super_admin=False so the 403 path is testable.",
+  "seed_data_creation": "Rewards tests inserted pending orders directly in Mongo (bypassing Turnstile), verified, cancelled and deleted — points restored to 500 at end. Temporary product 'TEST_TierProduct' created/updated/deleted via admin API. Throwaway user created + deleted. Settings restored to rewards_earn_rate=1.0/rewards_redeem_rate=100.0/rewards_enabled=true. Buyer points confirmed at 500 post-run. No test data remains in DB.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Backend tests are pytest at /app/backend/tests/test_iteration15_features.py (29 tests, 100% pass). Run: `python -m pytest /app/backend/tests/test_iteration15_features.py -v -o addopts=''`. Do NOT trust the `admin.tester@example.com` DB state — the auth code cannot demote a super_admin via env; I manually set is_super_admin=False for testing. After main agent fixes ProductDetail.js, retest: /product/:id renders, JSON-LD @type='Product' present with offer.price + offer.availability. AdminUsers Switch component maps `disabled=true` -> HTML `disabled` attribute (empty string value). Cart test requires setting a full cart-item shape in localStorage (product_id, name, dosage, price, image_url, quantity, volume_tiers[]); a bare {product_id,quantity} produces NaN totals.",
+  "rca of the issue": "ProductDetail.js was updated this iteration to add a 'Volume Discounts' badge block using per-product tiers with fallback to global tiers. The fallback expression `product.volume_tiers?.length ? product.volume_tiers : tiers` references `tiers` which lives in CartContext and is exposed by useCart(); however useCart() destructure at line 28 was NOT updated to include it (still `const { addItem } = useCart();`). Fix is a one-line change: `const { addItem, tiers } = useCart();`. Reproduction: navigate to /product/<any-product-id> — a red 'Uncaught runtime errors: tiers is not defined at ProductDetail' overlay appears immediately after product data loads and Helmet is unmounted so JSON-LD script is never added to <head>."
+}

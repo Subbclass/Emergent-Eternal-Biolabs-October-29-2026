@@ -1,14 +1,16 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { Package, Truck } from "lucide-react";
+import { Package, Truck, Gift } from "lucide-react";
 import api from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { StatusBadge } from "../components/StatusBadge";
+import { Seo } from "../components/Seo";
 
 export default function MyOrders() {
   const { user, loading: authLoading, login } = useAuth();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [rewards, setRewards] = useState(null);
 
   useEffect(() => {
     if (!user) return;
@@ -16,6 +18,9 @@ export default function MyOrders() {
       .then(({ data }) => setOrders(data))
       .catch(() => {})
       .finally(() => setLoading(false));
+    api.get("/settings")
+      .then(({ data }) => setRewards({ enabled: !!data.rewards_enabled, redeemRate: data.rewards_redeem_rate || 100 }))
+      .catch(() => {});
   }, [user]);
 
   if (authLoading || (user && loading)) {
@@ -39,7 +44,18 @@ export default function MyOrders() {
 
   return (
     <div className="relative z-10 max-w-5xl mx-auto px-6 lg:px-8 py-16">
+      <Seo title="My Orders" path="/my-orders" noindex />
       <h1 className="font-display text-lg uppercase tracking-wide sm:text-3xl uppercase tracking-wide text-[#1A1A1A] mb-12">My Orders</h1>
+
+      {rewards?.enabled && (user.points || 0) > 0 && (
+        <div className="flex items-center gap-3 bg-[#F6F1E7] border border-[#D4B36A]/50 rounded-lg px-5 py-4 mb-10" data-testid="rewards-balance-banner">
+          <Gift className="w-5 h-5 text-[#8C7B6B] shrink-0" />
+          <p className="text-sm text-[#1A1A1A]">
+            You have <strong data-testid="rewards-points-balance">{user.points}</strong> reward points — worth{" "}
+            <strong>${(user.points / rewards.redeemRate).toFixed(2)}</strong> off your next order. Apply them at checkout.
+          </p>
+        </div>
+      )}
 
       {orders.length === 0 ? (
         <div className="text-center py-20">

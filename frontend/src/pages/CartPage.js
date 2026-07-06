@@ -1,9 +1,10 @@
 import { Link, useNavigate } from "react-router-dom";
 import { Minus, Plus, Trash2, ArrowRight, ShoppingBag, Tag, Truck } from "lucide-react";
-import { useCart } from "../context/CartContext";
+import { useCart, lineDiscountPercent } from "../context/CartContext";
+import { Seo } from "../components/Seo";
 
 export default function CartPage() {
-  const { items, updateQuantity, removeItem, subtotal, discountPercent, discountAmount, shipping, total, nextTier, unitsToNextTier, amountToFreeShip, freeShipThreshold } = useCart();
+  const { items, updateQuantity, removeItem, subtotal, discountAmount, shipping, total, amountToFreeShip, freeShipThreshold, tiers } = useCart();
   const navigate = useNavigate();
 
   if (items.length === 0) {
@@ -20,33 +21,53 @@ export default function CartPage() {
 
   return (
     <div className="relative z-10 max-w-5xl mx-auto px-6 lg:px-8 py-16">
+      <Seo title="Your Cart" path="/cart" noindex />
       <h1 className="font-display text-lg uppercase tracking-wide sm:text-3xl uppercase tracking-wide text-[#1A1A1A] mb-12">Your Cart</h1>
 
       <div className="space-y-6" data-testid="cart-items-list">
-        {items.map((item) => (
-          <div key={item.product_id} data-testid={`cart-item-${item.product_id}`} className="flex items-center gap-5 border-b border-[#DDD7CF] pb-6">
-            <div className="w-20 h-20 bg-white rounded-lg overflow-hidden shrink-0">
-              <img src={item.image_url} alt={item.name} className="w-full h-full object-cover" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <h3 className="font-product text-sm uppercase tracking-wide text-[#1A1A1A] truncate">{item.name} <span className="normal-case text-[#6E675F] text-xs">{item.dosage}</span></h3>
-              <p className="text-sm text-[#6E675F]">${item.price.toFixed(2)} CAD each</p>
-            </div>
-            <div className="flex items-center border border-[#DDD7CF] rounded-full">
-              <button data-testid={`cart-qty-decrease-${item.product_id}`} onClick={() => updateQuantity(item.product_id, item.quantity - 1)} className="p-2 hover:text-[#8C7B6B] transition-colors" aria-label="Decrease">
-                <Minus className="w-3.5 h-3.5" />
+        {items.map((item) => {
+          const pct = lineDiscountPercent(item, tiers);
+          const lineTotal = item.price * item.quantity;
+          const lineAfter = lineTotal * (1 - pct / 100);
+          return (
+            <div key={item.product_id} data-testid={`cart-item-${item.product_id}`} className="flex items-center gap-5 border-b border-[#DDD7CF] pb-6">
+              <div className="w-20 h-20 bg-white rounded-lg overflow-hidden shrink-0">
+                <img src={item.image_url} alt={item.name} className="w-full h-full object-cover" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="font-product text-sm uppercase tracking-wide text-[#1A1A1A] truncate">{item.name} <span className="normal-case text-[#6E675F] text-xs">{item.dosage}</span></h3>
+                <p className="text-sm text-[#6E675F]">${item.price.toFixed(2)} CAD each</p>
+                {pct > 0 && (
+                  <span className="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-[#2D6A4F] bg-[#EAF2EC] border border-[#2D6A4F]/20 rounded-full px-2 py-0.5" data-testid={`cart-line-discount-${item.product_id}`}>
+                    <Tag className="w-3 h-3" /> {pct}% bulk discount
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center border border-[#DDD7CF] rounded-full">
+                <button data-testid={`cart-qty-decrease-${item.product_id}`} onClick={() => updateQuantity(item.product_id, item.quantity - 1)} className="p-2 hover:text-[#8C7B6B] transition-colors" aria-label="Decrease">
+                  <Minus className="w-3.5 h-3.5" />
+                </button>
+                <span className="w-8 text-center text-sm font-medium" data-testid={`cart-qty-${item.product_id}`}>{item.quantity}</span>
+                <button data-testid={`cart-qty-increase-${item.product_id}`} onClick={() => updateQuantity(item.product_id, item.quantity + 1)} className="p-2 hover:text-[#8C7B6B] transition-colors" aria-label="Increase">
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="w-24 text-right">
+                {pct > 0 ? (
+                  <>
+                    <p className="text-xs text-[#6E675F] line-through">${lineTotal.toFixed(2)}</p>
+                    <p className="font-medium text-[#2D6A4F]">${lineAfter.toFixed(2)}</p>
+                  </>
+                ) : (
+                  <p className="font-medium text-[#1A1A1A]">${lineTotal.toFixed(2)}</p>
+                )}
+              </div>
+              <button data-testid={`cart-remove-${item.product_id}`} onClick={() => removeItem(item.product_id)} className="p-2 text-[#6E675F] hover:text-red-600 transition-colors" aria-label="Remove item">
+                <Trash2 className="w-4 h-4" />
               </button>
-              <span className="w-8 text-center text-sm font-medium" data-testid={`cart-qty-${item.product_id}`}>{item.quantity}</span>
-              <button data-testid={`cart-qty-increase-${item.product_id}`} onClick={() => updateQuantity(item.product_id, item.quantity + 1)} className="p-2 hover:text-[#8C7B6B] transition-colors" aria-label="Increase">
-                <Plus className="w-3.5 h-3.5" />
-              </button>
             </div>
-            <p className="w-24 text-right font-medium text-[#1A1A1A]">${(item.price * item.quantity).toFixed(2)}</p>
-            <button data-testid={`cart-remove-${item.product_id}`} onClick={() => removeItem(item.product_id)} className="p-2 text-[#6E675F] hover:text-red-600 transition-colors" aria-label="Remove item">
-              <Trash2 className="w-4 h-4" />
-            </button>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {amountToFreeShip > 0 ? (
@@ -63,24 +84,15 @@ export default function CartPage() {
         </div>
       )}
 
-      {nextTier && (
-        <div className="mt-4 flex items-center gap-3 bg-[#EFEBE6] border border-[#DDD7CF] rounded-lg px-5 py-3" data-testid="volume-discount-hint">
-          <Tag className="w-4 h-4 text-[#8C7B6B] shrink-0" />
-          <p className="text-sm text-[#1A1A1A]">
-            Add <strong>{unitsToNextTier}</strong> more {unitsToNextTier === 1 ? "item" : "items"} to unlock <strong>{nextTier.percent}% off</strong> your order.
-          </p>
-        </div>
-      )}
-
       <div className="mt-8 sm:ml-auto sm:max-w-sm">
         <div className="space-y-2 border-t border-[#DDD7CF] pt-5">
           <div className="flex justify-between text-sm">
             <span className="text-[#6E675F]">Subtotal</span>
             <span className="text-[#1A1A1A]" data-testid="cart-subtotal">${subtotal.toFixed(2)}</span>
           </div>
-          {discountPercent > 0 && (
+          {discountAmount > 0 && (
             <div className="flex justify-between text-sm" data-testid="cart-discount-row">
-              <span className="text-[#2D6A4F] font-medium">Volume discount ({discountPercent}%)</span>
+              <span className="text-[#2D6A4F] font-medium">Bulk discounts</span>
               <span className="text-[#2D6A4F] font-medium" data-testid="cart-discount-amount">−${discountAmount.toFixed(2)}</span>
             </div>
           )}

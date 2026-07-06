@@ -13,7 +13,7 @@ import {
 } from "../../components/ui/dialog";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
-const EMPTY = { name: "", category: "", dosage: "", price: "", image_url: "", lab_result_url: "", coa_file_url: "", description: "", long_description: "", references: "", purity: "", lot_number: "", coa_test_date: "", coa_lab: "", stock_quantity: 0, featured: false };
+const EMPTY = { name: "", category: "", dosage: "", price: "", image_url: "", lab_result_url: "", coa_file_url: "", description: "", long_description: "", references: "", purity: "", lot_number: "", coa_test_date: "", coa_lab: "", stock_quantity: 0, featured: false, volume_tiers: [] };
 
 const uploadFile = async (file) => {
   const fd = new FormData();
@@ -90,6 +90,7 @@ export const AdminProducts = () => {
       references: (p.references || []).join("\n"),
       purity: p.purity || "", lot_number: p.lot_number || "", coa_test_date: p.coa_test_date || "", coa_lab: p.coa_lab || "",
       stock_quantity: p.stock_quantity ?? 0, featured: !!p.featured,
+      volume_tiers: (p.volume_tiers || []).map((t) => ({ ...t, _key: crypto.randomUUID() })),
     });
     setOpen(true);
   };
@@ -110,6 +111,10 @@ export const AdminProducts = () => {
       coa_test_date: form.coa_test_date || null,
       coa_lab: form.coa_lab || null,
       references: form.references.split("\n").map((s) => s.trim()).filter(Boolean),
+      volume_tiers: form.volume_tiers
+        .map((t) => ({ min_qty: parseInt(t.min_qty, 10) || 0, percent: parseFloat(t.percent) || 0 }))
+        .filter((t) => t.min_qty > 0 && t.percent > 0)
+        .sort((a, b) => a.min_qty - b.min_qty),
     };
     try {
       if (editing) {
@@ -149,6 +154,12 @@ export const AdminProducts = () => {
   };
 
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+
+  const setTier = (idx, key, val) => setForm((f) => ({
+    ...f, volume_tiers: f.volume_tiers.map((t, i) => (i === idx ? { ...t, [key]: val } : t)),
+  }));
+  const addTier = () => setForm((f) => ({ ...f, volume_tiers: [...f.volume_tiers, { min_qty: "", percent: "", _key: crypto.randomUUID() }] }));
+  const removeTier = (idx) => setForm((f) => ({ ...f, volume_tiers: f.volume_tiers.filter((_, i) => i !== idx) }));
 
   return (
     <div>
@@ -300,6 +311,30 @@ export const AdminProducts = () => {
                 <ImageUploader value={form.lab_result_url} onChange={(url) => setForm((f) => ({ ...f, lab_result_url: url }))} testid="product-form-lab-upload" label="Lab result" />
               </div>
             </div>
+            <div className="border-t border-[#DDD7CF] pt-4" data-testid="product-volume-tiers">
+              <p className="text-xs tracking-[0.15em] uppercase font-semibold text-[#8C7B6B] mb-1">Volume Discounts (This Product)</p>
+              <p className="text-xs text-[#6E675F] mb-3">Leave empty to use the store-default tiers from Settings. Adding tiers here overrides the default for this product only.</p>
+              <div className="space-y-2">
+                {form.volume_tiers.length > 0 && (
+                  <div className="grid grid-cols-[1fr_1fr_auto] gap-3 text-[10px] tracking-[0.1em] uppercase font-semibold text-[#6E675F]">
+                    <span>Min Quantity</span><span>Discount %</span><span></span>
+                  </div>
+                )}
+                {form.volume_tiers.map((t, i) => (
+                  <div key={t._key || `${t.min_qty}-${t.percent}`} className="grid grid-cols-[1fr_1fr_auto] gap-3 items-center" data-testid={`product-tier-${i}`}>
+                    <Input type="number" min="1" value={t.min_qty} onChange={(e) => setTier(i, "min_qty", e.target.value)} data-testid={`product-tier-qty-${i}`} placeholder="e.g. 3" />
+                    <Input type="number" min="0" step="0.5" value={t.percent} onChange={(e) => setTier(i, "percent", e.target.value)} data-testid={`product-tier-percent-${i}`} placeholder="e.g. 5" />
+                    <Button size="icon" variant="outline" onClick={() => removeTier(i)} data-testid={`product-tier-remove-${i}`} className="text-red-700 border-red-200 hover:bg-red-50">
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  </div>
+                ))}
+                <Button type="button" variant="outline" size="sm" onClick={addTier} data-testid="product-add-tier-button">
+                  <Plus className="w-4 h-4 mr-1" /> Add Tier
+                </Button>
+              </div>
+            </div>
+
             <div className="flex items-center gap-3">
               <Switch id="p-featured" data-testid="product-form-featured" checked={form.featured} onCheckedChange={(v) => setForm((f) => ({ ...f, featured: v }))} />
               <Label htmlFor="p-featured">Best Seller</Label>

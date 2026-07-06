@@ -10,6 +10,8 @@ import { AdminOrders } from "./AdminOrders";
 import { AdminProducts } from "./AdminProducts";
 import { AdminSettings } from "./AdminSettings";
 import { AdminLabels } from "./AdminLabels";
+import { AdminUsers } from "./AdminUsers";
+import { Seo } from "../../components/Seo";
 
 function SiteModeToggle() {
   const [mode, setMode] = useState(null);
@@ -81,6 +83,7 @@ export default function AdminPage() {
 
   return (
     <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 py-12" data-testid="admin-panel">
+      <Seo title="Admin" path="/admin" noindex />
       <p className="text-xs tracking-[0.3em] uppercase font-semibold text-[#8C7B6B] mb-2">Admin Panel</p>
       <h1 className="font-display text-lg uppercase tracking-wide sm:text-3xl uppercase tracking-wide text-[#1A1A1A] mb-10">Store Management</h1>
 
@@ -90,11 +93,13 @@ export default function AdminPage() {
         <TabsList className="mb-8">
           <TabsTrigger value="orders" data-testid="admin-tab-orders">Orders</TabsTrigger>
           <TabsTrigger value="products" data-testid="admin-tab-products">Products</TabsTrigger>
+          <TabsTrigger value="users" data-testid="admin-tab-users">Users</TabsTrigger>
           <TabsTrigger value="labels" data-testid="admin-tab-labels">Labels</TabsTrigger>
           <TabsTrigger value="settings" data-testid="admin-tab-settings">Settings</TabsTrigger>
         </TabsList>
         <TabsContent value="orders"><AdminOrders /></TabsContent>
         <TabsContent value="products"><AdminProducts /></TabsContent>
+        <TabsContent value="users"><AdminUsers /></TabsContent>
         <TabsContent value="labels"><AdminLabels /></TabsContent>
         <TabsContent value="settings"><AdminSettings /></TabsContent>
       </Tabs>

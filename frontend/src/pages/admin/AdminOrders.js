@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, Truck, XCircle, PackageCheck, Pencil, Printer } from "lucide-react";
+import { CheckCircle2, Truck, XCircle, PackageCheck, Pencil, Printer, Search } from "lucide-react";
 import api from "../../lib/api";
 import { printShippingDocs } from "../../lib/printDocs";
 import { StatusBadge } from "../../components/StatusBadge";
@@ -8,6 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from "../../components/ui/dialog";
@@ -23,18 +24,29 @@ export const AdminOrders = () => {
   const [savingTracking, setSavingTracking] = useState(false);
   const [printPromptOrder, setPrintPromptOrder] = useState(null);
   const [shipFrom, setShipFrom] = useState("");
+  const [search, setSearch] = useState("");
+  const [q, setQ] = useState("");
+  const [sort, setSort] = useState("date_desc");
 
   useEffect(() => {
     api.get("/settings").then(({ data }) => setShipFrom(data.ship_from || "")).catch(() => {});
   }, []);
 
+  useEffect(() => {
+    const t = setTimeout(() => setQ(search.trim()), 350);
+    return () => clearTimeout(t);
+  }, [search]);
+
   const load = useCallback(() => {
     setLoading(true);
-    api.get("/admin/orders", { params: filter !== "all" ? { status: filter } : {} })
+    const params = { sort };
+    if (filter !== "all") params.status = filter;
+    if (q) params.q = q;
+    api.get("/admin/orders", { params })
       .then(({ data }) => setOrders(data))
       .catch(() => toast.error("Failed to load orders"))
       .finally(() => setLoading(false));
-  }, [filter]);
+  }, [filter, sort, q]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -95,7 +107,7 @@ export const AdminOrders = () => {
         </div>
       )}
 
-      <div className="flex flex-wrap gap-2 mb-6">
+      <div className="flex flex-wrap gap-2 mb-4">
         {FILTERS.map((f) => (
           <button
             key={f}
@@ -110,13 +122,39 @@ export const AdminOrders = () => {
         ))}
       </div>
 
+      <div className="flex flex-col sm:flex-row gap-3 mb-6">
+        <div className="relative flex-1 max-w-md">
+          <Search className="w-4 h-4 text-[#8C7B6B] absolute left-3 top-1/2 -translate-y-1/2" />
+          <Input
+            data-testid="admin-order-search-input"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search order #, email, name or tracking…"
+            className="pl-9"
+          />
+        </div>
+        <Select value={sort} onValueChange={setSort}>
+          <SelectTrigger data-testid="admin-order-sort-select" className="w-full sm:w-[200px] bg-white">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="date_desc" data-testid="admin-order-sort-date-desc">Newest first</SelectItem>
+            <SelectItem value="date_asc" data-testid="admin-order-sort-date-asc">Oldest first</SelectItem>
+            <SelectItem value="total_desc" data-testid="admin-order-sort-total-desc">Total: high to low</SelectItem>
+            <SelectItem value="total_asc" data-testid="admin-order-sort-total-asc">Total: low to high</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
       {loading && (
         <div className="flex justify-center py-20">
           <div className="w-8 h-8 border-2 border-[#8C7B6B] border-t-transparent rounded-full animate-spin" />
         </div>
       )}
       {!loading && orders.length === 0 && (
-        <p className="text-center text-[#6E675F] py-20" data-testid="admin-no-orders">No {filter !== "all" ? filter : ""} orders.</p>
+        <p className="text-center text-[#6E675F] py-20" data-testid="admin-no-orders">
+          {q ? `No orders match "${q}".` : `No ${filter !== "all" ? filter : ""} orders.`}
+        </p>
       )}
       {!loading && orders.length > 0 && (
         <div className="border border-[#DDD7CF] rounded-lg bg-white overflow-x-auto">

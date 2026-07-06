@@ -6,6 +6,7 @@ import { Input } from "../../components/ui/input";
 import { Textarea } from "../../components/ui/textarea";
 import { Label } from "../../components/ui/label";
 import { Button } from "../../components/ui/button";
+import { Switch } from "../../components/ui/switch";
 
 export const AdminSettings = () => {
   const [form, setForm] = useState({ etransfer_email: "", etransfer_name: "", instructions: "", volume_discounts: [], free_shipping_threshold: 300, shipping_fee: 20 });
@@ -33,6 +34,9 @@ export const AdminSettings = () => {
       ...form,
       free_shipping_threshold: parseFloat(form.free_shipping_threshold) || 0,
       shipping_fee: parseFloat(form.shipping_fee) || 0,
+      rewards_enabled: !!form.rewards_enabled,
+      rewards_earn_rate: parseFloat(form.rewards_earn_rate) || 0,
+      rewards_redeem_rate: parseFloat(form.rewards_redeem_rate) || 0,
       etransfer_steps: form.etransfer_steps.map((s) => s.text.trim()).filter(Boolean),
       volume_discounts: form.volume_discounts
         .map((t) => ({ min_qty: parseInt(t.min_qty, 10) || 0, percent: parseFloat(t.percent) || 0 }))
@@ -147,8 +151,8 @@ export const AdminSettings = () => {
       </div>
 
       <div className="border border-[#DDD7CF] rounded-lg bg-white p-8" data-testid="admin-volume-discounts">
-        <h2 className="font-display text-lg uppercase tracking-wide text-[#1A1A1A] mb-2">Volume Discounts</h2>
-        <p className="text-sm text-[#6E675F] mb-6">Automatically apply a % discount based on total item quantity in an order. Highest matching tier wins.</p>
+        <h2 className="font-display text-lg uppercase tracking-wide text-[#1A1A1A] mb-2">Volume Discounts (Store Default)</h2>
+        <p className="text-sm text-[#6E675F] mb-6">Default tiers applied per product based on its quantity in an order. Products with their own tiers (set in the product editor) override these. Highest matching tier wins.</p>
 
         <div className="space-y-3">
           <div className="grid grid-cols-[1fr_1fr_auto] gap-3 text-xs tracking-[0.1em] uppercase font-semibold text-[#6E675F]">
@@ -170,6 +174,34 @@ export const AdminSettings = () => {
             <Plus className="w-4 h-4 mr-1" /> Add Tier
           </Button>
         </div>
+      </div>
+
+      <div className="border border-[#DDD7CF] rounded-lg bg-white p-8" data-testid="admin-rewards-settings">
+        <h2 className="font-display text-lg uppercase tracking-wide text-[#1A1A1A] mb-2">Rewards Program</h2>
+        <p className="text-sm text-[#6E675F] mb-6">Customers earn points when their order is verified and can redeem them for a discount at checkout.</p>
+        <div className="flex items-center gap-3 mb-6">
+          <Switch
+            id="s-rewards"
+            data-testid="settings-rewards-enabled"
+            checked={!!form.rewards_enabled}
+            onCheckedChange={(v) => setForm((f) => ({ ...f, rewards_enabled: v }))}
+          />
+          <Label htmlFor="s-rewards">Rewards program enabled</Label>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+          <div>
+            <Label htmlFor="s-earn">Points earned per $1 spent</Label>
+            <Input id="s-earn" type="number" min="0" step="0.5" data-testid="settings-rewards-earn-rate" value={form.rewards_earn_rate ?? 1} onChange={set("rewards_earn_rate")} className="mt-1" />
+          </div>
+          <div>
+            <Label htmlFor="s-redeem">Points needed for $1 off</Label>
+            <Input id="s-redeem" type="number" min="1" step="1" data-testid="settings-rewards-redeem-rate" value={form.rewards_redeem_rate ?? 100} onChange={set("rewards_redeem_rate")} className="mt-1" />
+          </div>
+        </div>
+        <p className="text-xs text-[#6E675F] mt-4" data-testid="rewards-example">
+          Example: a verified $100 order earns {Math.round(100 * (parseFloat(form.rewards_earn_rate) || 0))} points
+          {" "}= ${(100 * (parseFloat(form.rewards_earn_rate) || 0) / (parseFloat(form.rewards_redeem_rate) || 100)).toFixed(2)} off a future order.
+        </p>
       </div>
 
       <Button data-testid="settings-save-button" onClick={save} disabled={saving} className="bg-[#8C7B6B] text-white hover:bg-[#75665A]">
