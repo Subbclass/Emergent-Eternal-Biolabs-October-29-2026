@@ -43,7 +43,7 @@
 - Cart page, checkout with e-transfer instruction panel, order placement (SP-XXXXXX numbers), confirmation page, My Orders
 - Emergent Google Auth (session exchange, /auth/me, logout), admin gating via `is_admin`
 - Admin panel: Orders tab (status filters, highlighted match email/amount, verify/ship/complete/cancel), Products CRUD dialog, E-Transfer Settings editor
-- Admin bootstrap: `ADMIN_EMAILS` env var in backend/.env (comma-separated Google emails)
+- Admin bootstrap: `ADMIN_EMAILS` env var in backend/.env (comma-separated Google emails) — currently: redsaw.digital@gmail.com, bobridley333@gmail.com (added 2026-07-05, is_admin also set on existing user doc)
 
 ## Implemented (2026-07-05) — Branded vial images + shipping/tracking/bundles (tested iteration_6.json + browser verification)
 - Branded product images for all 37 products: generator script /app/scripts/generate_labels.py rebuilds the user's 40mm×20mm label design (template inpainting of retatrudite sample + Michroma font, auto-fit/2-line long names), wraps labels cylindrically onto user's 5ml/10ml blank vial photos (per user 2026-07-05: ALL products use the 5ml vial except NAD+ 500mg/1000mg which use the 10ml vial), composes 1000×1000 store shots (vial centered at y=500, h=700/560 so nothing crops inside the 4:3 card frames). Uploaded via /app/scripts/upload_assets.py to Emergent object storage; products.image_url now /api/files/eternal-biolabs/products/{slug}.png
