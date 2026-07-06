@@ -1,0 +1,22 @@
+{
+  "summary": "Iteration 10 — Focused verification of the PDF-download bug fix (serve_file ?download=1) and the inline image-serving regression check. Backend + frontend all PASS. Backend pytest (4/4 passed): (a) ALL_LABELS.pdf?download=1 returns 200 application/pdf with Content-Disposition: attachment; filename=\"ALL_LABELS.pdf\", 3,950,492 bytes, %PDF header. (b) ALL_LABELS.pdf without param returns 200 application/pdf with NO Content-Disposition (inline preserved). (c) retatrutide-10mg.pdf?download=1 returns 200 pdf with Content-Disposition attachment; filename=\"retatrutide-10mg.pdf\". (d) retatrutide-10mg.png returns 200 image/png with NO attachment header. Frontend Playwright (admin session cookie): clicked Labels tab → download-all-labels-button href ends with ?download=1, download=\"ALL_LABELS.pdf\", target=None; page.expect_download() captured a Download event with suggested_filename=ALL_LABELS.pdf, 3.95MB, %PDF. label-download-bpc-157-10mg href ends with ?download=1, target=None; download event captured for bpc-157-10mg.pdf (106KB, %PDF). URL stayed at /admin after both clicks (no navigation, no blank tabs). Homepage regression: 45 <img> tags loading /api/files/eternal-biolabs/products/*.png; 8/8 sampled complete with naturalWidth=1000 — inline image rendering fully intact.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_file_download.py",
+    "/app/test_reports/pytest/iteration10.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "serve_file at server.py:451-465 correctly conditionally adds Content-Disposition only when ?download=1 — preserves backward-compatible inline serving for <img> tags. Cache-Control: public, max-age=86400 is set for both paths which is fine for immutable label files but could interact oddly if a label is regenerated with same path (not a current risk).",
+    "AdminLabels.js correctly uses anchor href with ?download=1 + download attribute and drops target=_blank — same-tab download triggered by browser as expected. All links have distinct data-testid=label-download-<slug>."
+  ],
+  "updated_files": ["/app/backend/tests/test_file_download.py"],
+  "success_rate": {"backend": "100% (4/4 pytest passed)", "frontend": "100% (both ALL and individual label downloads fired real Download events with correct filenames, %PDF content, no navigation; homepage product images 8/8 loaded inline)"},
+  "test_credentials": "Admin session_token=admin_test_session_token_001 (cookie httpOnly, secure, sameSite=None) — from /app/memory/test_credentials.md.",
+  "seed_data_creation": "None. Read-only feature; 38 label files already existed (1 ALL_LABELS.pdf + 37 individual PDFs).",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Bug 'label PDFs won't download' fully fixed and verified end-to-end. Backend adds Content-Disposition attachment only when ?download=1 present. Frontend AdminLabels.js uses that + anchor download attribute. Inline image serving unaffected. Regression test file at /app/backend/tests/test_file_download.py can be re-run in future iterations.",
+  "rca of the issue": "Original bug: GET /api/files/{path} returned PDFs with only media_type=application/pdf and no Content-Disposition header, so browsers opened the PDF in an inline viewer tab (frequently blocked by popup filters, appearing as if download failed). Fix: added optional query param `download: int = 0` to serve_file; when truthy, response now includes Content-Disposition: attachment; filename=\"<original_filename>\" so browser fires a Download event. Frontend updated to append ?download=1 and use anchor download attribute (target=_blank removed to keep user on /admin). Verified with live download events in Playwright."
+}

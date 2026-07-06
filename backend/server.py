@@ -448,7 +448,7 @@ async def upload_file(file: UploadFile = File(...), admin: User = Depends(requir
     return {"path": stored_path, "url_path": f"/api/files/{stored_path}"}
 
 @api_router.get("/files/{path:path}")
-async def serve_file(path: str):
+async def serve_file(path: str, download: int = 0):
     record = await db.files.find_one({"storage_path": path, "is_deleted": False}, {"_id": 0})
     if not record:
         raise HTTPException(status_code=404, detail="File not found")
@@ -458,8 +458,11 @@ async def serve_file(path: str):
     except Exception:
         raise HTTPException(status_code=404, detail="File not found")
     media_type = record.get("content_type") or content_type or "application/octet-stream"
-    return Response(content=data, media_type=media_type,
-                    headers={"Cache-Control": "public, max-age=86400"})
+    headers = {"Cache-Control": "public, max-age=86400"}
+    if download:
+        filename = (record.get("original_filename") or path.split("/")[-1]).replace('"', "")
+        headers["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return Response(content=data, media_type=media_type, headers=headers)
 
 
 # ---------- Settings ----------

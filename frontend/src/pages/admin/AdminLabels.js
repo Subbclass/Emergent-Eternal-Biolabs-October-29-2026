@@ -36,9 +36,8 @@ export const AdminLabels = () => {
         </p>
         {allLabels && (
           <a
-            href={`${BACKEND}${allLabels.url_path}`}
-            target="_blank"
-            rel="noreferrer"
+            href={`${BACKEND}${allLabels.url_path}?download=1`}
+            download="ALL_LABELS.pdf"
             data-testid="download-all-labels-button"
             className="inline-flex items-center gap-2 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-8 py-4 rounded-full hover:bg-[#75665A] transition-colors"
           >
@@ -54,9 +53,8 @@ export const AdminLabels = () => {
           {singles.map((f) => (
             <a
               key={f.name}
-              href={`${BACKEND}${f.url_path}`}
-              target="_blank"
-              rel="noreferrer"
+              href={`${BACKEND}${f.url_path}?download=1`}
+              download={f.name}
               data-testid={`label-download-${f.name.replace(".pdf", "")}`}
               className="flex items-center justify-between px-6 py-3.5 hover:bg-[#F7F5F2] transition-colors group"
             >
