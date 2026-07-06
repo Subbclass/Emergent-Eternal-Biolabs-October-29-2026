@@ -542,9 +542,23 @@ async def shipping_for(merch_total: float) -> float:
     return 0.0 if merch_total >= threshold else fee
 
 
+POSTAL_RE = re.compile(r"^[A-Za-z]\d[A-Za-z][ -]?\d[A-Za-z]\d$")
+
+def validate_shipping_address(sa: ShippingAddress) -> ShippingAddress:
+    for field in ("name", "line1", "city", "province", "postal_code"):
+        if not getattr(sa, field).strip():
+            raise HTTPException(status_code=400, detail="Please complete your shipping address.")
+    postal = sa.postal_code.strip().upper()
+    if sa.country == "Canada" and not POSTAL_RE.match(postal):
+        raise HTTPException(status_code=400, detail="Please enter a valid Canadian postal code (e.g. K1A 0B1).")
+    sa.postal_code = postal
+    return sa
+
+
 @api_router.post("/orders", response_model=Order)
 async def create_order(body: OrderCreate, request: Request, user: User = Depends(get_current_user)):
     await enforce_order_guards(body, request, user)
+    shipping_address = validate_shipping_address(body.shipping_address)
     items, subtotal, total_qty = await build_order_items(body.items)
     discount_percent = await volume_discount_percent(total_qty)
     discount_amount = round(subtotal * discount_percent / 100, 2)

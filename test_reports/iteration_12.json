@@ -1,0 +1,28 @@
+{
+  "summary": "Iteration 12 - Shipping-address checkout feature is FULLY WORKING. All backend validation (empty-field 400, invalid postal 400, postal normalization to uppercase, missing-address 422, correct totals math with $20 shipping under $300) and frontend regression checks (checkout renders without crash, shipping-address-form + inputs + 13 provinces, e-transfer steps, Turnstile widget, checkout-total, validation toasts short-circuit before captcha, order-shipping-address on OrderConfirmation, admin-order-city under email + dialog-shipping-address in tracking dialog) verified end-to-end. 6/6 backend tests passing. TURNSTILE_SECRET_KEY was blanked for backend POST tests and RESTORED to 0x4AAAAAADuKqrFwE3MoDlaazP88JeKHhOA (verified /api/products still 200). Iteration_11 regression fully resolved.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration12_shipping.py",
+    "/app/test_reports/pytest/iteration12.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Note: In the preview environment, Cloudflare Turnstile fails with error 110200 which keeps the place-order-button `disabled={placing || (TURNSTILE_SITE_KEY && !captchaToken)}` and the address-validation toast is unreachable via a real click. Tests worked around this by invoking the React onClick handler directly (props.onClick via __reactProps$) — real users on the production domain will not hit this preview-specific issue, but this is worth flagging so future Playwright coverage doesn't get blocked. Consider adding a Cypress/Playwright test hook (e.g. window.__setCaptchaToken) or a dev-mode bypass to keep this reachable in preview.",
+    "server.py order guards run enforce_order_guards (which does Turnstile) BEFORE validate_shipping_address. When Turnstile is configured, tests with invalid/empty addresses require blanking TURNSTILE_SECRET_KEY (already documented). If Turnstile fails first with 400 'Human verification failed', the address error messages become impossible to surface in prod — acceptable design, just noted."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration12_shipping.py (new)"
+  ],
+  "success_rate": {"backend": "100% (6/6)", "frontend": "100% (all UI checks pass)"},
+  "test_credentials": "Admin session_token=admin_test_session_token_001, Buyer session_token=buyer_test_session_token_001 (cookie httpOnly, secure, sameSite=None) - from /app/memory/test_credentials.md. Verified valid.",
+  "seed_data_creation": "Created 1 TEST order via POST /api/orders during test_valid_order_normalizes_postal_and_totals (fixture cancels it afterwards via admin PUT /admin/orders/{id}/status). Seeded SP-TRACK1 shipping_address used for read-side checks unchanged.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Backend + frontend shipping-address feature fully verified. If retesting, run: `python -m pytest /app/backend/tests/test_iteration12_shipping.py -v -o addopts=''` (must disable xdist parallel because the 30s cooldown on _last_order_at fires after the successful order test and 429s other tests). TURNSTILE_SECRET_KEY must be temporarily blanked for the POST tests (test file does NOT auto-blank it — do that manually + supervisorctl restart backend, restore after). Frontend Playwright note: Cloudflare Turnstile fails in preview (error 110200) so place-order-button stays disabled; use JS `props.onClick(...)` via `__reactProps$` fiber key to trigger placeOrder for toast assertions.",
+  "rca of the issue": "Iteration 11's missing code (validate_shipping_address, ShippingAddressForm import, address state) has been fully re-applied and is now functional. server.py line 545-556 defines POSTAL_RE + validate_shipping_address, line 561 calls it and passes normalized address into Order. Checkout.js line 10 imports ShippingAddressForm/validateShippingAddress/EMPTY_ADDRESS, line 30 declares address state with localStorage load, lines 38-40 prefill from user.name, line 43-47 validate BEFORE captcha check, line 57 sends shipping_address in payload, line 62 persists to localStorage on success. All read-side (OrderConfirmation, AdminOrders row + tracking dialog) render correctly with data-testids."
+}

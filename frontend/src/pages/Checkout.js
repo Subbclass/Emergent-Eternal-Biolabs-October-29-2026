@@ -7,9 +7,18 @@ import api from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import { EtransferSteps } from "../components/EtransferSteps";
+import { ShippingAddressForm, validateShippingAddress, EMPTY_ADDRESS } from "../components/ShippingAddressForm";
 
 const TURNSTILE_SITE_KEY = process.env.REACT_APP_TURNSTILE_SITE_KEY;
 const TURNSTILE_OPTIONS = { theme: "light" };
+
+const loadSavedAddress = () => {
+  try {
+    return { ...EMPTY_ADDRESS, ...JSON.parse(localStorage.getItem("shipping_address") || "{}") };
+  } catch {
+    return { ...EMPTY_ADDRESS };
+  }
+};
 
 export default function Checkout() {
   const { user, loading: authLoading, login } = useAuth();
@@ -18,6 +27,7 @@ export default function Checkout() {
   const [placing, setPlacing] = useState(false);
   const [captchaToken, setCaptchaToken] = useState(null);
   const [honeypot, setHoneypot] = useState("");
+  const [address, setAddress] = useState(loadSavedAddress);
   const mountedAt = useRef(Date.now());
   const navigate = useNavigate();
 
@@ -25,19 +35,31 @@ export default function Checkout() {
     api.get("/settings").then(({ data }) => setSettings(data)).catch(() => {});
   }, []);
 
+  useEffect(() => {
+    if (user?.name) setAddress((a) => (a.name ? a : { ...a, name: user.name }));
+  }, [user]);
+
   const placeOrder = async () => {
+    const addressError = validateShippingAddress(address);
+    if (addressError) {
+      toast.error(addressError);
+      return;
+    }
     if (TURNSTILE_SITE_KEY && !captchaToken) {
       toast.error("Please complete the human verification.");
       return;
     }
     setPlacing(true);
     try {
+      const shippingAddress = { ...address, postal_code: address.postal_code.trim().toUpperCase() };
       const { data } = await api.post("/orders", {
         items: items.map((i) => ({ product_id: i.product_id, quantity: i.quantity })),
+        shipping_address: shippingAddress,
         turnstile_token: captchaToken,
         elapsed_ms: Date.now() - mountedAt.current,
         company: honeypot,
       });
+      localStorage.setItem("shipping_address", JSON.stringify(shippingAddress));
       clearCart();
       navigate(`/order/${data.id}`);
     } catch (e) {
