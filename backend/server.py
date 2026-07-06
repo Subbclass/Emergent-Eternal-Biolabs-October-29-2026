@@ -712,7 +712,7 @@ async def update_order_status(order_id: str, body: StatusUpdate, admin: User = D
         enabled, earn_rate, _ = await rewards_config()
         if enabled and not existing.get("points_earned"):
             base = max(0.0, existing.get("total", 0.0) - existing.get("shipping_fee", 0.0))
-            pts = int(base * earn_rate)
+            pts = round(base * earn_rate)
             if pts > 0:
                 update["points_earned"] = pts
                 await db.users.update_one({"user_id": existing["user_id"]}, {"$inc": {"points": pts}})

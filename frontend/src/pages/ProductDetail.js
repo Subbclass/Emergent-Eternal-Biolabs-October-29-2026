@@ -25,7 +25,7 @@ export default function ProductDetail() {
   const [qty, setQty] = useState(1);
   const [loading, setLoading] = useState(true);
   const [showLab, setShowLab] = useState(false);
-  const { addItem } = useCart();
+  const { addItem, tiers } = useCart();
 
   const loadProduct = useCallback(() => {
     api.get(`/products/${id}`)

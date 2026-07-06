@@ -84,20 +84,39 @@
 - /app/frontend/src/lib/printDocs.js builds a 2-page print doc: page 1 = 6×4in box label (FROM = settings.ship_from, order #, date, big SHIP TO), page 2 = packing slip (brand header, ship-to, items table #/item/dosage/qty, total units); auto window.print() on load
 - settings.ship_from (multiline) editable in Admin Settings → Shipping card (settings-ship-from)
 
+## 4-feature batch (2026-07-06, tested iteration_15 — backend 29/29 pass; P0 ProductDetail crash found+fixed+verified)
+1. Admin Orders search & sort: GET /api/admin/orders?q=&sort= (q regex-escaped over order_number/email/customer_name/tracking_number; sort date_desc|date_asc|total_desc|total_asc). UI: debounced search input (admin-order-search-input) + sort select; typing a query searches ALL statuses (hint shown), status pills apply when not searching
+2. Super Admin & User Management: SUPER_ADMIN_EMAILS env (redsaw.digital@gmail.com); User.is_super_admin; GET /api/admin/users (any admin, includes orders_count/total_spent/points); PUT /api/admin/users/{id}/admin super-admin only (403 regular admin, 400 self/super target). Admin → Users tab: search, role badges (Crown super / ShieldCheck admin), toggle switches disabled unless super admin
+3. Rewards Program: settings rewards_enabled/rewards_earn_rate(pts per $1)/rewards_redeem_rate(pts per $1 off), admin Settings card w/ live example; points awarded on order verify = round((total-shipping)*earn_rate) stored in order.points_earned; cancel reverses earned + refunds redeemed; checkout redeem checkbox (server computes rewards_discount capped at merch total, decrements points); My Orders balance banner (rewards-balance-banner)
+4. Product-level volume tiers: Product.volume_tiers [{min_qty,percent}] override global settings.volume_discounts (fallback when empty) — server build_order_items + CartContext lineDiscountPercent share the logic; Admin product dialog "Volume Discounts (This Product)" tier editor; ProductDetail shows "Buy N+ · X% off" badges
+- KNOWN QUIRK (from testing): auth flow can't demote a super admin once stored in DB (existing OR env logic); acceptable for now
+
+## SEO features (2026-07-06, verified via screenshot: title/JSON-LD/product schema render)
+- react-helmet-async: HelmetProvider in App.js; /app/frontend/src/components/Seo.js (title, description, canonical, OG, twitter, noindex, JSON-LD prop)
+- Home: Organization+WebSite JSON-LD; ProductDetail: Product JSON-LD (price CAD, availability, aggregateRating when rated); Cart/Checkout/MyOrders/Admin: noindex
+- GET /api/sitemap.xml (host-aware from x-forwarded-host, homepage + all product URLs); /robots.txt in frontend/public (disallows /admin,/checkout,/cart,/my-orders,/order/; Sitemap line points to preview URL — UPDATE when eternalbiolabs.ca is linked)
+- index.html: real meta description + OG defaults + theme-color
+
+## Security audit (2026-07-06)
+- FIXED: CORS wildcard+credentials → CORS_ORIGINS locked to app origin in backend/.env (frontend is same-origin so deploy-safe; update if domain changes)
+- FIXED: security headers middleware (nosniff, X-Frame-Options DENY, HSTS, Referrer-Policy, Permissions-Policy); upload capped 10MB; points int() truncation → round()
+- AUDITED CLEAN: printDocs HTML escaped (no XSS), no dangerouslySetInnerHTML, Mongo q regex-escaped, prices/discounts/points all computed server-side from DB, IDOR checks on orders, httpOnly/secure cookies, Turnstile+honeypot+rate-limit+cooldown on orders, secrets only in .env
+- ACCEPTED RISKS (documented): public /api/products & /api/settings during under-construction mode (frontend-only gate); no stock check at order creation (decrements at verify); reviews spam bounded by auth + 1-per-user-per-product
+
 ## Backlog (prioritized)
 - P0: User adds their real admin Google email to ADMIN_EMAILS and real e-transfer email in Admin → Settings
-- P1: Deployment readiness check so user can link custom domain eternalbiolabs.ca (run deployment_agent before deploy)
+- P1: Deployment readiness check so user can link custom domain eternalbiolabs.ca (run deployment_agent before deploy; update robots.txt Sitemap line + CORS_ORIGINS for new domain)
 - P1: Email notifications on order placed/verified (needs Resend/SendGrid key)
-- P1: Shipping address collection at checkout
 - P2: Bundles feature (currently Coming Soon placeholder)
-- P2: Order search + revenue stats in admin; shadcn AlertDialog for product delete
-- P2: Refactor server.py (713 lines) into routers/models modules; migrate deprecated @app.on_event to lifespan
+- P2: Revenue stats in admin; shadcn AlertDialog for product delete
+- P2: Refactor server.py (~900 lines) into routers/models modules; migrate deprecated @app.on_event to lifespan
+- P3: /api/auth/me 401 console noise for anonymous visitors (cosmetic)
 
 ## Test Credentials
-See /app/memory/test_credentials.md (seeded admin + buyer session tokens; sessions expire 2026-07-08 — reseed if expired).
-Test order for tracking flows: id test-track-order-001 / SP-TRACK1 (buyer test-buyer-001, status shipped).
+See /app/memory/test_credentials.md (seeded super-admin + admin + buyer session tokens; extended to 2026-08-05).
+Test order for tracking flows: id test-track-order-001 / SP-TRACK1 (buyer test-buyer-001, status shipped). Buyer has 500 reward points.
 
 ## Next Tasks
-1. User verification of vial images / label PDFs (Admin → Labels) — regenerate via scripts if user tweaks design
+1. User verification of the 4 new features (Users tab, rewards, per-product tiers, order search)
 2. Deployment readiness for eternalbiolabs.ca (P1)
-3. Get user's admin Google email → add to ADMIN_EMAILS, restart backend; user sets real e-transfer email via Admin → Settings
+3. redsaw87@gmail.com admin? — user hasn't confirmed; super admin can now do it themselves via Users tab

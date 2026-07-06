@@ -40,8 +40,11 @@ export const AdminOrders = () => {
   const load = useCallback(() => {
     setLoading(true);
     const params = { sort };
-    if (filter !== "all") params.status = filter;
-    if (q) params.q = q;
+    if (q) {
+      params.q = q; // search across all statuses
+    } else if (filter !== "all") {
+      params.status = filter;
+    }
     api.get("/admin/orders", { params })
       .then(({ data }) => setOrders(data))
       .catch(() => toast.error("Failed to load orders"))
@@ -132,6 +135,11 @@ export const AdminOrders = () => {
             placeholder="Search order #, email, name or tracking…"
             className="pl-9"
           />
+          {q && (
+            <p className="text-[11px] text-[#8C7B6B] mt-1 absolute -bottom-5 left-1" data-testid="admin-search-all-hint">
+              Searching all statuses
+            </p>
+          )}
         </div>
         <Select value={sort} onValueChange={setSort}>
           <SelectTrigger data-testid="admin-order-sort-select" className="w-full sm:w-[200px] bg-white">
