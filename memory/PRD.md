@@ -68,6 +68,12 @@
 ## PDF download fix (2026-07-05, verified iteration_10 — all pass)
 - Bug: label PDFs opened in browser viewer tab instead of downloading. Fix: serve_file accepts ?download=1 → Content-Disposition attachment with original filename; AdminLabels links use ?download=1 + download attribute. Inline serving (product images) unchanged.
 
+## Shipping address at checkout (2026-07-05, tested iteration_12 after iteration_11 caught lost edits — all pass)
+- ShippingAddress model (name, line1, line2?, city, province, postal_code, country=Canada, phone?) required on OrderCreate; validate_shipping_address: required-field 400s + Canadian postal regex, postal normalized uppercase; stored on Order (old orders null-safe)
+- Checkout: ShippingAddressForm component (13-province native select, name prefilled from account, persisted to localStorage 'shipping_address' after successful order); client validation short-circuits before captcha
+- Confirmation page shows "Shipping To" box; Admin Orders shows city/province under email + full address inside Ship/tracking dialog
+- CAUTION for future agents: twice this session, edits to server.py/Checkout.js were lost during testing-agent runs (file revert race). Always re-grep for critical code after a testing run before trusting state.
+
 ## Backlog (prioritized)
 - P0: User adds their real admin Google email to ADMIN_EMAILS and real e-transfer email in Admin → Settings
 - P1: Deployment readiness check so user can link custom domain eternalbiolabs.ca (run deployment_agent before deploy)
