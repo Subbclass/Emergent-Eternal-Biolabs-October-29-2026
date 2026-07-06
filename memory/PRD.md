@@ -65,6 +65,9 @@
 - Shared renderer /app/frontend/src/components/EtransferSteps.js substitutes placeholders (bold + testids; unknown tokens render literally); used by Checkout ({ORDER_NUMBER}→"shown after you place the order") and OrderConfirmation ({ORDER_NUMBER}→actual SP-XXX)
 - Admin → Settings → "Checkout Payment Steps" editor: add/remove/edit steps with placeholder hint chips; steps held as {text,_key} in form state, mapped to strings on save
 
+## PDF download fix (2026-07-05, verified iteration_10 — all pass)
+- Bug: label PDFs opened in browser viewer tab instead of downloading. Fix: serve_file accepts ?download=1 → Content-Disposition attachment with original filename; AdminLabels links use ?download=1 + download attribute. Inline serving (product images) unchanged.
+
 ## Backlog (prioritized)
 - P0: User adds their real admin Google email to ADMIN_EMAILS and real e-transfer email in Admin → Settings
 - P1: Deployment readiness check so user can link custom domain eternalbiolabs.ca (run deployment_agent before deploy)
