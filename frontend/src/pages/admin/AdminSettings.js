@@ -140,6 +140,10 @@ export const AdminSettings = () => {
             <Input id="s-shipfee" type="number" min="0" step="0.5" data-testid="settings-shipping-fee" value={form.shipping_fee} onChange={set("shipping_fee")} className="mt-1" />
           </div>
         </div>
+        <div className="mt-6">
+          <Label htmlFor="s-shipfrom">Ship-From Address (printed on shipping labels)</Label>
+          <Textarea id="s-shipfrom" data-testid="settings-ship-from" value={form.ship_from || ""} onChange={set("ship_from")} rows={3} className="mt-1" placeholder={"Eternal Biolabs\n123 Example St\nCity, Province  A1A 1A1"} />
+        </div>
       </div>
 
       <div className="border border-[#DDD7CF] rounded-lg bg-white p-8" data-testid="admin-volume-discounts">

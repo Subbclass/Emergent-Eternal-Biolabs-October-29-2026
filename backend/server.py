@@ -203,6 +203,7 @@ class StoreSettings(BaseModel):
     free_shipping_threshold: float = 300.0
     shipping_fee: float = 20.0
     under_construction: bool = False
+    ship_from: str = ""
 
 class SiteModeUpdate(BaseModel):
     under_construction: bool
@@ -731,6 +732,7 @@ DEFAULT_SETTINGS = {
     "free_shipping_threshold": 300.0,
     "shipping_fee": 20.0,
     "etransfer_steps": list(DEFAULT_ETRANSFER_STEPS),
+    "ship_from": "",
 }
 
 BEST_SELLERS = {

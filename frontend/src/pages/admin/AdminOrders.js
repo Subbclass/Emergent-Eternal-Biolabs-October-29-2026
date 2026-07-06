@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, Truck, XCircle, PackageCheck, Pencil } from "lucide-react";
+import { CheckCircle2, Truck, XCircle, PackageCheck, Pencil, Printer } from "lucide-react";
 import api from "../../lib/api";
+import { printShippingDocs } from "../../lib/printDocs";
 import { StatusBadge } from "../../components/StatusBadge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
 import { Button } from "../../components/ui/button";
@@ -20,6 +21,12 @@ export const AdminOrders = () => {
   const [dialogOrder, setDialogOrder] = useState(null);
   const [trackingInput, setTrackingInput] = useState("");
   const [savingTracking, setSavingTracking] = useState(false);
+  const [printPromptOrder, setPrintPromptOrder] = useState(null);
+  const [shipFrom, setShipFrom] = useState("");
+
+  useEffect(() => {
+    api.get("/settings").then(({ data }) => setShipFrom(data.ship_from || "")).catch(() => {});
+  }, []);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -36,6 +43,17 @@ export const AdminOrders = () => {
       await api.put(`/admin/orders/${orderId}/status`, { status });
       toast.success(`Order marked as ${status}`);
       load();
+    } catch {
+      toast.error("Failed to update order");
+    }
+  };
+
+  const handleVerify = async (order) => {
+    try {
+      const { data } = await api.put(`/admin/orders/${order.id}/status`, { status: "verified" });
+      toast.success("Order verified");
+      load();
+      setPrintPromptOrder(data);
     } catch {
       toast.error("Failed to update order");
     }
@@ -160,13 +178,18 @@ export const AdminOrders = () => {
                     <div className="flex justify-end gap-2">
                       {o.status === "pending" && (
                         <>
-                          <Button size="sm" data-testid={`admin-verify-order-button-${o.order_number}`} onClick={() => updateStatus(o.id, "verified")} className="bg-[#8C7B6B] text-[#1A1A1A] hover:bg-[#75665A]">
+                          <Button size="sm" data-testid={`admin-verify-order-button-${o.order_number}`} onClick={() => handleVerify(o)} className="bg-[#8C7B6B] text-[#1A1A1A] hover:bg-[#75665A]">
                             <CheckCircle2 className="w-4 h-4 mr-1" /> Verify
                           </Button>
                           <Button size="sm" variant="outline" data-testid={`admin-cancel-order-button-${o.order_number}`} onClick={() => updateStatus(o.id, "cancelled")} className="text-red-700 border-red-200 hover:bg-red-50">
                             <XCircle className="w-4 h-4" />
                           </Button>
                         </>
+                      )}
+                      {["verified", "shipped", "completed"].includes(o.status) && (
+                        <Button size="sm" variant="outline" data-testid={`print-docs-button-${o.order_number}`} onClick={() => printShippingDocs(o, shipFrom)} title="Print shipping label & packing slip">
+                          <Printer className="w-4 h-4" />
+                        </Button>
                       )}
                       {o.status === "verified" && (
                         <Button size="sm" variant="outline" data-testid={`admin-ship-order-button-${o.order_number}`} onClick={() => openShipDialog(o)}>
@@ -186,6 +209,27 @@ export const AdminOrders = () => {
           </Table>
         </div>
       )}
+
+      <Dialog open={!!printPromptOrder} onOpenChange={(open) => !open && setPrintPromptOrder(null)}>
+        <DialogContent data-testid="print-prompt-dialog">
+          <DialogHeader>
+            <DialogTitle className="font-display uppercase tracking-wide">Order Verified</DialogTitle>
+            <DialogDescription>
+              Do you want to print the shipping label and packing slip for {printPromptOrder?.order_number}?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" data-testid="print-prompt-no" onClick={() => setPrintPromptOrder(null)}>No</Button>
+            <Button
+              data-testid="print-prompt-yes"
+              onClick={() => { printShippingDocs(printPromptOrder, shipFrom); setPrintPromptOrder(null); }}
+              className="bg-[#8C7B6B] text-white hover:bg-[#75665A]"
+            >
+              <Printer className="w-4 h-4 mr-1" /> Yes, Print
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!dialogOrder} onOpenChange={(open) => !open && setDialogOrder(null)}>
         <DialogContent data-testid="tracking-dialog">
