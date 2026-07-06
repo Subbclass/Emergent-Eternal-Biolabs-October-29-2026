@@ -79,6 +79,11 @@
 - App.js gate (after AuthCallback hash check): if ON and user not admin → UnderConstruction page (logo + heading + Login button only) on ALL routes; logged-in non-admins see "administrator access only" + Sign Out; admins get the full site
 - Admin panel: SiteModeToggle switch card at top of /admin (amber when ON)
 
+## Shipping label + packing slip printing (2026-07-05, tested iteration_14 — all pass)
+- Verify click → order verified → dialog "print shipping label & packing slip?" (Yes opens print popup, No skips); Printer icon on verified/shipped/completed rows reprints anytime
+- /app/frontend/src/lib/printDocs.js builds a 2-page print doc: page 1 = 6×4in box label (FROM = settings.ship_from, order #, date, big SHIP TO), page 2 = packing slip (brand header, ship-to, items table #/item/dosage/qty, total units); auto window.print() on load
+- settings.ship_from (multiline) editable in Admin Settings → Shipping card (settings-ship-from)
+
 ## Backlog (prioritized)
 - P0: User adds their real admin Google email to ADMIN_EMAILS and real e-transfer email in Admin → Settings
 - P1: Deployment readiness check so user can link custom domain eternalbiolabs.ca (run deployment_agent before deploy)
