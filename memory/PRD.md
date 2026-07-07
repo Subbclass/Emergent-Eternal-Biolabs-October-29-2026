@@ -115,8 +115,13 @@
 - Admin Stats tab (/app/frontend/src/pages/admin/AdminStats.js + GET /api/admin/stats): revenue today/7d/30d/all-time (paid statuses), pending count (amber), AOV 30d, points liability (outstanding pts ÷ redeem rate), customers (total/new 30d/repeat rate), top 5 products 30d (discount-aware revenue), orders-by-status breakdown
 - Bundles homepage section now gated by settings.bundles_visible (default FALSE = hidden per user: not a launch feature); Admin Settings → Storefront card toggle (settings-bundles-visible)
 
+## Code review + domain sender live (2026-07-07)
+- SENDER_EMAIL=orders@eternalbiolabs.ca (domain verified in Resend; test email delivered, id 42b04139). Customer emails now deliver to ALL recipients
+- Code review fixes: object-storage calls (put_object/get_object) were sync `requests` blocking the event loop inside async endpoints (every product image request!) → now via asyncio.to_thread; CORS_ORIGINS parsing strips whitespace/empties
+- Frontend production build: compiles clean, 0 warnings, 201KB gzipped
+- Known/accepted (documented): @app.on_event deprecation (P2), super admin not demotable via env removal, no stock check at order creation (decrement on verify by design), user_sessions have no TTL cleanup (minor), Checkout points display can be stale until refresh after redemption (minor)
+
 ## Backlog (prioritized)
-- P0: USER ACTION — verify eternalbiolabs.ca at resend.com/domains (add SPF + DKIM DNS records Resend shows) so customer emails deliver to everyone; then set SENDER_EMAIL=orders@eternalbiolabs.ca in backend/.env + restart
 - P0: User adds their real admin Google email to ADMIN_EMAILS and real e-transfer email in Admin → Settings
 - P1: Deployment readiness check so user can link custom domain eternalbiolabs.ca (run deployment_agent before deploy; update robots.txt Sitemap line + CORS_ORIGINS for new domain)
 - P1: Email notifications on order placed/verified (needs Resend/SendGrid key)

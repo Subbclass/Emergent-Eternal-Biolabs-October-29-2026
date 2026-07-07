@@ -5,6 +5,7 @@ from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import re
 import uuid
+import asyncio
 import logging
 import httpx
 import requests
@@ -479,7 +480,7 @@ async def upload_file(file: UploadFile = File(...), admin: User = Depends(requir
         raise HTTPException(status_code=413, detail="File too large (max 10MB)")
     content_type = MIME_TYPES.get(ext, file.content_type or "application/octet-stream")
     try:
-        result = put_object(path, data, content_type)
+        result = await asyncio.to_thread(put_object, path, data, content_type)
     except Exception as e:
         logger.error(f"Upload failed: {e}")
         raise HTTPException(status_code=502, detail="Upload failed")
@@ -499,7 +500,7 @@ async def serve_file(path: str, download: int = 0):
         raise HTTPException(status_code=404, detail="File not found")
     data, content_type = b"", "application/octet-stream"
     try:
-        data, content_type = get_object(path)
+        data, content_type = await asyncio.to_thread(get_object, path)
     except Exception:
         raise HTTPException(status_code=404, detail="File not found")
     media_type = record.get("content_type") or content_type or "application/octet-stream"
@@ -979,7 +980,7 @@ async def security_headers(request: Request, call_next):
 app.add_middleware(
     CORSMiddleware,
     allow_credentials=True,
-    allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
+    allow_origins=[o.strip() for o in os.environ.get('CORS_ORIGINS', '').split(',') if o.strip()],
     allow_methods=["*"],
     allow_headers=["*"],
 )
