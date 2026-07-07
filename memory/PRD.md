@@ -111,11 +111,12 @@
 - Labels: search input w/ live count (admin-label-search-input)
 
 ## Emails + Stats + Bundles toggle (2026-07-07, self-tested — all pass)
-- Resend email integration: /app/backend/emails.py (branded HTML templates, fire-and-forget via asyncio.to_thread; no-op with log when RESEND_API_KEY empty). Hooks: create_order → "placed" (includes e-transfer steps w/ resolved placeholders), update_order_status → "verified" (w/ points earned) + "shipped" (w/ tracking). Env: RESEND_API_KEY (EMPTY — awaiting user's key), SENDER_EMAIL=onboarding@resend.dev (until eternalbiolabs.ca verified in Resend)
+- Resend email integration: /app/backend/emails.py (branded HTML templates, fire-and-forget via asyncio.to_thread; no-op with log when RESEND_API_KEY empty). Hooks: create_order → "placed" (includes e-transfer steps w/ resolved placeholders), update_order_status → "verified" (w/ points earned) + "shipped" (w/ tracking). Env: RESEND_API_KEY SET (2026-07-07, key live — test emails delivered to redsaw.digital@gmail.com, Resend account owner). TEST MODE: sender onboarding@resend.dev can ONLY deliver to redsaw.digital@gmail.com until eternalbiolabs.ca is verified at resend.com/domains — then set SENDER_EMAIL=orders@eternalbiolabs.ca + restart backend
 - Admin Stats tab (/app/frontend/src/pages/admin/AdminStats.js + GET /api/admin/stats): revenue today/7d/30d/all-time (paid statuses), pending count (amber), AOV 30d, points liability (outstanding pts ÷ redeem rate), customers (total/new 30d/repeat rate), top 5 products 30d (discount-aware revenue), orders-by-status breakdown
 - Bundles homepage section now gated by settings.bundles_visible (default FALSE = hidden per user: not a launch feature); Admin Settings → Storefront card toggle (settings-bundles-visible)
 
 ## Backlog (prioritized)
+- P0: USER ACTION — verify eternalbiolabs.ca at resend.com/domains (add SPF + DKIM DNS records Resend shows) so customer emails deliver to everyone; then set SENDER_EMAIL=orders@eternalbiolabs.ca in backend/.env + restart
 - P0: User adds their real admin Google email to ADMIN_EMAILS and real e-transfer email in Admin → Settings
 - P1: Deployment readiness check so user can link custom domain eternalbiolabs.ca (run deployment_agent before deploy; update robots.txt Sitemap line + CORS_ORIGINS for new domain)
 - P1: Email notifications on order placed/verified (needs Resend/SendGrid key)
