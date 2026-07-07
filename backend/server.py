@@ -557,20 +557,28 @@ async def update_settings(body: StoreSettings, admin: User = Depends(require_adm
 
 
 # ---------- Orders ----------
-async def enforce_order_guards(body: OrderCreate, request: Request, user: User):
-    """Anti-bot / abuse checks: honeypot, min-time, rate limit, cooldown, Turnstile."""
+def _check_bot_signals(body: OrderCreate):
     if not body.items:
         raise HTTPException(status_code=400, detail="Cart is empty")
     if body.company:  # honeypot: hidden field must remain empty
         raise HTTPException(status_code=400, detail="Order rejected")
     if body.elapsed_ms is not None and body.elapsed_ms < ORDER_MIN_SECONDS * 1000:
         raise HTTPException(status_code=400, detail="Please take a moment to review your order and try again.")
+
+
+def _check_order_throttle(user: User):
     if _rate_limited(user.user_id):
         raise HTTPException(status_code=429, detail="Too many attempts. Please wait a minute and try again.")
     last = _last_order_at.get(user.user_id)
     if last and _time.time() - last < ORDER_COOLDOWN_SECONDS:
         wait = int(ORDER_COOLDOWN_SECONDS - (_time.time() - last))
         raise HTTPException(status_code=429, detail=f"Please wait {wait}s before placing another order.")
+
+
+async def enforce_order_guards(body: OrderCreate, request: Request, user: User):
+    """Anti-bot / abuse checks: honeypot, min-time, rate limit, cooldown, Turnstile."""
+    _check_bot_signals(body)
+    _check_order_throttle(user)
     remote_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else None)
     if not await verify_turnstile(body.turnstile_token, remote_ip):
         raise HTTPException(status_code=400, detail="Human verification failed. Please try again.")
@@ -701,10 +709,35 @@ async def adjust_inventory(order_items: list, direction: int):
                                          {"$set": {"stock_quantity": new_qty, "in_stock": new_qty > 0}})
 
 
+async def _apply_verification(existing: dict, update: dict):
+    """Stock decrement + rewards points earn when an order is first verified."""
+    update["verified_at"] = datetime.now(timezone.utc).isoformat()
+    await adjust_inventory(existing.get("items", []), -1)
+    enabled, earn_rate, _ = await rewards_config()
+    if enabled and not existing.get("points_earned"):
+        base = max(0.0, existing.get("total", 0.0) - existing.get("shipping_fee", 0.0))
+        pts = round(base * earn_rate)
+        if pts > 0:
+            update["points_earned"] = pts
+            await db.users.update_one({"user_id": existing["user_id"]}, {"$inc": {"points": pts}})
+
+
+async def _apply_cancellation(existing: dict, update: dict, prev: str):
+    """Restore stock, claw back earned points and refund redeemed points."""
+    if prev in ("verified", "shipped", "completed"):
+        await adjust_inventory(existing.get("items", []), +1)
+        if existing.get("points_earned"):
+            await db.users.update_one({"user_id": existing["user_id"]},
+                                      {"$inc": {"points": -int(existing["points_earned"])}})
+            update["points_earned"] = 0
+    if existing.get("rewards_points_used"):
+        await db.users.update_one({"user_id": existing["user_id"]},
+                                  {"$inc": {"points": int(existing["rewards_points_used"])}})
+
+
 @api_router.put("/admin/orders/{order_id}/status", response_model=Order)
 async def update_order_status(order_id: str, body: StatusUpdate, admin: User = Depends(require_admin)):
-    valid = ["pending", "verified", "shipped", "completed", "cancelled"]
-    if body.status not in valid:
+    if body.status not in ("pending", "verified", "shipped", "completed", "cancelled"):
         raise HTTPException(status_code=400, detail="Invalid status")
     existing = await db.orders.find_one({"id": order_id}, {"_id": 0})
     if not existing:
@@ -714,25 +747,9 @@ async def update_order_status(order_id: str, body: StatusUpdate, admin: User = D
     if body.tracking_number is not None:
         update["tracking_number"] = body.tracking_number.strip()
     if body.status == "verified" and prev != "verified":
-        update["verified_at"] = datetime.now(timezone.utc).isoformat()
-        await adjust_inventory(existing.get("items", []), -1)
-        enabled, earn_rate, _ = await rewards_config()
-        if enabled and not existing.get("points_earned"):
-            base = max(0.0, existing.get("total", 0.0) - existing.get("shipping_fee", 0.0))
-            pts = round(base * earn_rate)
-            if pts > 0:
-                update["points_earned"] = pts
-                await db.users.update_one({"user_id": existing["user_id"]}, {"$inc": {"points": pts}})
+        await _apply_verification(existing, update)
     elif body.status == "cancelled" and prev != "cancelled":
-        if prev in ("verified", "shipped", "completed"):
-            await adjust_inventory(existing.get("items", []), +1)
-            if existing.get("points_earned"):
-                await db.users.update_one({"user_id": existing["user_id"]},
-                                          {"$inc": {"points": -int(existing["points_earned"])}})
-                update["points_earned"] = 0
-        if existing.get("rewards_points_used"):
-            await db.users.update_one({"user_id": existing["user_id"]},
-                                      {"$inc": {"points": int(existing["rewards_points_used"])}})
+        await _apply_cancellation(existing, update, prev)
     await db.orders.update_one({"id": order_id}, {"$set": update})
     doc = await db.orders.find_one({"id": order_id}, {"_id": 0})
     if body.status in ("verified", "shipped") and prev != body.status:
@@ -799,32 +816,18 @@ async def _revenue_since(since_iso: Optional[str]):
         return {"revenue": 0.0, "orders": 0}
     return {"revenue": round(rows[0]["revenue"], 2), "orders": rows[0]["orders"]}
 
-@api_router.get("/admin/stats")
-async def admin_stats(admin: User = Depends(require_admin)):
-    now = datetime.now(timezone.utc)
-    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
-    d7 = (now - timedelta(days=7)).isoformat()
-    d30 = (now - timedelta(days=30)).isoformat()
-
-    revenue = {
-        "today": await _revenue_since(today_start),
-        "week": await _revenue_since(d7),
-        "month": await _revenue_since(d30),
-        "all_time": await _revenue_since(None),
-    }
-    status_counts = {row["_id"]: row["count"] async for row in db.orders.aggregate(
-        [{"$group": {"_id": "$status", "count": {"$sum": 1}}}])}
-    month = revenue["month"]
-    aov = round(month["revenue"] / month["orders"], 2) if month["orders"] else 0.0
-
-    pts_rows = await db.users.aggregate([
+async def _points_stats():
+    rows = await db.users.aggregate([
         {"$group": {"_id": None, "points": {"$sum": {"$ifNull": ["$points", 0]}}}}]).to_list(1)
-    points_outstanding = int(pts_rows[0]["points"]) if pts_rows else 0
+    outstanding = int(rows[0]["points"]) if rows else 0
     _, _, redeem_rate = await rewards_config()
-    points_liability = round(points_outstanding / redeem_rate, 2) if redeem_rate else 0.0
+    liability = round(outstanding / redeem_rate, 2) if redeem_rate else 0.0
+    return {"outstanding": outstanding, "liability": liability, "redeem_rate": redeem_rate}
 
-    top = await db.orders.aggregate([
-        {"$match": {"status": {"$in": PAID_STATUSES}, "created_at": {"$gte": d30}}},
+
+async def _top_products_stats(since_iso: str):
+    rows = await db.orders.aggregate([
+        {"$match": {"status": {"$in": PAID_STATUSES}, "created_at": {"$gte": since_iso}}},
         {"$unwind": "$items"},
         {"$group": {"_id": {"name": "$items.name", "dosage": "$items.dosage"},
                     "units": {"$sum": "$items.quantity"},
@@ -832,27 +835,44 @@ async def admin_stats(admin: User = Depends(require_admin)):
                                 {"$subtract": [1, {"$divide": [{"$ifNull": ["$items.discount_percent", 0]}, 100]}]}]}}}},
         {"$sort": {"revenue": -1}}, {"$limit": 5},
     ]).to_list(5)
+    return [{"name": t["_id"]["name"], "dosage": t["_id"]["dosage"],
+             "units": t["units"], "revenue": round(t["revenue"], 2)} for t in rows]
 
-    customers_total = await db.users.count_documents({})
-    new_customers_30d = await db.users.count_documents({"created_at": {"$gte": d30}})
-    repeat_rows = await db.orders.aggregate([
+
+async def _customer_stats(since_iso: str):
+    total = await db.users.count_documents({})
+    new_30d = await db.users.count_documents({"created_at": {"$gte": since_iso}})
+    rows = await db.orders.aggregate([
         {"$match": {"status": {"$in": PAID_STATUSES}}},
         {"$group": {"_id": "$user_id", "n": {"$sum": 1}}},
         {"$group": {"_id": None, "buyers": {"$sum": 1}, "repeat": {"$sum": {"$cond": [{"$gt": ["$n", 1]}, 1, 0]}}}},
     ]).to_list(1)
-    buyers = repeat_rows[0]["buyers"] if repeat_rows else 0
-    repeat_rate = round(repeat_rows[0]["repeat"] / buyers * 100, 1) if buyers else 0.0
+    buyers = rows[0]["buyers"] if rows else 0
+    repeat_rate = round(rows[0]["repeat"] / buyers * 100, 1) if buyers else 0.0
+    return {"total": total, "new_30d": new_30d, "buyers": buyers, "repeat_rate": repeat_rate}
 
+
+@api_router.get("/admin/stats")
+async def admin_stats(admin: User = Depends(require_admin)):
+    now = datetime.now(timezone.utc)
+    d30 = (now - timedelta(days=30)).isoformat()
+    revenue = {
+        "today": await _revenue_since(now.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()),
+        "week": await _revenue_since((now - timedelta(days=7)).isoformat()),
+        "month": await _revenue_since(d30),
+        "all_time": await _revenue_since(None),
+    }
+    status_counts = {row["_id"]: row["count"] async for row in db.orders.aggregate(
+        [{"$group": {"_id": "$status", "count": {"$sum": 1}}}])}
+    month = revenue["month"]
     return {
         "revenue": revenue,
-        "aov_30d": aov,
+        "aov_30d": round(month["revenue"] / month["orders"], 2) if month["orders"] else 0.0,
         "status_counts": status_counts,
         "pending_orders": status_counts.get("pending", 0),
-        "points": {"outstanding": points_outstanding, "liability": points_liability, "redeem_rate": redeem_rate},
-        "top_products_30d": [{"name": t["_id"]["name"], "dosage": t["_id"]["dosage"],
-                              "units": t["units"], "revenue": round(t["revenue"], 2)} for t in top],
-        "customers": {"total": customers_total, "new_30d": new_customers_30d,
-                      "buyers": buyers, "repeat_rate": repeat_rate},
+        "points": await _points_stats(),
+        "top_products_30d": await _top_products_stats(d30),
+        "customers": await _customer_stats(d30),
     }
 
 

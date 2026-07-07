@@ -121,6 +121,10 @@
 - Frontend production build: compiles clean, 0 warnings, 201KB gzipped
 - Known/accepted (documented): @app.on_event deprecation (P2), super admin not demotable via env removal, no stock check at order creation (decrement on verify by design), user_sessions have no TTL cleanup (minor), Checkout points display can be stale until refresh after redemption (minor)
 
+## External code review fixes (2026-07-07, tested — 40/40 pytest pass post-refactor)
+- Test credentials no longer hardcoded: test_iteration12/13/14/15 now load TEST_ADMIN_SESSION_TOKEN / TEST_BUYER_SESSION_TOKEN / TEST_SUPERADMIN_SESSION_TOKEN (new) from /app/backend/.env via dotenv
+- server.py complexity refactors (behavior unchanged): enforce_order_guards → _check_bot_signals + _check_order_throttle; update_order_status → _apply_verification + _apply_cancellation; admin_stats → _points_stats + _top_products_stats + _customer_stats
+
 ## Backlog (prioritized)
 - P0: User adds their real admin Google email to ADMIN_EMAILS and real e-transfer email in Admin → Settings
 - P1: Deployment readiness check so user can link custom domain eternalbiolabs.ca (run deployment_agent before deploy; update robots.txt Sitemap line + CORS_ORIGINS for new domain)

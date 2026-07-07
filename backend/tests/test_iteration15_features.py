@@ -18,9 +18,9 @@ load_dotenv("/app/frontend/.env")
 BASE_URL = os.environ['REACT_APP_BACKEND_URL'].rstrip('/')
 API = f"{BASE_URL}/api"
 
-SUPER = {"Authorization": "Bearer superadmin_test_session_token_001"}
-ADMIN = {"Authorization": "Bearer admin_test_session_token_001"}
-BUYER = {"Authorization": "Bearer buyer_test_session_token_001"}
+SUPER = {"Authorization": f"Bearer {os.environ['TEST_SUPERADMIN_SESSION_TOKEN']}"}
+ADMIN = {"Authorization": f"Bearer {os.environ['TEST_ADMIN_SESSION_TOKEN']}"}
+BUYER = {"Authorization": f"Bearer {os.environ['TEST_BUYER_SESSION_TOKEN']}"}
 
 # Direct Mongo access for seeding pending orders (bypass Turnstile)
 _mongo = pymongo.MongoClient("mongodb://localhost:27017")

@@ -10,8 +10,10 @@ import requests
 BASE_URL = os.environ.get("REACT_APP_BACKEND_URL", "https://biolabs-preview.preview.emergentagent.com").rstrip("/")
 API = f"{BASE_URL}/api"
 
-ADMIN_TOKEN = "admin_test_session_token_001"
-BUYER_TOKEN = "buyer_test_session_token_001"
+from dotenv import load_dotenv
+load_dotenv("/app/backend/.env")
+ADMIN_TOKEN = os.environ["TEST_ADMIN_SESSION_TOKEN"]
+BUYER_TOKEN = os.environ["TEST_BUYER_SESSION_TOKEN"]
 ADMIN_HEADERS = {"Authorization": f"Bearer {ADMIN_TOKEN}", "Content-Type": "application/json"}
 BUYER_HEADERS = {"Authorization": f"Bearer {BUYER_TOKEN}", "Content-Type": "application/json"}
 

@@ -9,8 +9,11 @@ import requests
 import pytest
 
 BASE_URL = os.environ.get("REACT_APP_BACKEND_URL", "https://biolabs-preview.preview.emergentagent.com").rstrip("/")
-ADMIN_TOKEN = "admin_test_session_token_001"
-BUYER_TOKEN = "buyer_test_session_token_001"
+
+from dotenv import load_dotenv
+load_dotenv("/app/backend/.env")
+ADMIN_TOKEN = os.environ["TEST_ADMIN_SESSION_TOKEN"]
+BUYER_TOKEN = os.environ["TEST_BUYER_SESSION_TOKEN"]
 
 
 @pytest.fixture
