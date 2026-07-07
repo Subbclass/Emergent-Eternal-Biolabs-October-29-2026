@@ -6,4 +6,4 @@ Disallow: /cart
 Disallow: /my-orders
 Disallow: /order/
 
-Sitemap: https://biolabs-preview.preview.emergentagent.com/api/sitemap.xml
+Sitemap: https://eternalbiolabs.ca/api/sitemap.xml
