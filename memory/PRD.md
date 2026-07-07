@@ -103,6 +103,13 @@
 - AUDITED CLEAN: printDocs HTML escaped (no XSS), no dangerouslySetInnerHTML, Mongo q regex-escaped, prices/discounts/points all computed server-side from DB, IDOR checks on orders, httpOnly/secure cookies, Turnstile+honeypot+rate-limit+cooldown on orders, secrets only in .env
 - ACCEPTED RISKS (documented): public /api/products & /api/settings during under-construction mode (frontend-only gate); no stock check at order creation (decrements at verify); reviews spam bounded by auth + 1-per-user-per-product
 
+## Admin search + sortable/filterable table headings (2026-07-07, self-tested in browser — all pass)
+- New /app/frontend/src/components/SortableHead.js (clickable TableHead w/ asc/desc arrows + toggleSort/sortRows helpers)
+- Orders: clickable headers Order/Date/Amount/Status (server-side; sort_map extended with order_asc/desc + status_asc/desc), synced with sort dropdown (8 options); search box already present
+- Products: search input (name/dosage/category), category filter Select, sortable headers Product/Category/Price/Inventory/Status (client-side), empty-match row
+- Users: sortable headers User/Joined/Orders/Spent/Points/Role (client-side); search already present
+- Labels: search input w/ live count (admin-label-search-input)
+
 ## Backlog (prioritized)
 - P0: User adds their real admin Google email to ADMIN_EMAILS and real e-transfer email in Admin → Settings
 - P1: Deployment readiness check so user can link custom domain eternalbiolabs.ca (run deployment_agent before deploy; update robots.txt Sitemap line + CORS_ORIGINS for new domain)

@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { Search, ShieldCheck, Crown, Users } from "lucide-react";
 import api from "../../lib/api";
 import { useAuth } from "../../context/AuthContext";
+import { SortableHead, toggleSort, sortRows } from "../../components/SortableHead";
 import { Input } from "../../components/ui/input";
 import { Switch } from "../../components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
@@ -13,6 +14,7 @@ export const AdminUsers = () => {
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
   const [savingId, setSavingId] = useState(null);
+  const [sort, setSort] = useState({ field: null, dir: "asc" });
 
   const load = () => {
     api.get("/admin/users")
@@ -40,6 +42,14 @@ export const AdminUsers = () => {
   const filtered = q
     ? users.filter((u) => u.email.toLowerCase().includes(q) || (u.name || "").toLowerCase().includes(q))
     : users;
+  const visible = sortRows(filtered, sort, {
+    user: (u) => u.name || u.email,
+    joined: (u) => u.created_at || "",
+    orders: (u) => u.orders_count,
+    spent: (u) => u.total_spent,
+    points: (u) => u.points,
+    role: (u) => (u.is_super_admin ? 2 : 0) + (u.is_admin ? 1 : 0),
+  });
 
   if (loading) {
     return (
@@ -77,17 +87,17 @@ export const AdminUsers = () => {
         <Table data-testid="admin-users-table">
           <TableHeader>
             <TableRow>
-              <TableHead>User</TableHead>
-              <TableHead>Joined</TableHead>
-              <TableHead className="text-right">Orders</TableHead>
-              <TableHead className="text-right">Spent</TableHead>
-              <TableHead className="text-right">Points</TableHead>
-              <TableHead>Role</TableHead>
+              <SortableHead label="User" active={sort.field === "user"} dir={sort.dir} onClick={() => setSort((s) => toggleSort(s, "user"))} testid="users-sort-user" />
+              <SortableHead label="Joined" active={sort.field === "joined"} dir={sort.dir} onClick={() => setSort((s) => toggleSort(s, "joined"))} testid="users-sort-joined" />
+              <SortableHead label="Orders" className="text-right" active={sort.field === "orders"} dir={sort.dir} onClick={() => setSort((s) => toggleSort(s, "orders"))} testid="users-sort-orders" />
+              <SortableHead label="Spent" className="text-right" active={sort.field === "spent"} dir={sort.dir} onClick={() => setSort((s) => toggleSort(s, "spent"))} testid="users-sort-spent" />
+              <SortableHead label="Points" className="text-right" active={sort.field === "points"} dir={sort.dir} onClick={() => setSort((s) => toggleSort(s, "points"))} testid="users-sort-points" />
+              <SortableHead label="Role" active={sort.field === "role"} dir={sort.dir} onClick={() => setSort((s) => toggleSort(s, "role"))} testid="users-sort-role" />
               <TableHead className="text-right">Admin Access</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {filtered.map((u) => (
+            {visible.map((u) => (
               <TableRow key={u.user_id} data-testid={`admin-user-row-${u.email}`}>
                 <TableCell>
                   <p className="font-medium text-[#1A1A1A]">{u.name || "—"}</p>

@@ -1,7 +1,9 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, Minus, Upload, FlaskConical } from "lucide-react";
+import { Plus, Pencil, Trash2, Minus, Upload, FlaskConical, Search } from "lucide-react";
 import api from "../../lib/api";
+import { SortableHead, toggleSort, sortRows } from "../../components/SortableHead";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
@@ -73,6 +75,9 @@ export const AdminProducts = () => {
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(EMPTY);
   const [saving, setSaving] = useState(false);
+  const [search, setSearch] = useState("");
+  const [catFilter, setCatFilter] = useState("all");
+  const [sort, setSort] = useState({ field: null, dir: "asc" });
 
   const load = useCallback(() => {
     api.get("/products").then(({ data }) => setProducts(data)).catch(() => {});
@@ -161,28 +166,71 @@ export const AdminProducts = () => {
   const addTier = () => setForm((f) => ({ ...f, volume_tiers: [...f.volume_tiers, { min_qty: "", percent: "", _key: crypto.randomUUID() }] }));
   const removeTier = (idx) => setForm((f) => ({ ...f, volume_tiers: f.volume_tiers.filter((_, i) => i !== idx) }));
 
+  const q = search.trim().toLowerCase();
+  const categories = [...new Set(products.map((p) => p.category))].sort();
+  let visible = products;
+  if (q) visible = visible.filter((p) => `${p.name} ${p.dosage} ${p.category}`.toLowerCase().includes(q));
+  if (catFilter !== "all") visible = visible.filter((p) => p.category === catFilter);
+  visible = sortRows(visible, sort, {
+    name: (p) => p.name,
+    category: (p) => p.category,
+    price: (p) => p.price,
+    stock: (p) => p.stock_quantity ?? 0,
+    status: (p) => (p.in_stock ? 1 : 0),
+  });
+
   return (
     <div>
-      <div className="flex justify-end mb-6">
-        <Button data-testid="admin-add-product-button" onClick={openCreate} className="bg-[#8C7B6B] text-white hover:bg-[#75665A]">
-          <Plus className="w-4 h-4 mr-1" /> Add Product
-        </Button>
+      <div className="flex flex-col sm:flex-row gap-3 sm:items-center mb-6">
+        <div className="relative flex-1 max-w-sm">
+          <Search className="w-4 h-4 text-[#8C7B6B] absolute left-3 top-1/2 -translate-y-1/2" />
+          <Input
+            data-testid="admin-product-search-input"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search name, dosage or category…"
+            className="pl-9"
+          />
+        </div>
+        <Select value={catFilter} onValueChange={setCatFilter}>
+          <SelectTrigger data-testid="admin-product-category-filter" className="w-full sm:w-[210px] bg-white">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all" data-testid="admin-product-category-all">All categories</SelectItem>
+            {categories.map((c) => (
+              <SelectItem key={c} value={c} data-testid={`admin-product-category-${c}`}>{c}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <div className="sm:ml-auto">
+          <Button data-testid="admin-add-product-button" onClick={openCreate} className="bg-[#8C7B6B] text-white hover:bg-[#75665A]">
+            <Plus className="w-4 h-4 mr-1" /> Add Product
+          </Button>
+        </div>
       </div>
 
       <div className="border border-[#DDD7CF] rounded-lg bg-white overflow-x-auto">
         <Table data-testid="admin-products-table">
           <TableHeader>
             <TableRow>
-              <TableHead>Product</TableHead>
-              <TableHead>Category</TableHead>
-              <TableHead>Price</TableHead>
-              <TableHead>Inventory</TableHead>
-              <TableHead>Status</TableHead>
+              <SortableHead label="Product" active={sort.field === "name"} dir={sort.dir} onClick={() => setSort((s) => toggleSort(s, "name"))} testid="products-sort-name" />
+              <SortableHead label="Category" active={sort.field === "category"} dir={sort.dir} onClick={() => setSort((s) => toggleSort(s, "category"))} testid="products-sort-category" />
+              <SortableHead label="Price" active={sort.field === "price"} dir={sort.dir} onClick={() => setSort((s) => toggleSort(s, "price"))} testid="products-sort-price" />
+              <SortableHead label="Inventory" active={sort.field === "stock"} dir={sort.dir} onClick={() => setSort((s) => toggleSort(s, "stock"))} testid="products-sort-stock" />
+              <SortableHead label="Status" active={sort.field === "status"} dir={sort.dir} onClick={() => setSort((s) => toggleSort(s, "status"))} testid="products-sort-status" />
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {products.map((p) => (
+            {visible.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={6} className="text-center text-[#6E675F] py-10" data-testid="admin-no-products-match">
+                  No products match.
+                </TableCell>
+              </TableRow>
+            )}
+            {visible.map((p) => (
               <TableRow key={p.id} data-testid={`admin-product-row-${p.id}`}>
                 <TableCell>
                   <div className="flex items-center gap-3">

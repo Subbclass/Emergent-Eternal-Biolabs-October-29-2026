@@ -4,6 +4,7 @@ import { CheckCircle2, Truck, XCircle, PackageCheck, Pencil, Printer, Search } f
 import api from "../../lib/api";
 import { printShippingDocs } from "../../lib/printDocs";
 import { StatusBadge } from "../../components/StatusBadge";
+import { SortableHead } from "../../components/SortableHead";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
@@ -52,6 +53,11 @@ export const AdminOrders = () => {
   }, [filter, sort, q]);
 
   useEffect(() => { load(); }, [load]);
+
+  const sortField = sort.replace(/_(asc|desc)$/, "");
+  const sortDir = sort.endsWith("_asc") ? "asc" : "desc";
+  const headerSort = (field) =>
+    setSort(sortField === field ? `${field}_${sortDir === "asc" ? "desc" : "asc"}` : `${field}_asc`);
 
   const updateStatus = async (orderId, status) => {
     try {
@@ -150,6 +156,10 @@ export const AdminOrders = () => {
             <SelectItem value="date_asc" data-testid="admin-order-sort-date-asc">Oldest first</SelectItem>
             <SelectItem value="total_desc" data-testid="admin-order-sort-total-desc">Total: high to low</SelectItem>
             <SelectItem value="total_asc" data-testid="admin-order-sort-total-asc">Total: low to high</SelectItem>
+            <SelectItem value="order_asc" data-testid="admin-order-sort-order-asc">Order # A–Z</SelectItem>
+            <SelectItem value="order_desc" data-testid="admin-order-sort-order-desc">Order # Z–A</SelectItem>
+            <SelectItem value="status_asc" data-testid="admin-order-sort-status-asc">Status A–Z</SelectItem>
+            <SelectItem value="status_desc" data-testid="admin-order-sort-status-desc">Status Z–A</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -169,13 +179,13 @@ export const AdminOrders = () => {
           <Table data-testid="admin-orders-table">
             <TableHeader>
               <TableRow>
-                <TableHead>Order</TableHead>
-                <TableHead>Date</TableHead>
+                <SortableHead label="Order" active={sortField === "order"} dir={sortDir} onClick={() => headerSort("order")} testid="orders-sort-order" />
+                <SortableHead label="Date" active={sortField === "date"} dir={sortDir} onClick={() => headerSort("date")} testid="orders-sort-date" />
                 <TableHead>Match Sender Email</TableHead>
-                <TableHead>Match Amount</TableHead>
+                <SortableHead label="Match Amount" active={sortField === "total"} dir={sortDir} onClick={() => headerSort("total")} testid="orders-sort-amount" />
                 <TableHead>Items</TableHead>
                 <TableHead>Tracking</TableHead>
-                <TableHead>Status</TableHead>
+                <SortableHead label="Status" active={sortField === "status"} dir={sortDir} onClick={() => headerSort("status")} testid="orders-sort-status" />
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>

@@ -679,7 +679,9 @@ async def admin_orders(status: Optional[str] = None, q: Optional[str] = None, so
         rx = {"$regex": re.escape(q.strip()), "$options": "i"}
         query["$or"] = [{"order_number": rx}, {"email": rx}, {"customer_name": rx}, {"tracking_number": rx}]
     sort_map = {"date_desc": ("created_at", -1), "date_asc": ("created_at", 1),
-                "total_desc": ("total", -1), "total_asc": ("total", 1)}
+                "total_desc": ("total", -1), "total_asc": ("total", 1),
+                "order_asc": ("order_number", 1), "order_desc": ("order_number", -1),
+                "status_asc": ("status", 1), "status_desc": ("status", -1)}
     key, direction = sort_map.get(sort, ("created_at", -1))
     docs = await db.orders.find(query, {"_id": 0}).sort(key, direction).to_list(500)
     return [Order(**d) for d in docs]
