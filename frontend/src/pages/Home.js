@@ -105,6 +105,7 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [bestOpen, setBestOpen] = useState(true);
+  const [bundlesVisible, setBundlesVisible] = useState(false);
   const { addItem } = useCart();
 
   useEffect(() => {
@@ -112,6 +113,9 @@ export default function Home() {
       .then(({ data }) => setProducts(data))
       .catch(() => toast.error("Failed to load products"))
       .finally(() => setLoading(false));
+    api.get("/settings")
+      .then(({ data }) => setBundlesVisible(!!data.bundles_visible))
+      .catch(() => {});
   }, []);
 
   const handleAdd = (e, product) => {
@@ -227,7 +231,7 @@ export default function Home() {
         </section>
       )}
 
-      {!searching && category === "All" && (
+      {!searching && category === "All" && bundlesVisible && (
         <section className="max-w-7xl mx-auto px-6 lg:px-8 pb-12 sm:pb-16" data-testid="bundles-coming-soon">
           <div className="relative overflow-hidden rounded-lg border border-[#DDD7CF] bg-white px-6 py-7 sm:px-10 flex items-center gap-5 sm:gap-8">
             <div className="w-12 h-12 rounded-full bg-[#F6F1E7] border border-[#D4B36A]/40 flex items-center justify-center shrink-0">

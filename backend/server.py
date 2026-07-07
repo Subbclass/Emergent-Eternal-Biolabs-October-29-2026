@@ -12,6 +12,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 from typing import List, Optional
 from datetime import datetime, timezone, timedelta
+from emails import send_order_email
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -209,6 +210,7 @@ class StoreSettings(BaseModel):
     shipping_fee: float = 20.0
     under_construction: bool = False
     ship_from: str = ""
+    bundles_visible: bool = False
     rewards_enabled: bool = True
     rewards_earn_rate: float = 1.0
     rewards_redeem_rate: float = 100.0
@@ -653,6 +655,8 @@ async def create_order(body: OrderCreate, request: Request, user: User = Depends
     if points_used:
         await db.users.update_one({"user_id": user.user_id}, {"$inc": {"points": -points_used}})
     _last_order_at[user.user_id] = _time.time()
+    sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
+    send_order_email("placed", order.model_dump(), sdoc)
     return order
 
 @api_router.get("/orders/my", response_model=List[Order])
@@ -730,6 +734,9 @@ async def update_order_status(order_id: str, body: StatusUpdate, admin: User = D
                                       {"$inc": {"points": int(existing["rewards_points_used"])}})
     await db.orders.update_one({"id": order_id}, {"$set": update})
     doc = await db.orders.find_one({"id": order_id}, {"_id": 0})
+    if body.status in ("verified", "shipped") and prev != body.status:
+        sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
+        send_order_email(body.status, doc, sdoc)
     return Order(**doc)
 
 @api_router.put("/admin/orders/{order_id}/tracking", response_model=Order)
@@ -774,6 +781,78 @@ async def toggle_user_admin(user_id: str, body: AdminToggle, su: User = Depends(
         raise HTTPException(status_code=400, detail="You cannot change your own permissions")
     await db.users.update_one({"user_id": user_id}, {"$set": {"is_admin": body.is_admin}})
     return {"user_id": user_id, "is_admin": body.is_admin}
+
+
+# ---------- Stats (admin) ----------
+PAID_STATUSES = ["verified", "shipped", "completed"]
+
+async def _revenue_since(since_iso: Optional[str]):
+    match = {"status": {"$in": PAID_STATUSES}}
+    if since_iso:
+        match["created_at"] = {"$gte": since_iso}
+    rows = await db.orders.aggregate([
+        {"$match": match},
+        {"$group": {"_id": None, "revenue": {"$sum": "$total"}, "orders": {"$sum": 1}}},
+    ]).to_list(1)
+    if not rows:
+        return {"revenue": 0.0, "orders": 0}
+    return {"revenue": round(rows[0]["revenue"], 2), "orders": rows[0]["orders"]}
+
+@api_router.get("/admin/stats")
+async def admin_stats(admin: User = Depends(require_admin)):
+    now = datetime.now(timezone.utc)
+    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+    d7 = (now - timedelta(days=7)).isoformat()
+    d30 = (now - timedelta(days=30)).isoformat()
+
+    revenue = {
+        "today": await _revenue_since(today_start),
+        "week": await _revenue_since(d7),
+        "month": await _revenue_since(d30),
+        "all_time": await _revenue_since(None),
+    }
+    status_counts = {row["_id"]: row["count"] async for row in db.orders.aggregate(
+        [{"$group": {"_id": "$status", "count": {"$sum": 1}}}])}
+    month = revenue["month"]
+    aov = round(month["revenue"] / month["orders"], 2) if month["orders"] else 0.0
+
+    pts_rows = await db.users.aggregate([
+        {"$group": {"_id": None, "points": {"$sum": {"$ifNull": ["$points", 0]}}}}]).to_list(1)
+    points_outstanding = int(pts_rows[0]["points"]) if pts_rows else 0
+    _, _, redeem_rate = await rewards_config()
+    points_liability = round(points_outstanding / redeem_rate, 2) if redeem_rate else 0.0
+
+    top = await db.orders.aggregate([
+        {"$match": {"status": {"$in": PAID_STATUSES}, "created_at": {"$gte": d30}}},
+        {"$unwind": "$items"},
+        {"$group": {"_id": {"name": "$items.name", "dosage": "$items.dosage"},
+                    "units": {"$sum": "$items.quantity"},
+                    "revenue": {"$sum": {"$multiply": ["$items.price", "$items.quantity",
+                                {"$subtract": [1, {"$divide": [{"$ifNull": ["$items.discount_percent", 0]}, 100]}]}]}}}},
+        {"$sort": {"revenue": -1}}, {"$limit": 5},
+    ]).to_list(5)
+
+    customers_total = await db.users.count_documents({})
+    new_customers_30d = await db.users.count_documents({"created_at": {"$gte": d30}})
+    repeat_rows = await db.orders.aggregate([
+        {"$match": {"status": {"$in": PAID_STATUSES}}},
+        {"$group": {"_id": "$user_id", "n": {"$sum": 1}}},
+        {"$group": {"_id": None, "buyers": {"$sum": 1}, "repeat": {"$sum": {"$cond": [{"$gt": ["$n", 1]}, 1, 0]}}}},
+    ]).to_list(1)
+    buyers = repeat_rows[0]["buyers"] if repeat_rows else 0
+    repeat_rate = round(repeat_rows[0]["repeat"] / buyers * 100, 1) if buyers else 0.0
+
+    return {
+        "revenue": revenue,
+        "aov_30d": aov,
+        "status_counts": status_counts,
+        "pending_orders": status_counts.get("pending", 0),
+        "points": {"outstanding": points_outstanding, "liability": points_liability, "redeem_rate": redeem_rate},
+        "top_products_30d": [{"name": t["_id"]["name"], "dosage": t["_id"]["dosage"],
+                              "units": t["units"], "revenue": round(t["revenue"], 2)} for t in top],
+        "customers": {"total": customers_total, "new_30d": new_customers_30d,
+                      "buyers": buyers, "repeat_rate": repeat_rate},
+    }
 
 
 # ---------- Label PDFs (admin) ----------
@@ -854,6 +933,7 @@ DEFAULT_SETTINGS = {
     "shipping_fee": 20.0,
     "etransfer_steps": list(DEFAULT_ETRANSFER_STEPS),
     "ship_from": "",
+    "bundles_visible": False,
     "rewards_enabled": True,
     "rewards_earn_rate": 1.0,
     "rewards_redeem_rate": 100.0,

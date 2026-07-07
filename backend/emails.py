@@ -1,0 +1,136 @@
+import os
+import html
+import asyncio
+import logging
+import resend
+
+logger = logging.getLogger(__name__)
+
+
+def _money(v):
+    return f"${v:,.2f} CAD"
+
+
+def _wrap(title, inner):
+    return f"""<div style="background:#F7F5F2;padding:32px 16px;font-family:Arial,Helvetica,sans-serif;color:#1A1A1A;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #DDD7CF;border-radius:8px;">
+    <tr><td style="padding:24px 32px;border-bottom:2px solid #8C7B6B;">
+      <span style="font-size:18px;letter-spacing:4px;font-weight:bold;">ETERNAL BIOLABS</span>
+    </td></tr>
+    <tr><td style="padding:28px 32px;">
+      <h1 style="font-size:20px;margin:0 0 16px 0;">{title}</h1>
+      {inner}
+    </td></tr>
+    <tr><td style="padding:18px 32px;border-top:1px solid #DDD7CF;font-size:12px;color:#6E675F;">
+      All products are intended strictly for laboratory research purposes only and are not for human or veterinary use.
+    </td></tr>
+  </table>
+</div>"""
+
+
+def _items_table(order):
+    rows = "".join(
+        f"<tr><td style='padding:6px 0;border-bottom:1px solid #EFEBE6;'>{html.escape(i['name'])} "
+        f"<span style='color:#6E675F;'>{html.escape(i.get('dosage', '') or '')}</span></td>"
+        f"<td align='center' style='padding:6px 8px;border-bottom:1px solid #EFEBE6;'>×{i['quantity']}</td>"
+        f"<td align='right' style='padding:6px 0;border-bottom:1px solid #EFEBE6;'>{_money(i['price'] * i['quantity'])}</td></tr>"
+        for i in order.get("items", [])
+    )
+    extras = ""
+    if order.get("discount_amount"):
+        extras += f"<tr><td colspan='2' style='padding:6px 0;color:#2D6A4F;'>Bulk discounts</td><td align='right' style='padding:6px 0;color:#2D6A4F;'>−{_money(order['discount_amount'])}</td></tr>"
+    if order.get("rewards_discount"):
+        extras += f"<tr><td colspan='2' style='padding:6px 0;color:#8A6D2F;'>Rewards applied</td><td align='right' style='padding:6px 0;color:#8A6D2F;'>−{_money(order['rewards_discount'])}</td></tr>"
+    ship = order.get("shipping_fee", 0)
+    extras += f"<tr><td colspan='2' style='padding:6px 0;'>Shipping</td><td align='right' style='padding:6px 0;'>{_money(ship) if ship else 'FREE'}</td></tr>"
+    total = f"<tr><td colspan='2' style='padding:10px 0;font-weight:bold;border-top:1px solid #DDD7CF;'>Total</td><td align='right' style='padding:10px 0;font-weight:bold;border-top:1px solid #DDD7CF;'>{_money(order['total'])}</td></tr>"
+    return f"<table role='presentation' width='100%' cellpadding='0' cellspacing='0' style='font-size:14px;margin:16px 0;'>{rows}{extras}{total}</table>"
+
+
+def _steps_list(order, settings):
+    steps = settings.get("etransfer_steps") or []
+    values = {
+        "AMOUNT": _money(order["total"]),
+        "ETRANSFER_EMAIL": settings.get("etransfer_email", ""),
+        "RECIPIENT_NAME": settings.get("etransfer_name", ""),
+        "YOUR_EMAIL": order.get("email", ""),
+        "ORDER_NUMBER": order.get("order_number", ""),
+    }
+    items = []
+    for s in steps:
+        text = html.escape(s)
+        for k, v in values.items():
+            text = text.replace("{" + k + "}", f"<strong style='color:#6B5D50;'>{html.escape(str(v))}</strong>")
+        items.append(f"<li style='margin:0 0 10px 0;line-height:1.5;'>{text}</li>")
+    return "<ol style='padding-left:20px;margin:12px 0;font-size:14px;'>" + "".join(items) + "</ol>"
+
+
+def _address_block(order):
+    a = order.get("shipping_address")
+    if not a:
+        return ""
+    lines = [a.get("name", ""), a.get("line1", "")]
+    if a.get("line2"):
+        lines.append(a["line2"])
+    lines.append(f"{a.get('city', '')}, {a.get('province', '')} {a.get('postal_code', '')}")
+    body = "<br>".join(html.escape(l) for l in lines if l)
+    return (f"<div style='background:#F7F5F2;border:1px solid #DDD7CF;border-radius:6px;padding:14px 16px;"
+            f"font-size:13px;margin:16px 0;'><strong style='font-size:11px;letter-spacing:2px;color:#6E675F;'>SHIP TO</strong><br>{body}</div>")
+
+
+def _build(kind, order, settings):
+    num = order.get("order_number", "")
+    if kind == "placed":
+        subject = f"Order {num} received — how to pay by e-Transfer"
+        inner = (
+            f"<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'>Thanks for your order! It is <strong>pending</strong> until we receive your Interac e-Transfer.</p>"
+            + _items_table(order)
+            + "<h2 style='font-size:15px;margin:20px 0 6px 0;'>How to pay</h2>"
+            + _steps_list(order, settings)
+            + f"<p style='font-size:13px;color:#6E675F;line-height:1.6;'>{html.escape(settings.get('instructions', ''))}</p>"
+            + _address_block(order)
+        )
+    elif kind == "verified":
+        subject = f"Payment received — order {num} confirmed"
+        pts = order.get("points_earned") or 0
+        pts_html = (f"<p style='font-size:14px;color:#8A6D2F;margin:12px 0;'>You earned <strong>{pts} reward points</strong> "
+                    f"on this order — apply them on your next checkout.</p>") if pts else ""
+        inner = (
+            f"<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'>We've matched your e-Transfer and your order is <strong>confirmed</strong>. We're preparing it for shipment.</p>"
+            + _items_table(order) + pts_html + _address_block(order)
+        )
+    else:  # shipped
+        subject = f"Order {num} has shipped"
+        tracking = (order.get("tracking_number") or "").strip()
+        track_html = (f"<div style='background:#F6F1E7;border:1px solid #D4B36A;border-radius:6px;padding:14px 16px;margin:16px 0;'>"
+                      f"<span style='font-size:11px;letter-spacing:2px;color:#6E675F;'>TRACKING NUMBER</span><br>"
+                      f"<strong style='font-size:16px;'>{html.escape(tracking)}</strong></div>") if tracking else ""
+        inner = (
+            f"<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'>Your order is on its way.</p>"
+            + track_html + _items_table(order) + _address_block(order)
+        )
+    return subject, _wrap(subject, inner)
+
+
+def send_order_email(kind, order, settings):
+    """Fire-and-forget transactional email. No-op when RESEND_API_KEY is not configured."""
+    api_key = os.environ.get("RESEND_API_KEY", "").strip()
+    if not api_key:
+        logger.info(f"RESEND_API_KEY not set — skipping '{kind}' email for {order.get('order_number')}")
+        return
+    sender = os.environ.get("SENDER_EMAIL", "").strip() or "onboarding@resend.dev"
+    resend.api_key = api_key
+    to = order.get("email")
+    if not to:
+        return
+    subject, body = _build(kind, order, settings)
+    params = {"from": f"Eternal Biolabs <{sender}>", "to": [to], "subject": subject, "html": body}
+
+    async def _send():
+        try:
+            result = await asyncio.to_thread(resend.Emails.send, params)
+            logger.info(f"Sent '{kind}' email for {order.get('order_number')} to {to} (id={result.get('id')})")
+        except Exception as e:
+            logger.error(f"Email '{kind}' failed for {order.get('order_number')}: {e}")
+
+    asyncio.create_task(_send())

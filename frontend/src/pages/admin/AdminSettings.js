@@ -37,6 +37,7 @@ export const AdminSettings = () => {
       rewards_enabled: !!form.rewards_enabled,
       rewards_earn_rate: parseFloat(form.rewards_earn_rate) || 0,
       rewards_redeem_rate: parseFloat(form.rewards_redeem_rate) || 0,
+      bundles_visible: !!form.bundles_visible,
       etransfer_steps: form.etransfer_steps.map((s) => s.text.trim()).filter(Boolean),
       volume_discounts: form.volume_discounts
         .map((t) => ({ min_qty: parseInt(t.min_qty, 10) || 0, percent: parseFloat(t.percent) || 0 }))
@@ -173,6 +174,20 @@ export const AdminSettings = () => {
           <Button variant="outline" onClick={addTier} data-testid="add-volume-tier-button" className="mt-2">
             <Plus className="w-4 h-4 mr-1" /> Add Tier
           </Button>
+        </div>
+      </div>
+
+      <div className="border border-[#DDD7CF] rounded-lg bg-white p-8" data-testid="admin-storefront-settings">
+        <h2 className="font-display text-lg uppercase tracking-wide text-[#1A1A1A] mb-2">Storefront</h2>
+        <p className="text-sm text-[#6E675F] mb-6">Control which sections appear on the shop homepage.</p>
+        <div className="flex items-center gap-3">
+          <Switch
+            id="s-bundles"
+            data-testid="settings-bundles-visible"
+            checked={!!form.bundles_visible}
+            onCheckedChange={(v) => setForm((f) => ({ ...f, bundles_visible: v }))}
+          />
+          <Label htmlFor="s-bundles">Show "Bundles — Coming Soon" section on the homepage</Label>
         </div>
       </div>
 
