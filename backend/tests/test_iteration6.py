@@ -95,7 +95,7 @@ class TestOrderShipping:
         assert reta and reta["price"] == 120.0
         o = _place_order_or_skip({"items": [{"product_id": reta["id"], "quantity": 3}], "elapsed_ms": 3000})
         assert o["subtotal"] == 360.0
-        assert o["discount_percent"] == 5.0
+        assert o["items"][0]["discount_percent"] == 5.0
         assert o["discount_amount"] == 18.0
         assert o["shipping_fee"] == 0.0
         assert o["total"] == 342.0
@@ -110,13 +110,12 @@ VALID_ADDRESS = {"name": "Test Buyer", "line1": "123 Main St", "city": "Toronto"
 
 
 def _place_order_or_skip(payload):
-    """Place an order as the buyer, skipping the test on cooldown/rate-limit/Turnstile."""
-    import time
-    time.sleep(31)  # per-user order cooldown
+    """Place an order as the buyer, retrying on 429; skip only if Turnstile is armed."""
+    from _helpers import post_order_with_retry
     payload.setdefault("shipping_address", VALID_ADDRESS)
-    r = requests.post(f"{BASE}/api/orders", json=payload, headers=BUYER_H, timeout=20)
+    r = post_order_with_retry(f"{BASE}/api/orders", payload, headers=BUYER_H)
     if r.status_code == 429:
-        pytest.skip(f"Rate-limited: {r.text}")
+        pytest.skip(f"Rate-limited after retries: {r.text}")
     if r.status_code == 400 and "Human verification" in r.text:
         pytest.skip("Turnstile active — cannot place order")
     assert r.status_code == 200, r.text

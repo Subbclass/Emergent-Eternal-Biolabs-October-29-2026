@@ -12,6 +12,7 @@ import pytest
 import requests
 import pymongo
 from datetime import datetime, timezone
+from _helpers import post_order_with_retry
 
 from dotenv import load_dotenv
 load_dotenv("/app/frontend/.env")
@@ -429,13 +430,13 @@ class TestRewardsFlow:
 class TestOrderCreationTurnstile:
     def test_order_creation_blocked_without_turnstile(self):
         """TURNSTILE_SECRET_KEY IS configured, so submitting without a valid token must 400."""
-        r = requests.post(f"{API}/orders", headers=BUYER, json={
+        r = post_order_with_retry(f"{API}/orders", {
             "items": [{"product_id": "any", "quantity": 1}],
             "shipping_address": {"name": "Buyer", "line1": "1 St", "city": "Toronto",
                                  "province": "ON", "postal_code": "M5V 2T6", "country": "Canada"},
             "elapsed_ms": 5000,
             "company": "",
-        }, timeout=15)
+        }, headers=BUYER)
         # Expected: 400 human verification failed (guard order: honeypot/time OK first)
         assert r.status_code == 400
         detail = (r.json().get("detail") or "").lower()

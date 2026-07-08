@@ -15,6 +15,7 @@ import os
 import time
 import pytest
 import requests
+from _helpers import post_order_with_retry
 
 BASE_URL = os.environ.get("REACT_APP_BACKEND_URL", "https://biolabs-preview.preview.emergentagent.com").rstrip("/")
 API = f"{BASE_URL}/api"
@@ -148,11 +149,7 @@ def placed_order(initial_state):
         "elapsed_ms": 6000,
         "company": ""
     }
-    r = requests.post(f"{API}/orders", cookies=BUYER_COOKIE, json=payload, timeout=15)
-    if r.status_code == 429:
-        # Cooldown from a prior run — wait and retry once
-        time.sleep(32)
-        r = requests.post(f"{API}/orders", cookies=BUYER_COOKIE, json=payload, timeout=15)
+    r = post_order_with_retry(f"{API}/orders", payload, cookies=BUYER_COOKIE)
     assert r.status_code == 200, f"Place order failed: {r.status_code} {r.text}"
     order = r.json()
 

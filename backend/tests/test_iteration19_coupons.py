@@ -1,0 +1,449 @@
+"""Iteration 19 — Coupon system e2e:
+- Admin CRUD + validation
+- Public /coupons/validate
+- Order-with-coupon math (percent, fixed, max_uses lifecycle, rewards cap)
+- Analytics aggregation
+Requires TURNSTILE_SECRET_KEY blank in /app/backend/.env for order placement.
+"""
+import os
+import re
+import time
+import uuid
+import pytest
+import requests
+from pathlib import Path
+
+# --- Load env from /app/backend/.env (dotenv-style, cheap) ---
+ENV_PATH = Path("/app/backend/.env")
+_env = {}
+for line in ENV_PATH.read_text().splitlines():
+    if "=" in line and not line.strip().startswith("#"):
+        k, v = line.split("=", 1)
+        _env[k.strip()] = v.strip().strip('"')
+
+BASE_URL = "https://biolabs-preview.preview.emergentagent.com"
+ADMIN_TOKEN = _env.get("TEST_ADMIN_SESSION_TOKEN")
+SUPER_TOKEN = _env.get("TEST_SUPERADMIN_SESSION_TOKEN")
+BUYER_TOKEN = _env.get("TEST_BUYER_SESSION_TOKEN")
+
+from _helpers import post_order_with_retry  # noqa: E402
+
+pytestmark = pytest.mark.usefixtures("ensure_env")
+
+
+@pytest.fixture(scope="session")
+def ensure_env():
+    assert ADMIN_TOKEN and BUYER_TOKEN, "Test tokens missing in .env"
+    r = requests.get(f"{BASE_URL}/api/settings", timeout=10)
+    assert r.status_code == 200, "Backend not reachable"
+    yield
+
+
+@pytest.fixture
+def admin_h():
+    return {"Authorization": f"Bearer {ADMIN_TOKEN}"}
+
+
+@pytest.fixture
+def buyer_h():
+    return {"Authorization": f"Bearer {BUYER_TOKEN}"}
+
+
+# --- Test data cleanup registry ---
+_created_coupon_ids = []
+_created_order_ids = []
+
+
+def _register_coupon(cid):
+    _created_coupon_ids.append(cid)
+
+
+def _register_order(oid):
+    _created_order_ids.append(oid)
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _cleanup():
+    yield
+    admin_h = {"Authorization": f"Bearer {ADMIN_TOKEN}"}
+    # Cancel test orders
+    for oid in _created_order_ids:
+        try:
+            requests.put(f"{BASE_URL}/api/admin/orders/{oid}/status",
+                         headers=admin_h, json={"status": "cancelled"}, timeout=10)
+        except Exception:
+            pass
+    # Delete test coupons
+    for cid in _created_coupon_ids:
+        try:
+            requests.delete(f"{BASE_URL}/api/admin/coupons/{cid}", headers=admin_h, timeout=10)
+        except Exception:
+            pass
+    # Restore buyer points to 500
+    try:
+        from pymongo import MongoClient
+        MongoClient(_env["MONGO_URL"])[_env["DB_NAME"]].users.update_one(
+            {"email": "buyer.tester@example.com"}, {"$set": {"points": 500}})
+    except Exception:
+        pass
+
+
+def _rand(prefix="TEST"):
+    return f"{prefix}{uuid.uuid4().hex[:6].upper()}"
+
+
+# ---------- Admin CRUD + validation ----------
+
+class TestCouponAdminCRUD:
+    def test_create_percent_coupon(self, admin_h):
+        code = _rand("TESTPCT")
+        r = requests.post(f"{BASE_URL}/api/admin/coupons", headers=admin_h,
+                          json={"code": code, "discount_type": "percent",
+                                "discount_value": 10, "max_uses": 5}, timeout=10)
+        assert r.status_code == 200, r.text
+        d = r.json()
+        assert d["code"] == code
+        assert d["discount_type"] == "percent"
+        assert d["discount_value"] == 10
+        assert d["max_uses"] == 5
+        assert d["uses_count"] == 0
+        assert d["expires_at"] is None
+        assert d["created_by"] == "admin.tester@example.com"
+        _register_coupon(d["id"])
+
+    def test_create_fixed_coupon_with_expiry(self, admin_h):
+        code = _rand("TESTFIX")
+        future = "2099-01-01T00:00:00+00:00"
+        r = requests.post(f"{BASE_URL}/api/admin/coupons", headers=admin_h,
+                          json={"code": code, "discount_type": "fixed",
+                                "discount_value": 15, "expires_at": future}, timeout=10)
+        assert r.status_code == 200, r.text
+        d = r.json()
+        assert d["discount_type"] == "fixed"
+        assert d["discount_value"] == 15
+        assert d["expires_at"] is not None
+        _register_coupon(d["id"])
+
+    def test_auto_generated_code(self, admin_h):
+        r = requests.post(f"{BASE_URL}/api/admin/coupons", headers=admin_h,
+                          json={"discount_type": "percent", "discount_value": 5}, timeout=10)
+        assert r.status_code == 200, r.text
+        d = r.json()
+        assert re.match(r"^[A-Z0-9]{8}$", d["code"]), f"bad auto code: {d['code']}"
+        _register_coupon(d["id"])
+
+    def test_duplicate_code_rejected(self, admin_h):
+        code = _rand("TESTDUP")
+        r1 = requests.post(f"{BASE_URL}/api/admin/coupons", headers=admin_h,
+                           json={"code": code, "discount_type": "fixed", "discount_value": 5}, timeout=10)
+        assert r1.status_code == 200
+        _register_coupon(r1.json()["id"])
+        r2 = requests.post(f"{BASE_URL}/api/admin/coupons", headers=admin_h,
+                           json={"code": code, "discount_type": "fixed", "discount_value": 5}, timeout=10)
+        assert r2.status_code == 400
+        assert "already exists" in r2.json()["detail"].lower()
+
+    def test_percent_over_100_rejected(self, admin_h):
+        r = requests.post(f"{BASE_URL}/api/admin/coupons", headers=admin_h,
+                          json={"discount_type": "percent", "discount_value": 150}, timeout=10)
+        assert r.status_code == 400
+
+    def test_negative_value_rejected(self, admin_h):
+        r = requests.post(f"{BASE_URL}/api/admin/coupons", headers=admin_h,
+                          json={"discount_type": "fixed", "discount_value": -10}, timeout=10)
+        assert r.status_code == 400
+
+    def test_past_expiry_rejected(self, admin_h):
+        r = requests.post(f"{BASE_URL}/api/admin/coupons", headers=admin_h,
+                          json={"discount_type": "percent", "discount_value": 5,
+                                "expires_at": "2000-01-01T00:00:00+00:00"}, timeout=10)
+        assert r.status_code == 400
+
+    def test_zero_max_uses_rejected(self, admin_h):
+        r = requests.post(f"{BASE_URL}/api/admin/coupons", headers=admin_h,
+                          json={"discount_type": "percent", "discount_value": 5, "max_uses": 0}, timeout=10)
+        assert r.status_code == 400
+
+    def test_bad_code_chars_rejected(self, admin_h):
+        r = requests.post(f"{BASE_URL}/api/admin/coupons", headers=admin_h,
+                          json={"code": "bad code!", "discount_type": "percent",
+                                "discount_value": 5}, timeout=10)
+        assert r.status_code == 400
+
+    def test_non_admin_cannot_create(self, buyer_h):
+        r = requests.post(f"{BASE_URL}/api/admin/coupons", headers=buyer_h,
+                          json={"discount_type": "percent", "discount_value": 5}, timeout=10)
+        assert r.status_code == 403
+
+    def test_non_admin_cannot_list(self, buyer_h):
+        r = requests.get(f"{BASE_URL}/api/admin/coupons", headers=buyer_h, timeout=10)
+        assert r.status_code == 403
+
+    def test_list_returns_summary_and_status(self, admin_h):
+        r = requests.get(f"{BASE_URL}/api/admin/coupons", headers=admin_h, timeout=10)
+        assert r.status_code == 200
+        d = r.json()
+        assert "coupons" in d and "summary" in d
+        s = d["summary"]
+        for k in ("total", "unused", "live", "expired", "total_redemptions",
+                  "total_discount_given", "coupon_revenue"):
+            assert k in s, f"missing {k}"
+        # every coupon should have derived analytics fields
+        for c in d["coupons"]:
+            assert c["status"] in ("unused", "live", "expired")
+            for k in ("orders", "paid_orders", "discount_given", "revenue"):
+                assert k in c
+
+    def test_delete_unknown_coupon(self, admin_h):
+        r = requests.delete(f"{BASE_URL}/api/admin/coupons/does-not-exist", headers=admin_h, timeout=10)
+        assert r.status_code == 404
+
+    def test_non_admin_cannot_delete(self, buyer_h, admin_h):
+        # create one first
+        r = requests.post(f"{BASE_URL}/api/admin/coupons", headers=admin_h,
+                          json={"discount_type": "fixed", "discount_value": 1}, timeout=10)
+        cid = r.json()["id"]
+        _register_coupon(cid)
+        r2 = requests.delete(f"{BASE_URL}/api/admin/coupons/{cid}", headers=buyer_h, timeout=10)
+        assert r2.status_code == 403
+
+
+# ---------- /coupons/validate ----------
+
+class TestCouponValidate:
+    def test_valid_code(self, admin_h, buyer_h):
+        code = _rand("TESTVAL")
+        r = requests.post(f"{BASE_URL}/api/admin/coupons", headers=admin_h,
+                          json={"code": code, "discount_type": "percent",
+                                "discount_value": 25}, timeout=10)
+        _register_coupon(r.json()["id"])
+        # buyer validates
+        r2 = requests.post(f"{BASE_URL}/api/coupons/validate", headers=buyer_h,
+                           json={"code": code}, timeout=10)
+        assert r2.status_code == 200
+        d = r2.json()
+        assert d["valid"] is True
+        assert d["code"] == code
+        assert d["discount_type"] == "percent"
+        assert d["discount_value"] == 25
+
+    def test_case_insensitive(self, admin_h, buyer_h):
+        code = _rand("TESTCASE")
+        r = requests.post(f"{BASE_URL}/api/admin/coupons", headers=admin_h,
+                          json={"code": code, "discount_type": "fixed",
+                                "discount_value": 3}, timeout=10)
+        _register_coupon(r.json()["id"])
+        r2 = requests.post(f"{BASE_URL}/api/coupons/validate", headers=buyer_h,
+                           json={"code": code.lower()}, timeout=10)
+        assert r2.status_code == 200
+        assert r2.json()["code"] == code
+
+    def test_unknown_returns_404(self, buyer_h):
+        r = requests.post(f"{BASE_URL}/api/coupons/validate", headers=buyer_h,
+                          json={"code": "NEVERGENERATED123"}, timeout=10)
+        assert r.status_code == 404
+
+    def test_unauthenticated(self):
+        r = requests.post(f"{BASE_URL}/api/coupons/validate",
+                          json={"code": "ANY"}, timeout=10)
+        assert r.status_code == 401
+
+    def test_expired_by_date(self, admin_h, buyer_h):
+        # Insert directly with expired date (server rejects past dates in create)
+        from pymongo import MongoClient
+        db = MongoClient(_env["MONGO_URL"])[_env["DB_NAME"]]
+        code = _rand("TESTEXPD")
+        cid = str(uuid.uuid4())
+        db.coupons.insert_one({
+            "id": cid, "code": code, "discount_type": "percent", "discount_value": 10,
+            "max_uses": None, "expires_at": "2000-01-01T00:00:00+00:00",
+            "uses_count": 0, "created_at": "2024-01-01T00:00:00+00:00",
+            "created_by": "admin.tester@example.com"})
+        _register_coupon(cid)
+        r = requests.post(f"{BASE_URL}/api/coupons/validate", headers=buyer_h,
+                          json={"code": code}, timeout=10)
+        assert r.status_code == 400
+        assert "expired" in r.json()["detail"].lower()
+
+
+# ---------- Order-with-coupon math ----------
+
+# Simple product for math tests: pick lowest price so orders stay under free-shipping threshold ($300)
+def _pick_product():
+    r = requests.get(f"{BASE_URL}/api/products", timeout=10)
+    for p in r.json():
+        if p.get("price", 0) < 100 and p.get("stock", 1) > 0:
+            return p
+    return r.json()[0]
+
+
+def _base_shipping():
+    return {"name": "Test Buyer", "line1": "123 Test St", "city": "Toronto",
+            "province": "ON", "postal_code": "M5V 2N4", "country": "Canada",
+            "phone": "6135551212"}
+
+
+class TestCouponOrders:
+    def test_percent_coupon_applied_after_volume_discount(self, admin_h, buyer_h):
+        code = _rand("TESTPCT")
+        # 10% off
+        r = requests.post(f"{BASE_URL}/api/admin/coupons", headers=admin_h,
+                          json={"code": code, "discount_type": "percent",
+                                "discount_value": 10}, timeout=10)
+        _register_coupon(r.json()["id"])
+
+        prod = _pick_product()
+        qty = 2
+        payload = {"items": [{"product_id": prod["id"], "quantity": qty}],
+                   "shipping_address": _base_shipping(),
+                   "coupon_code": code, "elapsed_ms": 5000}
+        rr = post_order_with_retry(f"{BASE_URL}/api/orders", payload,
+                                    headers=buyer_h, timeout=20)
+        assert rr.status_code == 200, rr.text
+        o = rr.json()
+        _register_order(o["id"])
+
+        subtotal = prod["price"] * qty
+        merch = round(subtotal - o["discount_amount"], 2)
+        expected_coupon = round(merch * 0.10, 2)
+        assert o["coupon_code"] == code
+        assert o["coupon_discount"] == expected_coupon
+        expected_total = round(merch - expected_coupon - o["rewards_discount"] + o["shipping_fee"], 2)
+        assert o["total"] == expected_total, f"total {o['total']} != expected {expected_total}"
+
+    def test_fixed_coupon_capped_at_merch_total(self, admin_h, buyer_h):
+        time.sleep(32)  # respect per-user cooldown
+        # Coupon larger than order total to test cap
+        code = _rand("TESTBIG")
+        r = requests.post(f"{BASE_URL}/api/admin/coupons", headers=admin_h,
+                          json={"code": code, "discount_type": "fixed",
+                                "discount_value": 100000}, timeout=10)
+        _register_coupon(r.json()["id"])
+
+        prod = _pick_product()
+        payload = {"items": [{"product_id": prod["id"], "quantity": 1}],
+                   "shipping_address": _base_shipping(),
+                   "coupon_code": code, "elapsed_ms": 5000}
+        rr = post_order_with_retry(f"{BASE_URL}/api/orders", payload,
+                                    headers=buyer_h, timeout=20)
+        assert rr.status_code == 200, rr.text
+        o = rr.json()
+        _register_order(o["id"])
+
+        merch = round(prod["price"] - o["discount_amount"], 2)
+        assert o["coupon_discount"] == merch, f"coupon_discount {o['coupon_discount']} != merch {merch}"
+        # Merch fully covered; total = shipping only (rewards=0 since after_coupon=0)
+        assert o["total"] == round(o["shipping_fee"], 2)
+
+    def test_max_uses_lifecycle(self, admin_h, buyer_h):
+        time.sleep(32)
+        code = _rand("TESTONCE")
+        r = requests.post(f"{BASE_URL}/api/admin/coupons", headers=admin_h,
+                          json={"code": code, "discount_type": "fixed",
+                                "discount_value": 5, "max_uses": 1}, timeout=10)
+        cid = r.json()["id"]
+        _register_coupon(cid)
+
+        # Before use: unused
+        lst = requests.get(f"{BASE_URL}/api/admin/coupons", headers=admin_h, timeout=10).json()
+        c = next(c for c in lst["coupons"] if c["id"] == cid)
+        assert c["status"] == "unused", f"expected unused, got {c['status']}"
+
+        # First use — succeeds
+        prod = _pick_product()
+        payload = {"items": [{"product_id": prod["id"], "quantity": 1}],
+                   "shipping_address": _base_shipping(),
+                   "coupon_code": code, "elapsed_ms": 5000}
+        rr = post_order_with_retry(f"{BASE_URL}/api/orders", payload,
+                                    headers=buyer_h, timeout=20)
+        assert rr.status_code == 200, rr.text
+        o = rr.json()
+        _register_order(o["id"])
+        assert o["coupon_code"] == code
+        assert o["coupon_discount"] == 5.0
+
+        # After use: expired (uses_count 1 >= max_uses 1)
+        lst = requests.get(f"{BASE_URL}/api/admin/coupons", headers=admin_h, timeout=10).json()
+        c = next(c for c in lst["coupons"] if c["id"] == cid)
+        assert c["uses_count"] == 1
+        assert c["status"] == "expired", f"expected expired, got {c['status']}"
+
+        # Second use — rejected
+        time.sleep(32)
+        rr2 = post_order_with_retry(f"{BASE_URL}/api/orders", payload,
+                                     headers=buyer_h, timeout=20)
+        assert rr2.status_code == 400, rr2.text
+        assert "expired" in rr2.json()["detail"].lower() or "redeemed" in rr2.json()["detail"].lower()
+
+    def test_uses_count_and_status_flip_unused_to_live(self, admin_h, buyer_h):
+        time.sleep(32)
+        code = _rand("TESTLIVE")
+        r = requests.post(f"{BASE_URL}/api/admin/coupons", headers=admin_h,
+                          json={"code": code, "discount_type": "percent",
+                                "discount_value": 5, "max_uses": 3}, timeout=10)
+        _register_coupon(r.json()["id"])
+
+        prod = _pick_product()
+        payload = {"items": [{"product_id": prod["id"], "quantity": 1}],
+                   "shipping_address": _base_shipping(),
+                   "coupon_code": code, "elapsed_ms": 5000}
+        rr = post_order_with_retry(f"{BASE_URL}/api/orders", payload,
+                                    headers=buyer_h, timeout=20)
+        assert rr.status_code == 200
+        _register_order(rr.json()["id"])
+
+        lst = requests.get(f"{BASE_URL}/api/admin/coupons", headers=admin_h, timeout=10).json()
+        c = next(c for c in lst["coupons"] if c["code"] == code)
+        assert c["uses_count"] == 1
+        assert c["status"] == "live"
+
+    def test_rewards_cap_against_after_coupon(self, admin_h, buyer_h):
+        """Rewards redemption must be capped at (merch_total - coupon_discount)."""
+        time.sleep(32)
+        # Ensure buyer has plenty of points
+        from pymongo import MongoClient
+        db = MongoClient(_env["MONGO_URL"])[_env["DB_NAME"]]
+        db.users.update_one({"email": "buyer.tester@example.com"}, {"$set": {"points": 5000}})
+
+        code = _rand("TESTCAP")
+        # 50% off — makes cap significant
+        r = requests.post(f"{BASE_URL}/api/admin/coupons", headers=admin_h,
+                          json={"code": code, "discount_type": "percent",
+                                "discount_value": 50}, timeout=10)
+        _register_coupon(r.json()["id"])
+
+        prod = _pick_product()
+        payload = {"items": [{"product_id": prod["id"], "quantity": 1}],
+                   "shipping_address": _base_shipping(),
+                   "coupon_code": code, "redeem_points": True, "elapsed_ms": 5000}
+        rr = post_order_with_retry(f"{BASE_URL}/api/orders", payload,
+                                    headers=buyer_h, timeout=20)
+        assert rr.status_code == 200, rr.text
+        o = rr.json()
+        _register_order(o["id"])
+
+        merch = round(prod["price"] - o["discount_amount"], 2)
+        after_coupon = round(merch - o["coupon_discount"], 2)
+        # rewards_discount must be <= after_coupon (never exceed)
+        assert o["rewards_discount"] <= after_coupon + 0.005, \
+            f"rewards_discount {o['rewards_discount']} > after_coupon {after_coupon}"
+
+
+# ---------- Analytics ----------
+
+class TestCouponAnalytics:
+    def test_analytics_reflects_orders(self, admin_h):
+        """After the order tests above, /admin/coupons summary should include
+        the orders and discount_given from paid statuses only."""
+        r = requests.get(f"{BASE_URL}/api/admin/coupons", headers=admin_h, timeout=10).json()
+        s = r["summary"]
+        # We placed several orders; total_redemptions must be > 0
+        assert s["total_redemptions"] >= 1
+        assert s["total_discount_given"] >= 0
+        # Per-coupon fields present
+        for c in r["coupons"]:
+            assert c["orders"] >= 0
+            assert c["paid_orders"] >= 0
+            # revenue counts only paid statuses
+            if c["paid_orders"] == 0:
+                assert c["revenue"] == 0.0

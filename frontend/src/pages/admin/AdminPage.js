@@ -12,6 +12,7 @@ import { AdminSettings } from "./AdminSettings";
 import { AdminLabels } from "./AdminLabels";
 import { AdminUsers } from "./AdminUsers";
 import { AdminStats } from "./AdminStats";
+import { AdminCoupons } from "./AdminCoupons";
 import { Seo } from "../../components/Seo";
 
 function SiteModeToggle() {
@@ -96,6 +97,7 @@ export default function AdminPage() {
           <TabsTrigger value="stats" data-testid="admin-tab-stats">Stats</TabsTrigger>
           <TabsTrigger value="products" data-testid="admin-tab-products">Products</TabsTrigger>
           <TabsTrigger value="users" data-testid="admin-tab-users">Users</TabsTrigger>
+          <TabsTrigger value="coupons" data-testid="admin-tab-coupons">Coupons</TabsTrigger>
           <TabsTrigger value="labels" data-testid="admin-tab-labels">Labels</TabsTrigger>
           <TabsTrigger value="settings" data-testid="admin-tab-settings">Settings</TabsTrigger>
         </TabsList>
@@ -103,6 +105,7 @@ export default function AdminPage() {
         <TabsContent value="stats"><AdminStats /></TabsContent>
         <TabsContent value="products"><AdminProducts /></TabsContent>
         <TabsContent value="users"><AdminUsers /></TabsContent>
+        <TabsContent value="coupons"><AdminCoupons /></TabsContent>
         <TabsContent value="labels"><AdminLabels /></TabsContent>
         <TabsContent value="settings"><AdminSettings /></TabsContent>
       </Tabs>

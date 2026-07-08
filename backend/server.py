@@ -237,6 +237,7 @@ class OrderCreate(BaseModel):
     items: List[OrderItemIn]
     shipping_address: ShippingAddress
     redeem_points: bool = False
+    coupon_code: Optional[str] = None
     turnstile_token: Optional[str] = None
     elapsed_ms: Optional[int] = None
     company: Optional[str] = ""  # honeypot: must stay empty
@@ -262,6 +263,8 @@ class Order(BaseModel):
     rewards_discount: float = 0.0
     rewards_points_used: int = 0
     points_earned: int = 0
+    coupon_code: Optional[str] = None
+    coupon_discount: float = 0.0
     shipping_fee: float = 0.0
     total: float
     status: str = "pending"
@@ -615,6 +618,169 @@ async def update_settings(body: StoreSettings, admin: User = Depends(require_adm
     return body
 
 
+# ---------- Coupons ----------
+import secrets
+
+COUPON_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+COUPON_CODE_RE = re.compile(r"^[A-Z0-9\-]{3,24}$")
+
+class CouponCreate(BaseModel):
+    code: Optional[str] = None
+    discount_type: str
+    discount_value: float
+    max_uses: Optional[int] = None
+    expires_at: Optional[str] = None
+
+class Coupon(BaseModel):
+    id: str
+    code: str
+    discount_type: str
+    discount_value: float
+    max_uses: Optional[int] = None
+    expires_at: Optional[str] = None
+    uses_count: int = 0
+    created_at: str
+    created_by: str = ""
+
+class CouponValidateIn(BaseModel):
+    code: str
+
+
+def _parse_expiry(value: str) -> datetime:
+    try:
+        exp = datetime.fromisoformat(value)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid expiry date")
+    if exp.tzinfo is None:
+        exp = exp.replace(tzinfo=timezone.utc)
+    return exp
+
+
+def coupon_status(c: dict) -> str:
+    if c.get("expires_at") and _parse_expiry(c["expires_at"]) < datetime.now(timezone.utc):
+        return "expired"
+    if c.get("max_uses") and c.get("uses_count", 0) >= c["max_uses"]:
+        return "expired"
+    return "unused" if c.get("uses_count", 0) == 0 else "live"
+
+
+async def get_active_coupon(code: str) -> dict:
+    normalized = (code or "").strip().upper()
+    if not normalized:
+        raise HTTPException(status_code=400, detail="Enter a coupon code")
+    c = await db.coupons.find_one({"code": normalized}, {"_id": 0})
+    if not c:
+        raise HTTPException(status_code=404, detail="Coupon code not found")
+    if coupon_status(c) == "expired":
+        raise HTTPException(status_code=400, detail="This coupon has expired")
+    return c
+
+
+def coupon_discount_for(c: dict, merch_total: float) -> float:
+    if c["discount_type"] == "percent":
+        return round(merch_total * c["discount_value"] / 100, 2)
+    return round(min(c["discount_value"], merch_total), 2)
+
+
+async def claim_coupon_use(coupon: dict) -> None:
+    query = {"id": coupon["id"]}
+    if coupon.get("max_uses"):
+        query["uses_count"] = {"$lt": coupon["max_uses"]}
+    result = await db.coupons.update_one(query, {"$inc": {"uses_count": 1}})
+    if result.modified_count == 0:
+        raise HTTPException(status_code=400, detail="This coupon has been fully redeemed")
+
+
+@api_router.post("/coupons/validate")
+async def validate_coupon(body: CouponValidateIn, user: User = Depends(get_current_user)):
+    c = await get_active_coupon(body.code)
+    return {"valid": True, "code": c["code"], "discount_type": c["discount_type"],
+            "discount_value": c["discount_value"]}
+
+
+def _validate_coupon_terms(body: CouponCreate):
+    if body.discount_type not in ("percent", "fixed"):
+        raise HTTPException(status_code=400, detail="Discount type must be 'percent' or 'fixed'")
+    if body.discount_value <= 0:
+        raise HTTPException(status_code=400, detail="Discount value must be greater than 0")
+    if body.discount_type == "percent" and body.discount_value > 100:
+        raise HTTPException(status_code=400, detail="Percent discount cannot exceed 100")
+    if body.max_uses is not None and body.max_uses <= 0:
+        raise HTTPException(status_code=400, detail="Max uses must be at least 1")
+    if body.expires_at and _parse_expiry(body.expires_at) < datetime.now(timezone.utc):
+        raise HTTPException(status_code=400, detail="Expiry date must be in the future")
+
+
+@api_router.post("/admin/coupons", response_model=Coupon)
+async def create_coupon(body: CouponCreate, admin: User = Depends(require_admin)):
+    _validate_coupon_terms(body)
+    code = (body.code or "").strip().upper()
+    if code and not COUPON_CODE_RE.match(code):
+        raise HTTPException(status_code=400, detail="Codes must be 3-24 letters, numbers or dashes")
+    if not code:
+        code = "".join(secrets.choice(COUPON_CODE_ALPHABET) for _ in range(8))
+    if await db.coupons.find_one({"code": code}):
+        raise HTTPException(status_code=400, detail=f"Coupon code {code} already exists")
+    coupon = Coupon(
+        id=str(uuid.uuid4()), code=code,
+        discount_type=body.discount_type, discount_value=body.discount_value,
+        max_uses=body.max_uses,
+        expires_at=_parse_expiry(body.expires_at).isoformat() if body.expires_at else None,
+        uses_count=0, created_at=datetime.now(timezone.utc).isoformat(), created_by=admin.email)
+    await db.coupons.insert_one(coupon.model_dump())
+    return coupon
+
+
+COUPON_PAID_STATUSES = ["verified", "shipped", "completed"]
+
+async def _coupon_order_stats() -> dict:
+    stats = {}
+    async for row in db.orders.aggregate([
+        {"$match": {"coupon_code": {"$nin": [None, ""]}}},
+        {"$group": {"_id": "$coupon_code",
+                    "orders": {"$sum": 1},
+                    "discount_given": {"$sum": {"$ifNull": ["$coupon_discount", 0]}},
+                    "paid_orders": {"$sum": {"$cond": [{"$in": ["$status", COUPON_PAID_STATUSES]}, 1, 0]}},
+                    "revenue": {"$sum": {"$cond": [{"$in": ["$status", COUPON_PAID_STATUSES]}, "$total", 0]}}}},
+    ]):
+        stats[row["_id"]] = row
+    return stats
+
+
+@api_router.get("/admin/coupons")
+async def list_coupons(admin: User = Depends(require_admin)):
+    docs = await db.coupons.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    stats = await _coupon_order_stats()
+    counts = {"unused": 0, "live": 0, "expired": 0}
+    total_discount, total_revenue, total_redemptions = 0.0, 0.0, 0
+    coupons = []
+    for c in docs:
+        st = coupon_status(c)
+        counts[st] += 1
+        s = stats.get(c["code"], {})
+        discount_given = round(s.get("discount_given", 0.0), 2)
+        revenue = round(s.get("revenue", 0.0), 2)
+        total_discount += discount_given
+        total_revenue += revenue
+        total_redemptions += c.get("uses_count", 0)
+        coupons.append({**c, "status": st, "orders": s.get("orders", 0),
+                        "paid_orders": s.get("paid_orders", 0),
+                        "discount_given": discount_given, "revenue": revenue})
+    return {"coupons": coupons,
+            "summary": {"total": len(docs), **counts,
+                        "total_redemptions": total_redemptions,
+                        "total_discount_given": round(total_discount, 2),
+                        "coupon_revenue": round(total_revenue, 2)}}
+
+
+@api_router.delete("/admin/coupons/{coupon_id}")
+async def delete_coupon(coupon_id: str, admin: User = Depends(require_admin)):
+    result = await db.coupons.delete_one({"id": coupon_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Coupon not found")
+    return {"deleted": True}
+
+
 # ---------- Orders ----------
 def _check_bot_signals(body: OrderCreate):
     if not body.items:
@@ -696,17 +862,24 @@ async def create_order(body: OrderCreate, request: Request, user: User = Depends
     shipping_address = validate_shipping_address(body.shipping_address)
     items, subtotal, discount_amount = await build_order_items(body.items)
     merch_total = round(subtotal - discount_amount, 2)
+    coupon, coupon_discount = None, 0.0
+    if body.coupon_code and body.coupon_code.strip():
+        coupon = await get_active_coupon(body.coupon_code)
+        coupon_discount = coupon_discount_for(coupon, merch_total)
+    after_coupon = round(merch_total - coupon_discount, 2)
     rewards_discount, points_used = 0.0, 0
     if body.redeem_points:
         enabled, _, redeem_rate = await rewards_config()
         if enabled and redeem_rate > 0:
             udoc = await db.users.find_one({"user_id": user.user_id}, {"_id": 0, "points": 1}) or {}
             pts = int(udoc.get("points") or 0)
-            rewards_discount = round(min(pts / redeem_rate, merch_total), 2)
+            rewards_discount = round(min(pts / redeem_rate, after_coupon), 2)
             points_used = int(round(rewards_discount * redeem_rate))
             if points_used <= 0:
                 rewards_discount, points_used = 0.0, 0
     shipping = await shipping_for(merch_total)
+    if coupon:
+        await claim_coupon_use(coupon)
     order = Order(
         id=str(uuid.uuid4()),
         order_number=f"SP-{uuid.uuid4().hex[:6].upper()}",
@@ -714,8 +887,9 @@ async def create_order(body: OrderCreate, request: Request, user: User = Depends
         items=items, subtotal=subtotal,
         discount_percent=0.0, discount_amount=discount_amount,
         rewards_discount=rewards_discount, rewards_points_used=points_used,
+        coupon_code=coupon["code"] if coupon else None, coupon_discount=coupon_discount,
         shipping_fee=shipping,
-        total=round(merch_total - rewards_discount + shipping, 2), status="pending",
+        total=round(after_coupon - rewards_discount + shipping, 2), status="pending",
         shipping_address=shipping_address,
         created_at=datetime.now(timezone.utc).isoformat()
     )

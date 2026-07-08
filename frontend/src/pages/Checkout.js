@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Mail, ShieldCheck, ArrowRight, Gift } from "lucide-react";
+import { Mail, ShieldCheck, ArrowRight, Gift, Ticket, X } from "lucide-react";
 import { Turnstile } from "@marsidev/react-turnstile";
 import { toast } from "sonner";
 import api from "../lib/api";
@@ -30,6 +30,9 @@ export default function Checkout() {
   const [honeypot, setHoneypot] = useState("");
   const [address, setAddress] = useState(loadSavedAddress);
   const [redeem, setRedeem] = useState(false);
+  const [couponInput, setCouponInput] = useState("");
+  const [coupon, setCoupon] = useState(null);
+  const [applyingCoupon, setApplyingCoupon] = useState(false);
   const mountedAt = useRef(Date.now());
   const navigate = useNavigate();
 
@@ -41,11 +44,33 @@ export default function Checkout() {
     if (user?.name) setAddress((a) => (a.name ? a : { ...a, name: user.name }));
   }, [user]);
 
+  const couponDiscount = coupon
+    ? +(coupon.discount_type === "percent"
+        ? (merchTotal * coupon.discount_value) / 100
+        : Math.min(coupon.discount_value, merchTotal)).toFixed(2)
+    : 0;
+  const afterCoupon = +(merchTotal - couponDiscount).toFixed(2);
   const redeemRate = settings?.rewards_redeem_rate || 100;
   const rewardsAvailable = !!settings?.rewards_enabled && (user?.points || 0) > 0;
-  const rewardsValue = rewardsAvailable ? +Math.min(user.points / redeemRate, merchTotal).toFixed(2) : 0;
+  const rewardsValue = rewardsAvailable ? +Math.min(user.points / redeemRate, afterCoupon).toFixed(2) : 0;
   const rewardsApplied = redeem && rewardsValue > 0 ? rewardsValue : 0;
-  const payTotal = +(total - rewardsApplied).toFixed(2);
+  const payTotal = +(total - couponDiscount - rewardsApplied).toFixed(2);
+
+  const applyCoupon = async () => {
+    const code = couponInput.trim();
+    if (!code) return;
+    setApplyingCoupon(true);
+    try {
+      const { data } = await api.post("/coupons/validate", { code });
+      setCoupon(data);
+      setCouponInput("");
+      toast.success(`Coupon ${data.code} applied`);
+    } catch (e) {
+      toast.error(e.response?.data?.detail || "Invalid coupon code");
+    } finally {
+      setApplyingCoupon(false);
+    }
+  };
 
   const placeOrder = async () => {
     const addressError = validateShippingAddress(address);
@@ -64,6 +89,7 @@ export default function Checkout() {
         items: items.map((i) => ({ product_id: i.product_id, quantity: i.quantity })),
         shipping_address: shippingAddress,
         redeem_points: redeem,
+        coupon_code: coupon?.code || null,
         turnstile_token: captchaToken,
         elapsed_ms: Date.now() - mountedAt.current,
         company: honeypot,
@@ -162,6 +188,42 @@ export default function Checkout() {
               ))}
             </div>
 
+            <div className="mt-5" data-testid="coupon-box">
+              {coupon ? (
+                <div className="flex items-center justify-between bg-[#EAF2EC] border border-[#2D6A4F]/30 rounded-lg px-4 py-3">
+                  <span className="text-sm text-[#1A1A1A] flex items-center gap-2 min-w-0">
+                    <Ticket className="w-4 h-4 text-[#2D6A4F] shrink-0" />
+                    <strong data-testid="applied-coupon-code">{coupon.code}</strong>
+                    <span className="text-[#2D6A4F] truncate">
+                      ({coupon.discount_type === "percent" ? `${coupon.discount_value}% off` : `$${coupon.discount_value.toFixed(2)} off`})
+                    </span>
+                  </span>
+                  <button data-testid="remove-coupon-button" onClick={() => setCoupon(null)} className="text-[#6E675F] hover:text-[#1A1A1A] shrink-0" aria-label="Remove coupon">
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              ) : (
+                <div className="flex gap-2">
+                  <input
+                    data-testid="coupon-code-input"
+                    value={couponInput}
+                    onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                    onKeyDown={(e) => e.key === "Enter" && applyCoupon()}
+                    placeholder="Coupon code"
+                    className="flex-1 min-w-0 border border-[#DDD7CF] rounded-lg px-4 py-2.5 text-sm uppercase tracking-wide focus:outline-none focus:border-[#8C7B6B] bg-white"
+                  />
+                  <button
+                    data-testid="apply-coupon-button"
+                    onClick={applyCoupon}
+                    disabled={applyingCoupon || !couponInput.trim()}
+                    className="text-xs tracking-[0.15em] uppercase font-semibold text-[#8C7B6B] border border-[#8C7B6B] rounded-lg px-4 hover:bg-[#8C7B6B] hover:text-white transition-colors disabled:opacity-50"
+                  >
+                    {applyingCoupon ? "…" : "Apply"}
+                  </button>
+                </div>
+              )}
+            </div>
+
             {rewardsAvailable && rewardsValue > 0 && (
               <label className="mt-5 flex items-start gap-3 bg-[#F6F1E7] border border-[#D4B36A]/50 rounded-lg px-4 py-3 cursor-pointer" data-testid="rewards-redeem-box">
                 <input
@@ -187,6 +249,12 @@ export default function Checkout() {
                 <div className="flex justify-between text-sm" data-testid="checkout-discount-row">
                   <span className="text-[#2D6A4F] font-medium">Bulk discounts</span>
                   <span className="text-[#2D6A4F] font-medium" data-testid="checkout-discount-amount">−${discountAmount.toFixed(2)}</span>
+                </div>
+              )}
+              {couponDiscount > 0 && (
+                <div className="flex justify-between text-sm" data-testid="checkout-coupon-row">
+                  <span className="text-[#2D6A4F] font-medium">Coupon ({coupon.code})</span>
+                  <span className="text-[#2D6A4F] font-medium" data-testid="checkout-coupon-amount">−${couponDiscount.toFixed(2)}</span>
                 </div>
               )}
               {rewardsApplied > 0 && (

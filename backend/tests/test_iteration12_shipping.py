@@ -13,6 +13,7 @@ API = f"{BASE_URL}/api"
 
 from dotenv import load_dotenv
 load_dotenv("/app/backend/.env")
+from _helpers import post_order_with_retry
 BUYER_TOKEN = os.environ["TEST_BUYER_SESSION_TOKEN"]
 ADMIN_TOKEN = os.environ["TEST_ADMIN_SESSION_TOKEN"]
 
@@ -79,7 +80,7 @@ class TestShippingAddressValidation:
     def test_empty_city_returns_400(self, product_id):
         addr = dict(VALID_ADDRESS)
         addr["city"] = ""
-        r = requests.post(f"{API}/orders", headers=BUYER_HEADERS, json=_payload(product_id, addr), timeout=15)
+        r = post_order_with_retry(f"{API}/orders", _payload(product_id, addr), headers=BUYER_HEADERS)
         assert r.status_code == 400, f"Expected 400, got {r.status_code}: {r.text}"
         detail = r.json().get("detail", "")
         assert "complete your shipping address" in detail.lower(), f"Unexpected detail: {detail}"
@@ -87,7 +88,7 @@ class TestShippingAddressValidation:
     def test_invalid_postal_12345_returns_400(self, product_id):
         addr = dict(VALID_ADDRESS)
         addr["postal_code"] = "12345"
-        r = requests.post(f"{API}/orders", headers=BUYER_HEADERS, json=_payload(product_id, addr), timeout=15)
+        r = post_order_with_retry(f"{API}/orders", _payload(product_id, addr), headers=BUYER_HEADERS)
         assert r.status_code == 400, f"Expected 400, got {r.status_code}: {r.text}"
         detail = r.json().get("detail", "")
         assert "valid canadian postal code" in detail.lower(), f"Unexpected detail: {detail}"
@@ -95,13 +96,13 @@ class TestShippingAddressValidation:
     def test_missing_shipping_address_returns_422(self, product_id):
         body = _payload(product_id)
         body.pop("shipping_address")
-        r = requests.post(f"{API}/orders", headers=BUYER_HEADERS, json=body, timeout=15)
+        r = post_order_with_retry(f"{API}/orders", body, headers=BUYER_HEADERS)
         assert r.status_code == 422, f"Expected 422, got {r.status_code}: {r.text}"
 
     def test_empty_name_returns_400(self, product_id):
         addr = dict(VALID_ADDRESS)
         addr["name"] = ""
-        r = requests.post(f"{API}/orders", headers=BUYER_HEADERS, json=_payload(product_id, addr), timeout=15)
+        r = post_order_with_retry(f"{API}/orders", _payload(product_id, addr), headers=BUYER_HEADERS)
         assert r.status_code == 400
         assert "complete your shipping address" in r.json().get("detail", "").lower()
 
@@ -130,7 +131,7 @@ class TestValidOrderCreation:
         addr["postal_code"] = "m5v 2t6"  # lowercase - should be normalized
         payload = _payload(product_id, addr)
 
-        r = requests.post(f"{API}/orders", headers=BUYER_HEADERS, json=payload, timeout=15)
+        r = post_order_with_retry(f"{API}/orders", payload, headers=BUYER_HEADERS)
         assert r.status_code == 200, f"Expected 200, got {r.status_code}: {r.text}"
         order = r.json()
         cleanup_created_orders.append(order["id"])

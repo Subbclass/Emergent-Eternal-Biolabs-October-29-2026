@@ -1,0 +1,240 @@
+import { useState, useEffect } from "react";
+import { toast } from "sonner";
+import { Ticket, Plus, Trash2, RefreshCw } from "lucide-react";
+import api from "../../lib/api";
+import { Input } from "../../components/ui/input";
+import { Button } from "../../components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
+
+const money = (v) => `$${(v ?? 0).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+const STATUS_STYLES = {
+  unused: "bg-[#F7F5F2] text-[#6E675F] border-[#DDD7CF]",
+  live: "bg-[#EAF2EC] text-[#2D6A4F] border-[#2D6A4F]/30",
+  expired: "bg-[#FBEAEA] text-[#B42318] border-[#B42318]/30",
+};
+
+const EMPTY_FORM = { code: "", discount_type: "percent", discount_value: "", max_uses: "", expires_at: "" };
+
+function SummaryCard({ label, value, sub, testid }) {
+  return (
+    <div className="border border-[#DDD7CF] rounded-lg bg-white p-5" data-testid={testid}>
+      <p className="text-[10px] tracking-[0.2em] uppercase font-semibold text-[#6E675F]">{label}</p>
+      <p className="text-2xl font-medium text-[#1A1A1A] mt-1.5">{value}</p>
+      {sub && <p className="text-xs text-[#6E675F] mt-1">{sub}</p>}
+    </div>
+  );
+}
+
+function CouponForm({ onCreated }) {
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [saving, setSaving] = useState(false);
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+
+  const submit = async () => {
+    const value = parseFloat(form.discount_value);
+    if (!value || value <= 0) {
+      toast.error("Enter a discount value greater than 0");
+      return;
+    }
+    setSaving(true);
+    try {
+      const { data } = await api.post("/admin/coupons", {
+        code: form.code.trim() || null,
+        discount_type: form.discount_type,
+        discount_value: value,
+        max_uses: form.max_uses ? parseInt(form.max_uses, 10) : null,
+        expires_at: form.expires_at ? new Date(form.expires_at).toISOString() : null,
+      });
+      toast.success(`Coupon ${data.code} created`);
+      setForm(EMPTY_FORM);
+      onCreated();
+    } catch (e) {
+      toast.error(e.response?.data?.detail || "Failed to create coupon");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="border border-[#DDD7CF] rounded-lg bg-white p-6 mb-8" data-testid="coupon-create-form">
+      <p className="text-xs tracking-[0.2em] uppercase font-semibold text-[#6E675F] mb-4 flex items-center gap-2">
+        <Plus className="w-4 h-4" /> Generate a Coupon
+      </p>
+      <div className="grid grid-cols-2 lg:grid-cols-6 gap-4 items-end">
+        <div className="col-span-2 lg:col-span-1">
+          <label className="text-xs text-[#6E675F] block mb-1.5">Code (blank = auto)</label>
+          <Input data-testid="coupon-form-code" value={form.code} onChange={(e) => setForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))} placeholder="SUMMER20" className="uppercase" />
+        </div>
+        <div>
+          <label className="text-xs text-[#6E675F] block mb-1.5">Type</label>
+          <select
+            data-testid="coupon-form-type"
+            value={form.discount_type}
+            onChange={set("discount_type")}
+            className="w-full h-9 border border-input rounded-md px-3 text-sm bg-white focus:outline-none focus:border-[#8C7B6B]"
+          >
+            <option value="percent">% off</option>
+            <option value="fixed">$ off</option>
+          </select>
+        </div>
+        <div>
+          <label className="text-xs text-[#6E675F] block mb-1.5">{form.discount_type === "percent" ? "Percent" : "Amount ($)"}</label>
+          <Input data-testid="coupon-form-value" type="number" min="0" step="0.01" value={form.discount_value} onChange={set("discount_value")} placeholder={form.discount_type === "percent" ? "10" : "25.00"} />
+        </div>
+        <div>
+          <label className="text-xs text-[#6E675F] block mb-1.5">Max uses (blank = ∞)</label>
+          <Input data-testid="coupon-form-max-uses" type="number" min="1" step="1" value={form.max_uses} onChange={set("max_uses")} placeholder="Unlimited" />
+        </div>
+        <div>
+          <label className="text-xs text-[#6E675F] block mb-1.5">Expires (blank = never)</label>
+          <Input data-testid="coupon-form-expires" type="datetime-local" value={form.expires_at} onChange={set("expires_at")} />
+        </div>
+        <Button data-testid="coupon-form-submit" onClick={submit} disabled={saving} className="bg-[#8C7B6B] text-white hover:bg-[#75665A]">
+          {saving ? "Creating…" : "Create Coupon"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+export const AdminCoupons = () => {
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState("all");
+  const [deletingId, setDeletingId] = useState(null);
+
+  const load = () => {
+    api.get("/admin/coupons")
+      .then(({ data }) => setData(data))
+      .catch(() => toast.error("Failed to load coupons"))
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(load, []);
+
+  const remove = async (c) => {
+    if (!window.confirm(`Delete coupon ${c.code}? Customers will no longer be able to use it.`)) return;
+    setDeletingId(c.id);
+    try {
+      await api.delete(`/admin/coupons/${c.id}`);
+      toast.success(`Coupon ${c.code} deleted`);
+      load();
+    } catch (e) {
+      toast.error(e.response?.data?.detail || "Failed to delete coupon");
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  if (loading || !data) {
+    return (
+      <div className="flex justify-center py-20">
+        <div className="w-8 h-8 border-2 border-[#8C7B6B] border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  const { coupons, summary } = data;
+  const visible = filter === "all" ? coupons : coupons.filter((c) => c.status === filter);
+  const filters = [
+    { key: "all", label: `All (${summary.total})` },
+    { key: "unused", label: `Unused (${summary.unused})` },
+    { key: "live", label: `Live (${summary.live})` },
+    { key: "expired", label: `Expired (${summary.expired})` },
+  ];
+
+  return (
+    <div data-testid="admin-coupons-section">
+      <div className="flex items-center justify-between mb-5">
+        <p className="text-xs tracking-[0.2em] uppercase font-semibold text-[#6E675F] flex items-center gap-2">
+          <Ticket className="w-4 h-4" /> Coupon Codes
+        </p>
+        <button onClick={load} data-testid="coupons-refresh-button" className="text-xs text-[#8C7B6B] font-semibold inline-flex items-center gap-1 hover:text-[#1A1A1A] transition-colors">
+          <RefreshCw className="w-3.5 h-3.5" /> Refresh
+        </button>
+      </div>
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6" data-testid="coupons-summary-grid">
+        <SummaryCard label="Total Redemptions" value={summary.total_redemptions} testid="coupons-stat-redemptions" />
+        <SummaryCard label="Discount Given" value={money(summary.total_discount_given)} sub="across all orders" testid="coupons-stat-discount" />
+        <SummaryCard label="Revenue w/ Coupons" value={money(summary.coupon_revenue)} sub="paid orders only" testid="coupons-stat-revenue" />
+        <SummaryCard label="Coupons" value={summary.total} sub={`${summary.live} live · ${summary.unused} unused · ${summary.expired} expired`} testid="coupons-stat-count" />
+      </div>
+
+      <CouponForm onCreated={load} />
+
+      <div className="flex flex-wrap gap-2 mb-6">
+        {filters.map((f) => (
+          <button
+            key={f.key}
+            data-testid={`coupons-filter-${f.key}`}
+            onClick={() => setFilter(f.key)}
+            className={`text-xs tracking-[0.1em] uppercase font-semibold px-4 py-2 rounded-full border transition-colors ${
+              filter === f.key ? "bg-[#1A1A1A] text-white border-[#1A1A1A]" : "text-[#6E675F] border-[#DDD7CF] hover:border-[#8C7B6B]"
+            }`}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      {visible.length === 0 ? (
+        <p className="text-sm text-[#6E675F] py-10 text-center border border-[#DDD7CF] rounded-lg bg-white" data-testid="coupons-empty">
+          {filter === "all" ? "No coupons yet — generate your first one above." : `No ${filter} coupons.`}
+        </p>
+      ) : (
+        <div className="border border-[#DDD7CF] rounded-lg bg-white overflow-x-auto">
+          <Table data-testid="admin-coupons-table">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Code</TableHead>
+                <TableHead>Discount</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right">Uses</TableHead>
+                <TableHead>Expires</TableHead>
+                <TableHead className="text-right">Discount Given</TableHead>
+                <TableHead className="text-right">Revenue</TableHead>
+                <TableHead className="text-right"></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {visible.map((c) => (
+                <TableRow key={c.id} data-testid={`coupon-row-${c.code}`}>
+                  <TableCell className="font-mono font-semibold text-[#1A1A1A]">{c.code}</TableCell>
+                  <TableCell>
+                    {c.discount_type === "percent" ? `${c.discount_value}% off` : `${money(c.discount_value)} off`}
+                  </TableCell>
+                  <TableCell>
+                    <span className={`inline-flex text-[11px] font-bold uppercase tracking-wide border rounded-full px-2.5 py-1 ${STATUS_STYLES[c.status]}`} data-testid={`coupon-status-${c.code}`}>
+                      {c.status}
+                    </span>
+                  </TableCell>
+                  <TableCell className="text-right" data-testid={`coupon-uses-${c.code}`}>
+                    {c.uses_count}{c.max_uses ? ` / ${c.max_uses}` : " / ∞"}
+                  </TableCell>
+                  <TableCell className="text-sm text-[#6E675F]">
+                    {c.expires_at ? new Date(c.expires_at).toLocaleString("en-CA", { dateStyle: "medium", timeStyle: "short" }) : "Never"}
+                  </TableCell>
+                  <TableCell className="text-right">{money(c.discount_given)}</TableCell>
+                  <TableCell className="text-right font-medium">{money(c.revenue)}</TableCell>
+                  <TableCell className="text-right">
+                    <button
+                      data-testid={`coupon-delete-${c.code}`}
+                      onClick={() => remove(c)}
+                      disabled={deletingId === c.id}
+                      className="text-[#B42318] hover:bg-[#FBEAEA] rounded-md p-2 transition-colors disabled:opacity-50"
+                      title={`Delete ${c.code}`}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </div>
+  );
+};

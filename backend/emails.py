@@ -39,6 +39,9 @@ def _items_table(order: dict) -> str:
     extras = ""
     if order.get("discount_amount"):
         extras += f"<tr><td colspan='2' style='padding:6px 0;color:#2D6A4F;'>Bulk discounts</td><td align='right' style='padding:6px 0;color:#2D6A4F;'>−{_money(order['discount_amount'])}</td></tr>"
+    if order.get("coupon_discount"):
+        code = html.escape(order.get("coupon_code") or "")
+        extras += f"<tr><td colspan='2' style='padding:6px 0;color:#2D6A4F;'>Coupon {code}</td><td align='right' style='padding:6px 0;color:#2D6A4F;'>−{_money(order['coupon_discount'])}</td></tr>"
     if order.get("rewards_discount"):
         extras += f"<tr><td colspan='2' style='padding:6px 0;color:#8A6D2F;'>Rewards applied</td><td align='right' style='padding:6px 0;color:#8A6D2F;'>−{_money(order['rewards_discount'])}</td></tr>"
     ship = order.get("shipping_fee", 0)

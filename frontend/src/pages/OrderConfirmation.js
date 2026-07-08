@@ -116,7 +116,7 @@ export default function OrderConfirmation() {
           </div>
         ))}
         <div className="border-t border-[#DDD7CF] mt-4 pt-4 space-y-2">
-          {(order.discount_amount > 0 || order.rewards_discount > 0) && (
+          {(order.discount_amount > 0 || order.rewards_discount > 0 || (order.coupon_discount || 0) > 0) && (
             <div className="flex justify-between text-sm">
               <span className="text-[#6E675F]">Subtotal</span>
               <span className="text-[#1A1A1A]">${(order.subtotal || order.total).toFixed(2)}</span>
@@ -126,6 +126,12 @@ export default function OrderConfirmation() {
             <div className="flex justify-between text-sm">
               <span className="text-[#2D6A4F] font-medium">Bulk discounts</span>
               <span className="text-[#2D6A4F] font-medium">−${order.discount_amount.toFixed(2)}</span>
+            </div>
+          )}
+          {(order.coupon_discount || 0) > 0 && (
+            <div className="flex justify-between text-sm" data-testid="confirmation-coupon-row">
+              <span className="text-[#2D6A4F] font-medium">Coupon ({order.coupon_code})</span>
+              <span className="text-[#2D6A4F] font-medium" data-testid="confirmation-coupon-amount">−${order.coupon_discount.toFixed(2)}</span>
             </div>
           )}
           {(order.rewards_discount || 0) > 0 && (
