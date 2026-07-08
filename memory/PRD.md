@@ -155,6 +155,12 @@
 - Test cleanup: tests/_helpers.py post_order_with_retry (parses 'wait Ns' from 429, retries) wired into test_iteration6/12/15/16 — kills the 14 cross-file rate-limit flakes; test_iteration6 discount assertion fixed to items[0].discount_percent (order-level field is 0.0 by design); update_order_status complexity confirmed resolved (decomposed into _apply_* helpers)
 - New suite: /app/backend/tests/test_iteration19_coupons.py (25 tests, self-cleaning)
 
+## User delete + label upload/replace + badge removal (2026-07-08, iteration_20 — 100% PASS)
+- DELETE /api/admin/users/{user_id} (super admin only): 400 for super-admin targets + self, 404 unknown; cascades user_sessions + stock_alerts deletion; ORDERS KEPT for records. Users tab: Delete column (trash, admin-delete-user-{email}) rendered only for super admins, disabled on super/self rows, window.confirm
+- POST /api/admin/labels/upload (admin, multipart PDF ≤10MB): new upload writes to eternal-biolabs/labels/{safe_name} (same filename = overwrite); optional replace_path form field swaps an existing label's file while keeping its name (400 non-labels path, 404 unknown). db.files upserted with updated_at; GET /admin/labels now returns updated_at, frontend uses it as cache-buster (?v=). Labels tab: Upload Label PDF + Replace ALL_LABELS.pdf + per-row Replace buttons (hidden input label-file-input)
+- "Made with Emergent" badge anchor removed from frontend/public/index.html (emergent-main.js script kept — verified it renders no badge)
+- NOTE: app is DEPLOYED to production (https://biolabs-preview.emergent.host) — preview changes require user redeploy to go live
+
 ## Code review round 3 fixes (2026-07-08, regression-tested — 200+ tests, full suite 232/233 w/ 1 env-skip)
 - Undefined/unused vars: pyflakes+pylint+eslint sweep → only real finding was unused before_count in test_iteration5 (removed); the "6 possibly undefined" were static-analysis false positives on pytest fixture injection (all linters now exit clean)
 - create_order complexity 13→5: extracted _resolve_coupon() + _resolve_rewards() helpers in server.py
