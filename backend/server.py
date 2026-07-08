@@ -13,7 +13,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 from typing import List, Optional
 from datetime import datetime, timezone, timedelta
-from emails import send_order_email
+from emails import send_order_email, send_stock_alert_email
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -387,6 +387,55 @@ async def get_product(product_id: str):
     return Product(**doc)
 
 
+# ---------- Stock alerts (notify me when back in stock) ----------
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+class StockAlertCreate(BaseModel):
+    product_id: str
+    email: Optional[str] = None
+
+async def get_optional_user(request: Request) -> Optional[User]:
+    try:
+        return await get_current_user(request)
+    except HTTPException:
+        return None
+
+@api_router.post("/stock-alerts")
+async def create_stock_alert(body: StockAlertCreate, user: Optional[User] = Depends(get_optional_user)):
+    email = ((user.email if user else body.email) or "").strip().lower()
+    if not EMAIL_RE.match(email):
+        raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+    prod = await db.products.find_one({"id": body.product_id}, {"_id": 0})
+    if not prod:
+        raise HTTPException(status_code=404, detail="Product not found")
+    if prod.get("in_stock"):
+        return {"status": "in_stock"}
+    await db.stock_alerts.update_one(
+        {"product_id": body.product_id, "email": email},
+        {"$set": {"product_id": body.product_id, "email": email,
+                  "user_id": user.user_id if user else None,
+                  "created_at": datetime.now(timezone.utc).isoformat()}},
+        upsert=True)
+    return {"status": "subscribed"}
+
+def _base_url_from(request: Request) -> str:
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host", "")
+    return f"https://{host}" if host else ""
+
+async def notify_stock_alerts(product_id: str, base_url: str = ""):
+    """Email everyone waiting on this product, then clear their alerts."""
+    prod = await db.products.find_one({"id": product_id}, {"_id": 0})
+    if not prod or not prod.get("in_stock"):
+        return
+    alerts = await db.stock_alerts.find({"product_id": product_id}, {"_id": 0}).to_list(2000)
+    if not alerts:
+        return
+    for a in alerts:
+        send_stock_alert_email(a["email"], prod, base_url)
+    await db.stock_alerts.delete_many({"product_id": product_id})
+    logger.info(f"Stock alerts dispatched for {prod.get('name')} to {len(alerts)} subscriber(s)")
+
+
 # ---------- Reviews ----------
 async def recompute_rating(product_id: str):
     reviews = await db.reviews.find({"product_id": product_id}, {"_id": 0, "rating": 1}).to_list(1000)
@@ -432,21 +481,25 @@ async def create_product(body: ProductCreate, admin: User = Depends(require_admi
     return product
 
 @api_router.put("/admin/products/{product_id}", response_model=Product)
-async def update_product(product_id: str, body: ProductCreate, admin: User = Depends(require_admin)):
+async def update_product(product_id: str, body: ProductCreate, request: Request, admin: User = Depends(require_admin)):
     data = body.model_dump()
     data["in_stock"] = data.get("stock_quantity", 0) > 0
-    result = await db.products.update_one({"id": product_id}, {"$set": data})
-    if result.matched_count == 0:
+    prev = await db.products.find_one({"id": product_id}, {"_id": 0, "in_stock": 1})
+    if not prev:
         raise HTTPException(status_code=404, detail="Product not found")
+    await db.products.update_one({"id": product_id}, {"$set": data})
     doc = await db.products.find_one({"id": product_id}, {"_id": 0})
+    if data["in_stock"] and not prev.get("in_stock"):
+        await notify_stock_alerts(product_id, _base_url_from(request))
     return Product(**doc)
 
 @api_router.put("/admin/products/{product_id}/stock", response_model=Product)
-async def adjust_stock(product_id: str, body: StockAdjust, admin: User = Depends(require_admin)):
+async def adjust_stock(product_id: str, body: StockAdjust, request: Request, admin: User = Depends(require_admin)):
     doc = await db.products.find_one({"id": product_id}, {"_id": 0})
     if not doc:
         raise HTTPException(status_code=404, detail="Product not found")
     current = doc.get("stock_quantity", 0)
+    was_in_stock = doc.get("in_stock", False)
     if body.set_to is not None:
         new_qty = max(0, body.set_to)
     elif body.delta is not None:
@@ -456,6 +509,8 @@ async def adjust_stock(product_id: str, body: StockAdjust, admin: User = Depends
     await db.products.update_one({"id": product_id},
                                  {"$set": {"stock_quantity": new_qty, "in_stock": new_qty > 0}})
     doc = await db.products.find_one({"id": product_id}, {"_id": 0})
+    if new_qty > 0 and not was_in_stock:
+        await notify_stock_alerts(product_id, _base_url_from(request))
     return Product(**doc)
 
 @api_router.delete("/admin/products/{product_id}")
@@ -463,6 +518,7 @@ async def delete_product(product_id: str, admin: User = Depends(require_admin)):
     result = await db.products.delete_one({"id": product_id})
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Product not found")
+    await db.stock_alerts.delete_many({"product_id": product_id})
     return {"message": "Deleted"}
 
 
@@ -707,6 +763,8 @@ async def adjust_inventory(order_items: list, direction: int):
             new_qty = max(0, prod.get("stock_quantity", 0) + direction * item.get("quantity", 0))
             await db.products.update_one({"id": item["product_id"]},
                                          {"$set": {"stock_quantity": new_qty, "in_stock": new_qty > 0}})
+            if direction > 0 and new_qty > 0 and not prod.get("in_stock"):
+                await notify_stock_alerts(item["product_id"])
 
 
 async def _apply_verification(existing: dict, update: dict):

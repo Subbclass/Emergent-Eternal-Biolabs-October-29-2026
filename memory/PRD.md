@@ -125,6 +125,12 @@
 - Test credentials no longer hardcoded: test_iteration12/13/14/15 now load TEST_ADMIN_SESSION_TOKEN / TEST_BUYER_SESSION_TOKEN / TEST_SUPERADMIN_SESSION_TOKEN (new) from /app/backend/.env via dotenv
 - server.py complexity refactors (behavior unchanged): enforce_order_guards → _check_bot_signals + _check_order_throttle; update_order_status → _apply_verification + _apply_cancellation; admin_stats → _points_stats + _top_products_stats + _customer_stats
 
+## Back-in-stock notifications (2026-07-08, self-tested E2E — all pass)
+- POST /api/stock-alerts {product_id, email?} — public; logged-in users auto-use account email, guests enter one (regex validated, lowercased, deduped via upsert on product+email). Returns {status: in_stock} if product available
+- db.stock_alerts collection; cleared on product delete
+- notify_stock_alerts(product_id, base_url) fires on in_stock false→true transitions from: admin product update, admin stock adjust (set_to/delta), order-cancellation stock restore. Sends one branded email per subscriber (send_stock_alert_email in emails.py, link derived from request host) then deletes alerts
+- ProductDetail: out-of-stock view shows NotifyMe component (/app/frontend/src/components/NotifyMe.js) — email input for guests, one-click for logged-in, success state (notify-success). Verified live: guest UI subscribe + real email delivered to redsaw.digital@gmail.com on restock, dedupe + invalid-email rejection confirmed
+
 ## Backlog (prioritized)
 - P0: User adds their real admin Google email to ADMIN_EMAILS and real e-transfer email in Admin → Settings
 - P1: Deployment readiness check so user can link custom domain eternalbiolabs.ca (run deployment_agent before deploy; update robots.txt Sitemap line + CORS_ORIGINS for new domain)

@@ -112,6 +112,39 @@ def _build(kind, order, settings):
     return subject, _wrap(subject, inner)
 
 
+def send_stock_alert_email(to, product, base_url=""):
+    """One-time back-in-stock notification. No-op when RESEND_API_KEY is not configured."""
+    api_key = os.environ.get("RESEND_API_KEY", "").strip()
+    if not api_key:
+        logger.info(f"RESEND_API_KEY not set — skipping stock alert for {product.get('name')}")
+        return
+    sender = os.environ.get("SENDER_EMAIL", "").strip() or "onboarding@resend.dev"
+    resend.api_key = api_key
+    name = f"{product.get('name', '')} {product.get('dosage', '') or ''}".strip()
+    subject = f"{name} is back in stock"
+    link = f"{base_url}/product/{product['id']}" if base_url else ""
+    button = (f"<p style='margin:20px 0;'><a href='{link}' style='background:#8C7B6B;color:#ffffff;text-decoration:none;"
+              f"padding:12px 28px;border-radius:999px;font-size:12px;letter-spacing:2px;text-transform:uppercase;"
+              f"font-weight:bold;display:inline-block;'>Shop Now</a></p>") if link else ""
+    inner = (
+        f"<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'>Good news — <strong>{html.escape(name)}</strong> "
+        f"({_money(product.get('price', 0))}) is available again.</p>"
+        + button
+        + "<p style='font-size:12px;color:#6E675F;line-height:1.6;'>You asked us to notify you when this product "
+          "restocked. This is a one-time notification — you won't receive further emails about it.</p>"
+    )
+    params = {"from": f"Eternal Biolabs <{sender}>", "to": [to], "subject": subject, "html": _wrap(subject, inner)}
+
+    async def _send():
+        try:
+            result = await asyncio.to_thread(resend.Emails.send, params)
+            logger.info(f"Sent stock alert for {name} to {to} (id={result.get('id')})")
+        except Exception as e:
+            logger.error(f"Stock alert email failed for {to}: {e}")
+
+    asyncio.create_task(_send())
+
+
 def send_order_email(kind, order, settings):
     """Fire-and-forget transactional email. No-op when RESEND_API_KEY is not configured."""
     api_key = os.environ.get("RESEND_API_KEY", "").strip()

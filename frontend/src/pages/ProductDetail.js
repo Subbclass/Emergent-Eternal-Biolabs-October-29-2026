@@ -6,6 +6,7 @@ import api from "../lib/api";
 import { useCart } from "../context/CartContext";
 import { StarRating } from "../components/StarRating";
 import { Seo } from "../components/Seo";
+import { NotifyMe } from "../components/NotifyMe";
 import { ReconstitutionCalculator } from "../components/ReconstitutionCalculator";
 import { ProductReviews } from "../components/ProductReviews";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
@@ -169,7 +170,10 @@ export default function ProductDetail() {
               )}
             </>
           ) : (
-            <p className="mt-10 text-sm tracking-[0.2em] uppercase font-semibold text-[#6E675F]" data-testid="out-of-stock-label">Currently out of stock</p>
+            <div className="mt-10">
+              <p className="text-sm tracking-[0.2em] uppercase font-semibold text-[#6E675F]" data-testid="out-of-stock-label">Currently out of stock</p>
+              <NotifyMe productId={product.id} />
+            </div>
           )}
 
           {/* COA quick panel */}
