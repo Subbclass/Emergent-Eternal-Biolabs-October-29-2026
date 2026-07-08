@@ -1,0 +1,317 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="8" failures="7" skipped="4" tests="177" time="214.053" timestamp="2026-07-08T03:02:36.238391+00:00" hostname="agent-env-224b6f44-e765-4d6e-9721-e0c91cb64a22"><testcase classname="tests.backend_test.TestPublicCatalog" name="test_list_products" time="0.469" /><testcase classname="tests.backend_test.TestPublicCatalog" name="test_filter_recovery" time="0.235" /><testcase classname="tests.backend_test.TestPublicCatalog" name="test_get_product_detail" time="0.125" /><testcase classname="tests.backend_test.TestPublicCatalog" name="test_get_product_404" time="0.047" /><testcase classname="tests.backend_test.TestPublicCatalog" name="test_public_settings" time="0.051" /><testcase classname="tests.backend_test.TestAuth" name="test_me_admin" time="0.114" /><testcase classname="tests.backend_test.TestAuth" name="test_me_buyer" time="0.099" /><testcase classname="tests.backend_test.TestAuth" name="test_me_no_token" time="0.048" /><testcase classname="tests.backend_test.TestAuth" name="test_me_bad_token" time="0.050" /><testcase classname="tests.backend_test.TestOrders" name="test_create_order_unauth" time="0.056" /><testcase classname="tests.backend_test.TestOrders" name="test_create_order_empty" time="0.058" /><testcase classname="tests.backend_test.TestOrders" name="test_create_order_rejected_without_captcha" time="0.097"><skipped type="pytest.skip" message="Turnstile disabled or rate-limited in this environment">/app/backend/tests/backend_test.py:125: Turnstile disabled or rate-limited in this environment</skipped></testcase><testcase classname="tests.backend_test.TestOrders" name="test_populate_order_id_for_read_tests" time="0.051" /><testcase classname="tests.backend_test.TestOrders" name="test_create_order_invalid_product" time="0.045" /><testcase classname="tests.backend_test.TestOrders" name="test_my_orders" time="0.049" /><testcase classname="tests.backend_test.TestOrders" name="test_get_order_owner" time="0.049" /><testcase classname="tests.backend_test.TestOrders" name="test_get_order_admin_access" time="0.064" /><testcase classname="tests.backend_test.TestOrders" name="test_get_order_forbidden_other_user" time="0.000" /><testcase classname="tests.backend_test.TestAdminAuth" name="test_admin_products_forbidden_for_buyer" time="0.052" /><testcase classname="tests.backend_test.TestAdminAuth" name="test_admin_orders_forbidden_for_buyer" time="0.047" /><testcase classname="tests.backend_test.TestAdminAuth" name="test_admin_settings_forbidden_for_buyer" time="0.055" /><testcase classname="tests.backend_test.TestAdminProducts" name="test_create" time="0.093" /><testcase classname="tests.backend_test.TestAdminProducts" name="test_update" time="0.094" /><testcase classname="tests.backend_test.TestAdminProducts" name="test_delete" time="0.084" /><testcase classname="tests.backend_test.TestAdminSettings" name="test_update_and_restore" time="0.230" /><testcase classname="tests.backend_test.TestAdminOrderWorkflow" name="test_workflow" time="0.225" /><testcase classname="tests.backend_test.TestAdminOrderWorkflow" name="test_filter_pending" time="0.082" /><testcase classname="tests.test_file_download.TestLabelDownloadHeader" name="test_all_labels_download_flag_sets_attachment" time="0.459" /><testcase classname="tests.test_file_download.TestLabelDownloadHeader" name="test_all_labels_no_download_flag_inline" time="0.457" /><testcase classname="tests.test_file_download.TestLabelDownloadHeader" name="test_single_label_download_flag_sets_attachment" time="0.355" /><testcase classname="tests.test_file_download.TestProductImageInlineRegression" name="test_product_png_no_attachment" time="0.351" /><testcase classname="tests.test_iteration12_shipping.TestShippingAddressValidation" name="test_empty_city_returns_400" time="0.207"><failure message="AssertionError: Expected 400, got 429: {&quot;detail&quot;:&quot;Please wait 26s before placing another order.&quot;}&#10;assert 429 == 400&#10; +  where 429 = &lt;Response [429]&gt;.status_code">self = &lt;test_iteration12_shipping.TestShippingAddressValidation object at 0xfe7d4b918cd0&gt;
+product_id = {'id': '8eb1ae6b-9519-4c1a-bc23-40ce14b2b10b', 'name': 'Retatrutide', 'category': 'Weight Loss', 'dosage': '10mg', ...}
+
+    def test_empty_city_returns_400(self, product_id):
+        addr = dict(VALID_ADDRESS)
+        addr["city"] = ""
+        r = requests.post(f"{API}/orders", headers=BUYER_HEADERS, json=_payload(product_id, addr), timeout=15)
+&gt;       assert r.status_code == 400, f"Expected 400, got {r.status_code}: {r.text}"
+E       AssertionError: Expected 400, got 429: {"detail":"Please wait 26s before placing another order."}
+E       assert 429 == 400
+E        +  where 429 = &lt;Response [429]&gt;.status_code
+
+tests/test_iteration12_shipping.py:83: AssertionError</failure></testcase><testcase classname="tests.test_iteration12_shipping.TestShippingAddressValidation" name="test_invalid_postal_12345_returns_400" time="0.104"><failure message="AssertionError: Expected 400, got 429: {&quot;detail&quot;:&quot;Please wait 26s before placing another order.&quot;}&#10;assert 429 == 400&#10; +  where 429 = &lt;Response [429]&gt;.status_code">self = &lt;test_iteration12_shipping.TestShippingAddressValidation object at 0xfe7d4b9199d0&gt;
+product_id = {'id': '8eb1ae6b-9519-4c1a-bc23-40ce14b2b10b', 'name': 'Retatrutide', 'category': 'Weight Loss', 'dosage': '10mg', ...}
+
+    def test_invalid_postal_12345_returns_400(self, product_id):
+        addr = dict(VALID_ADDRESS)
+        addr["postal_code"] = "12345"
+        r = requests.post(f"{API}/orders", headers=BUYER_HEADERS, json=_payload(product_id, addr), timeout=15)
+&gt;       assert r.status_code == 400, f"Expected 400, got {r.status_code}: {r.text}"
+E       AssertionError: Expected 400, got 429: {"detail":"Please wait 26s before placing another order."}
+E       assert 429 == 400
+E        +  where 429 = &lt;Response [429]&gt;.status_code
+
+tests/test_iteration12_shipping.py:91: AssertionError</failure></testcase><testcase classname="tests.test_iteration12_shipping.TestShippingAddressValidation" name="test_missing_shipping_address_returns_422" time="0.111" /><testcase classname="tests.test_iteration12_shipping.TestShippingAddressValidation" name="test_empty_name_returns_400" time="0.105"><failure message="assert 429 == 400&#10; +  where 429 = &lt;Response [429]&gt;.status_code">self = &lt;test_iteration12_shipping.TestShippingAddressValidation object at 0xfe7d4b919a90&gt;
+product_id = {'id': '8eb1ae6b-9519-4c1a-bc23-40ce14b2b10b', 'name': 'Retatrutide', 'category': 'Weight Loss', 'dosage': '10mg', ...}
+
+    def test_empty_name_returns_400(self, product_id):
+        addr = dict(VALID_ADDRESS)
+        addr["name"] = ""
+        r = requests.post(f"{API}/orders", headers=BUYER_HEADERS, json=_payload(product_id, addr), timeout=15)
+&gt;       assert r.status_code == 400
+E       assert 429 == 400
+E        +  where 429 = &lt;Response [429]&gt;.status_code
+
+tests/test_iteration12_shipping.py:105: AssertionError</failure></testcase><testcase classname="tests.test_iteration12_shipping.TestValidOrderCreation" name="test_valid_order_normalizes_postal_and_totals" time="0.106"><failure message="AssertionError: Expected 200, got 429: {&quot;detail&quot;:&quot;Please wait 26s before placing another order.&quot;}&#10;assert 429 == 200&#10; +  where 429 = &lt;Response [429]&gt;.status_code">self = &lt;test_iteration12_shipping.TestValidOrderCreation object at 0xfe7d4b91b290&gt;
+product_id = {'id': '8eb1ae6b-9519-4c1a-bc23-40ce14b2b10b', 'name': 'Retatrutide', 'category': 'Weight Loss', 'dosage': '10mg', ...}
+cleanup_created_orders = []
+
+    def test_valid_order_normalizes_postal_and_totals(self, product_id, cleanup_created_orders):
+        addr = dict(VALID_ADDRESS)
+        addr["postal_code"] = "m5v 2t6"  # lowercase - should be normalized
+        payload = _payload(product_id, addr)
+    
+        r = requests.post(f"{API}/orders", headers=BUYER_HEADERS, json=payload, timeout=15)
+&gt;       assert r.status_code == 200, f"Expected 200, got {r.status_code}: {r.text}"
+E       AssertionError: Expected 200, got 429: {"detail":"Please wait 26s before placing another order."}
+E       assert 429 == 200
+E        +  where 429 = &lt;Response [429]&gt;.status_code
+
+tests/test_iteration12_shipping.py:134: AssertionError</failure></testcase><testcase classname="tests.test_iteration12_shipping.TestReadSideAddress" name="test_seeded_order_has_shipping_address" time="0.111" /><testcase classname="tests.test_iteration13_sitemode" name="test_get_site_mode_public" time="0.107" /><testcase classname="tests.test_iteration13_sitemode" name="test_put_site_mode_requires_auth" time="0.106" /><testcase classname="tests.test_iteration13_sitemode" name="test_put_site_mode_rejects_buyer" time="0.100" /><testcase classname="tests.test_iteration13_sitemode" name="test_admin_set_site_mode_on_persists" time="0.198" /><testcase classname="tests.test_iteration13_sitemode" name="test_admin_set_site_mode_off_persists" time="0.196" /><testcase classname="tests.test_iteration13_sitemode" name="test_settings_includes_under_construction" time="0.292" /><testcase classname="tests.test_iteration13_sitemode" name="test_zzz_final_state_off" time="0.213" /><testcase classname="tests.test_iteration14_shipping_docs.TestSettingsShipFrom" name="test_settings_includes_ship_from" time="0.091" /><testcase classname="tests.test_iteration14_shipping_docs.TestSettingsShipFrom" name="test_put_settings_persists_multiline_ship_from" time="0.208" /><testcase classname="tests.test_iteration14_shipping_docs.TestSettingsShipFrom" name="test_restore_ship_from_empty" time="0.199" /><testcase classname="tests.test_iteration14_shipping_docs.TestVerifyStockDecrement" name="test_verify_decrements_stock_and_cancel_restores" time="0.255" /><testcase classname="tests.test_iteration15_features.TestSitemapAndHeaders" name="test_sitemap_returns_xml" time="0.099" /><testcase classname="tests.test_iteration15_features.TestSitemapAndHeaders" name="test_security_headers_present" time="0.090" /><testcase classname="tests.test_iteration15_features.TestAdminOrdersSearchSort" name="test_admin_orders_default_sort_date_desc" time="0.105" /><testcase classname="tests.test_iteration15_features.TestAdminOrdersSearchSort" name="test_admin_orders_sort_total_asc" time="0.106" /><testcase classname="tests.test_iteration15_features.TestAdminOrdersSearchSort" name="test_admin_orders_sort_total_desc" time="0.095" /><testcase classname="tests.test_iteration15_features.TestAdminOrdersSearchSort" name="test_admin_orders_q_order_number" time="0.101" /><testcase classname="tests.test_iteration15_features.TestAdminOrdersSearchSort" name="test_admin_orders_q_email" time="0.100" /><testcase classname="tests.test_iteration15_features.TestAdminOrdersSearchSort" name="test_admin_orders_q_case_insensitive" time="0.102" /><testcase classname="tests.test_iteration15_features.TestAdminOrdersSearchSort" name="test_admin_orders_q_tracking" time="0.104" /><testcase classname="tests.test_iteration15_features.TestAdminOrdersSearchSort" name="test_admin_orders_status_filter" time="0.102" /><testcase classname="tests.test_iteration15_features.TestAdminOrdersSearchSort" name="test_admin_orders_requires_admin" time="0.096" /><testcase classname="tests.test_iteration15_features.TestAdminUsersList" name="test_list_users_buyer_has_derived_fields" time="0.134" /><testcase classname="tests.test_iteration15_features.TestAdminUsersList" name="test_list_users_buyer_roles_and_activity" time="0.123" /><testcase classname="tests.test_iteration15_features.TestAdminUsersList" name="test_list_users_no_mongo_id_leak" time="0.100" /><testcase classname="tests.test_iteration15_features.TestAdminUsersList" name="test_list_users_requires_admin" time="0.100" /><testcase classname="tests.test_iteration15_features.TestToggleUserAdmin" name="test_regular_admin_gets_403" time="0.102" /><testcase classname="tests.test_iteration15_features.TestToggleUserAdmin" name="test_super_can_promote" time="0.227" /><testcase classname="tests.test_iteration15_features.TestToggleUserAdmin" name="test_super_can_demote" time="0.210" /><testcase classname="tests.test_iteration15_features.TestToggleUserAdmin" name="test_cannot_change_self" time="0.112" /><testcase classname="tests.test_iteration15_features.TestToggleUserAdmin" name="test_cannot_change_super_admin" time="0.104" /><testcase classname="tests.test_iteration15_features.TestToggleUserAdmin" name="test_unknown_user_404" time="0.102" /><testcase classname="tests.test_iteration15_features.TestProductVolumeTiers" name="test_create_persists_tiers" time="0.218" /><testcase classname="tests.test_iteration15_features.TestProductVolumeTiers" name="test_update_replaces_tiers" time="0.219" /><testcase classname="tests.test_iteration15_features.TestProductVolumeTiers" name="test_clear_tiers" time="0.333" /><testcase classname="tests.test_iteration15_features.TestRewardsFlow" name="test_earn_points_on_verify" time="0.329" /><testcase classname="tests.test_iteration15_features.TestRewardsFlow" name="test_cancel_verified_refunds_earned" time="0.218" /><testcase classname="tests.test_iteration15_features.TestRewardsFlow" name="test_cancel_pending_no_refund" time="0.111" /><testcase classname="tests.test_iteration15_features.TestRewardsFlow" name="test_cancel_verified_refunds_redeemed_points" time="0.214" /><testcase classname="tests.test_iteration15_features.TestRewardsFlow" name="test_rewards_settings_persist" time="0.462" /><testcase classname="tests.test_iteration15_features.TestOrderCreationTurnstile" name="test_order_creation_blocked_without_turnstile" time="0.102"><failure message="assert 429 == 400&#10; +  where 429 = &lt;Response [429]&gt;.status_code">self = &lt;test_iteration15_features.TestOrderCreationTurnstile object at 0xfe7d4a7857d0&gt;
+
+    def test_order_creation_blocked_without_turnstile(self):
+        """TURNSTILE_SECRET_KEY IS configured, so submitting without a valid token must 400."""
+        r = requests.post(f"{API}/orders", headers=BUYER, json={
+            "items": [{"product_id": "any", "quantity": 1}],
+            "shipping_address": {"name": "Buyer", "line1": "1 St", "city": "Toronto",
+                                 "province": "ON", "postal_code": "M5V 2T6", "country": "Canada"},
+            "elapsed_ms": 5000,
+            "company": "",
+        }, timeout=15)
+        # Expected: 400 human verification failed (guard order: honeypot/time OK first)
+&gt;       assert r.status_code == 400
+E       assert 429 == 400
+E        +  where 429 = &lt;Response [429]&gt;.status_code
+
+tests/test_iteration15_features.py:440: AssertionError</failure></testcase><testcase classname="tests.test_iteration16_full_journey.TestBrowse" name="test_products_list_has_37" time="0.102" /><testcase classname="tests.test_iteration16_full_journey.TestBrowse" name="test_settings_bundles_hidden" time="0.103" /><testcase classname="tests.test_iteration16_full_journey.TestBrowse" name="test_sitemap" time="0.101" /><testcase classname="tests.test_iteration16_full_journey.TestBrowse" name="test_robots" time="0.094" /><testcase classname="tests.test_iteration16_full_journey.TestProductDetail" name="test_get_product_detail" time="0.099" /><testcase classname="tests.test_iteration16_full_journey.TestCheckoutAndOrder" name="test_place_order_requires_auth" time="0.102" /><testcase classname="tests.test_iteration16_full_journey.TestCheckoutAndOrder" name="test_place_order_invalid_postal" time="0.103"><failure message="assert 429 == 400&#10; +  where 429 = &lt;Response [429]&gt;.status_code">self = &lt;test_iteration16_full_journey.TestCheckoutAndOrder object at 0xfe7d48ee9950&gt;
+
+    def test_place_order_invalid_postal(self):
+        r = requests.post(f"{API}/orders", cookies=BUYER_COOKIE, json={
+            "items": [{"product_id": TEST_PRODUCT_ID, "quantity": 1}],
+            "shipping_address": {
+                "name": "Buyer", "line1": "1 Test", "city": "Toronto",
+                "province": "ON", "postal_code": "BADCODE", "country": "Canada"
+            },
+            "redeem_points": False, "elapsed_ms": 5000, "company": ""
+        }, timeout=10)
+&gt;       assert r.status_code == 400
+E       assert 429 == 400
+E        +  where 429 = &lt;Response [429]&gt;.status_code
+
+tests/test_iteration16_full_journey.py:118: AssertionError</failure></testcase><testcase classname="tests.test_iteration16_full_journey.TestCheckoutAndOrder" name="test_honeypot_rejects" time="0.110" /><testcase classname="tests.test_iteration16_full_journey.TestJourney" name="test_order_math" time="34.442"><error message="failed on setup with &quot;AssertionError: Place order failed: 429 {&quot;detail&quot;:&quot;Too many attempts. Please wait a minute and try again.&quot;}&#10;assert 429 == 200&#10; +  where 429 = &lt;Response [429]&gt;.status_code&quot;">initial_state = {'buyer_points': 820, 'stock': 32, 'price': 100.0}
+
+    @pytest.fixture(scope="module")
+    def placed_order(initial_state):
+        """Place a real order for the journey; return order dict."""
+        # Wait for cooldown to be safe
+        time.sleep(2)
+        payload = {
+            "items": [{"product_id": TEST_PRODUCT_ID, "quantity": QTY}],
+            "shipping_address": {
+                "name": "Buyer Tester", "line1": "123 Main St",
+                "city": "Toronto", "province": "ON",
+                "postal_code": "M5V 2T6", "country": "Canada"
+            },
+            "redeem_points": True,   # Will redeem 500 pts = $5 off
+            "elapsed_ms": 6000,
+            "company": ""
+        }
+        r = requests.post(f"{API}/orders", cookies=BUYER_COOKIE, json=payload, timeout=15)
+        if r.status_code == 429:
+            # Cooldown from a prior run — wait and retry once
+            time.sleep(32)
+            r = requests.post(f"{API}/orders", cookies=BUYER_COOKIE, json=payload, timeout=15)
+&gt;       assert r.status_code == 200, f"Place order failed: {r.status_code} {r.text}"
+E       AssertionError: Place order failed: 429 {"detail":"Too many attempts. Please wait a minute and try again."}
+E       assert 429 == 200
+E        +  where 429 = &lt;Response [429]&gt;.status_code
+
+tests/test_iteration16_full_journey.py:156: AssertionError</error></testcase><testcase classname="tests.test_iteration16_full_journey.TestJourney" name="test_buyer_sees_order_in_my_orders" time="0.000"><error message="failed on setup with &quot;AssertionError: Place order failed: 429 {&quot;detail&quot;:&quot;Too many attempts. Please wait a minute and try again.&quot;}&#10;assert 429 == 200&#10; +  where 429 = &lt;Response [429]&gt;.status_code&quot;">initial_state = {'buyer_points': 820, 'stock': 32, 'price': 100.0}
+
+    @pytest.fixture(scope="module")
+    def placed_order(initial_state):
+        """Place a real order for the journey; return order dict."""
+        # Wait for cooldown to be safe
+        time.sleep(2)
+        payload = {
+            "items": [{"product_id": TEST_PRODUCT_ID, "quantity": QTY}],
+            "shipping_address": {
+                "name": "Buyer Tester", "line1": "123 Main St",
+                "city": "Toronto", "province": "ON",
+                "postal_code": "M5V 2T6", "country": "Canada"
+            },
+            "redeem_points": True,   # Will redeem 500 pts = $5 off
+            "elapsed_ms": 6000,
+            "company": ""
+        }
+        r = requests.post(f"{API}/orders", cookies=BUYER_COOKIE, json=payload, timeout=15)
+        if r.status_code == 429:
+            # Cooldown from a prior run — wait and retry once
+            time.sleep(32)
+            r = requests.post(f"{API}/orders", cookies=BUYER_COOKIE, json=payload, timeout=15)
+&gt;       assert r.status_code == 200, f"Place order failed: {r.status_code} {r.text}"
+E       AssertionError: Place order failed: 429 {"detail":"Too many attempts. Please wait a minute and try again."}
+E       assert 429 == 200
+E        +  where 429 = &lt;Response [429]&gt;.status_code
+
+tests/test_iteration16_full_journey.py:156: AssertionError</error></testcase><testcase classname="tests.test_iteration16_full_journey.TestJourney" name="test_buyer_points_decreased_after_redeem" time="0.000"><error message="failed on setup with &quot;AssertionError: Place order failed: 429 {&quot;detail&quot;:&quot;Too many attempts. Please wait a minute and try again.&quot;}&#10;assert 429 == 200&#10; +  where 429 = &lt;Response [429]&gt;.status_code&quot;">initial_state = {'buyer_points': 820, 'stock': 32, 'price': 100.0}
+
+    @pytest.fixture(scope="module")
+    def placed_order(initial_state):
+        """Place a real order for the journey; return order dict."""
+        # Wait for cooldown to be safe
+        time.sleep(2)
+        payload = {
+            "items": [{"product_id": TEST_PRODUCT_ID, "quantity": QTY}],
+            "shipping_address": {
+                "name": "Buyer Tester", "line1": "123 Main St",
+                "city": "Toronto", "province": "ON",
+                "postal_code": "M5V 2T6", "country": "Canada"
+            },
+            "redeem_points": True,   # Will redeem 500 pts = $5 off
+            "elapsed_ms": 6000,
+            "company": ""
+        }
+        r = requests.post(f"{API}/orders", cookies=BUYER_COOKIE, json=payload, timeout=15)
+        if r.status_code == 429:
+            # Cooldown from a prior run — wait and retry once
+            time.sleep(32)
+            r = requests.post(f"{API}/orders", cookies=BUYER_COOKIE, json=payload, timeout=15)
+&gt;       assert r.status_code == 200, f"Place order failed: {r.status_code} {r.text}"
+E       AssertionError: Place order failed: 429 {"detail":"Too many attempts. Please wait a minute and try again."}
+E       assert 429 == 200
+E        +  where 429 = &lt;Response [429]&gt;.status_code
+
+tests/test_iteration16_full_journey.py:156: AssertionError</error></testcase><testcase classname="tests.test_iteration16_full_journey.TestJourney" name="test_admin_search_finds_order" time="0.000"><error message="failed on setup with &quot;AssertionError: Place order failed: 429 {&quot;detail&quot;:&quot;Too many attempts. Please wait a minute and try again.&quot;}&#10;assert 429 == 200&#10; +  where 429 = &lt;Response [429]&gt;.status_code&quot;">initial_state = {'buyer_points': 820, 'stock': 32, 'price': 100.0}
+
+    @pytest.fixture(scope="module")
+    def placed_order(initial_state):
+        """Place a real order for the journey; return order dict."""
+        # Wait for cooldown to be safe
+        time.sleep(2)
+        payload = {
+            "items": [{"product_id": TEST_PRODUCT_ID, "quantity": QTY}],
+            "shipping_address": {
+                "name": "Buyer Tester", "line1": "123 Main St",
+                "city": "Toronto", "province": "ON",
+                "postal_code": "M5V 2T6", "country": "Canada"
+            },
+            "redeem_points": True,   # Will redeem 500 pts = $5 off
+            "elapsed_ms": 6000,
+            "company": ""
+        }
+        r = requests.post(f"{API}/orders", cookies=BUYER_COOKIE, json=payload, timeout=15)
+        if r.status_code == 429:
+            # Cooldown from a prior run — wait and retry once
+            time.sleep(32)
+            r = requests.post(f"{API}/orders", cookies=BUYER_COOKIE, json=payload, timeout=15)
+&gt;       assert r.status_code == 200, f"Place order failed: {r.status_code} {r.text}"
+E       AssertionError: Place order failed: 429 {"detail":"Too many attempts. Please wait a minute and try again."}
+E       assert 429 == 200
+E        +  where 429 = &lt;Response [429]&gt;.status_code
+
+tests/test_iteration16_full_journey.py:156: AssertionError</error></testcase><testcase classname="tests.test_iteration16_full_journey.TestJourney" name="test_verify_order_decrements_stock_and_earns_points" time="0.000"><error message="failed on setup with &quot;AssertionError: Place order failed: 429 {&quot;detail&quot;:&quot;Too many attempts. Please wait a minute and try again.&quot;}&#10;assert 429 == 200&#10; +  where 429 = &lt;Response [429]&gt;.status_code&quot;">initial_state = {'buyer_points': 820, 'stock': 32, 'price': 100.0}
+
+    @pytest.fixture(scope="module")
+    def placed_order(initial_state):
+        """Place a real order for the journey; return order dict."""
+        # Wait for cooldown to be safe
+        time.sleep(2)
+        payload = {
+            "items": [{"product_id": TEST_PRODUCT_ID, "quantity": QTY}],
+            "shipping_address": {
+                "name": "Buyer Tester", "line1": "123 Main St",
+                "city": "Toronto", "province": "ON",
+                "postal_code": "M5V 2T6", "country": "Canada"
+            },
+            "redeem_points": True,   # Will redeem 500 pts = $5 off
+            "elapsed_ms": 6000,
+            "company": ""
+        }
+        r = requests.post(f"{API}/orders", cookies=BUYER_COOKIE, json=payload, timeout=15)
+        if r.status_code == 429:
+            # Cooldown from a prior run — wait and retry once
+            time.sleep(32)
+            r = requests.post(f"{API}/orders", cookies=BUYER_COOKIE, json=payload, timeout=15)
+&gt;       assert r.status_code == 200, f"Place order failed: {r.status_code} {r.text}"
+E       AssertionError: Place order failed: 429 {"detail":"Too many attempts. Please wait a minute and try again."}
+E       assert 429 == 200
+E        +  where 429 = &lt;Response [429]&gt;.status_code
+
+tests/test_iteration16_full_journey.py:156: AssertionError</error></testcase><testcase classname="tests.test_iteration16_full_journey.TestJourney" name="test_mark_shipped_and_tracking" time="0.000"><error message="failed on setup with &quot;AssertionError: Place order failed: 429 {&quot;detail&quot;:&quot;Too many attempts. Please wait a minute and try again.&quot;}&#10;assert 429 == 200&#10; +  where 429 = &lt;Response [429]&gt;.status_code&quot;">initial_state = {'buyer_points': 820, 'stock': 32, 'price': 100.0}
+
+    @pytest.fixture(scope="module")
+    def placed_order(initial_state):
+        """Place a real order for the journey; return order dict."""
+        # Wait for cooldown to be safe
+        time.sleep(2)
+        payload = {
+            "items": [{"product_id": TEST_PRODUCT_ID, "quantity": QTY}],
+            "shipping_address": {
+                "name": "Buyer Tester", "line1": "123 Main St",
+                "city": "Toronto", "province": "ON",
+                "postal_code": "M5V 2T6", "country": "Canada"
+            },
+            "redeem_points": True,   # Will redeem 500 pts = $5 off
+            "elapsed_ms": 6000,
+            "company": ""
+        }
+        r = requests.post(f"{API}/orders", cookies=BUYER_COOKIE, json=payload, timeout=15)
+        if r.status_code == 429:
+            # Cooldown from a prior run — wait and retry once
+            time.sleep(32)
+            r = requests.post(f"{API}/orders", cookies=BUYER_COOKIE, json=payload, timeout=15)
+&gt;       assert r.status_code == 200, f"Place order failed: {r.status_code} {r.text}"
+E       AssertionError: Place order failed: 429 {"detail":"Too many attempts. Please wait a minute and try again."}
+E       assert 429 == 200
+E        +  where 429 = &lt;Response [429]&gt;.status_code
+
+tests/test_iteration16_full_journey.py:156: AssertionError</error></testcase><testcase classname="tests.test_iteration16_full_journey.TestJourney" name="test_buyer_sees_shipped_status_and_tracking" time="0.000"><error message="failed on setup with &quot;AssertionError: Place order failed: 429 {&quot;detail&quot;:&quot;Too many attempts. Please wait a minute and try again.&quot;}&#10;assert 429 == 200&#10; +  where 429 = &lt;Response [429]&gt;.status_code&quot;">initial_state = {'buyer_points': 820, 'stock': 32, 'price': 100.0}
+
+    @pytest.fixture(scope="module")
+    def placed_order(initial_state):
+        """Place a real order for the journey; return order dict."""
+        # Wait for cooldown to be safe
+        time.sleep(2)
+        payload = {
+            "items": [{"product_id": TEST_PRODUCT_ID, "quantity": QTY}],
+            "shipping_address": {
+                "name": "Buyer Tester", "line1": "123 Main St",
+                "city": "Toronto", "province": "ON",
+                "postal_code": "M5V 2T6", "country": "Canada"
+            },
+            "redeem_points": True,   # Will redeem 500 pts = $5 off
+            "elapsed_ms": 6000,
+            "company": ""
+        }
+        r = requests.post(f"{API}/orders", cookies=BUYER_COOKIE, json=payload, timeout=15)
+        if r.status_code == 429:
+            # Cooldown from a prior run — wait and retry once
+            time.sleep(32)
+            r = requests.post(f"{API}/orders", cookies=BUYER_COOKIE, json=payload, timeout=15)
+&gt;       assert r.status_code == 200, f"Place order failed: {r.status_code} {r.text}"
+E       AssertionError: Place order failed: 429 {"detail":"Too many attempts. Please wait a minute and try again."}
+E       assert 429 == 200
+E        +  where 429 = &lt;Response [429]&gt;.status_code
+
+tests/test_iteration16_full_journey.py:156: AssertionError</error></testcase><testcase classname="tests.test_iteration16_full_journey.TestJourney" name="test_cancel_restores_stock_and_refunds_points" time="0.000"><error message="failed on setup with &quot;AssertionError: Place order failed: 429 {&quot;detail&quot;:&quot;Too many attempts. Please wait a minute and try again.&quot;}&#10;assert 429 == 200&#10; +  where 429 = &lt;Response [429]&gt;.status_code&quot;">initial_state = {'buyer_points': 820, 'stock': 32, 'price': 100.0}
+
+    @pytest.fixture(scope="module")
+    def placed_order(initial_state):
+        """Place a real order for the journey; return order dict."""
+        # Wait for cooldown to be safe
+        time.sleep(2)
+        payload = {
+            "items": [{"product_id": TEST_PRODUCT_ID, "quantity": QTY}],
+            "shipping_address": {
+                "name": "Buyer Tester", "line1": "123 Main St",
+                "city": "Toronto", "province": "ON",
+                "postal_code": "M5V 2T6", "country": "Canada"
+            },
+            "redeem_points": True,   # Will redeem 500 pts = $5 off
+            "elapsed_ms": 6000,
+            "company": ""
+        }
+        r = requests.post(f"{API}/orders", cookies=BUYER_COOKIE, json=payload, timeout=15)
+        if r.status_code == 429:
+            # Cooldown from a prior run — wait and retry once
+            time.sleep(32)
+            r = requests.post(f"{API}/orders", cookies=BUYER_COOKIE, json=payload, timeout=15)
+&gt;       assert r.status_code == 200, f"Place order failed: {r.status_code} {r.text}"
+E       AssertionError: Place order failed: 429 {"detail":"Too many attempts. Please wait a minute and try again."}
+E       assert 429 == 200
+E        +  where 429 = &lt;Response [429]&gt;.status_code
+
+tests/test_iteration16_full_journey.py:156: AssertionError</error></testcase><testcase classname="tests.test_iteration16_full_journey.TestStockAlerts" name="test_stock_alert_rejects_in_stock_product" time="0.091" /><testcase classname="tests.test_iteration16_full_journey.TestEtransferLock" name="test_regular_admin_cannot_change_etransfer_email" time="0.301" /><testcase classname="tests.test_iteration16_full_journey.TestAdminStats" name="test_stats_endpoint" time="0.106" /><testcase classname="tests.test_iteration17_refactor_smoke.TestStatusRefactor" name="test_invalid_status_returns_400" time="0.119" /><testcase classname="tests.test_iteration17_refactor_smoke.TestStatusRefactor" name="test_unknown_order_returns_404" time="0.105" /><testcase classname="tests.test_iteration17_refactor_smoke.TestStatusRefactor" name="test_pending_to_verified_decrements_stock_and_credits_points" time="0.111" /><testcase classname="tests.test_iteration17_refactor_smoke.TestStatusRefactor" name="test_verified_to_shipped_saves_tracking" time="0.330" /><testcase classname="tests.test_iteration17_refactor_smoke.TestStatusRefactor" name="test_paid_to_cancelled_restores_stock_claws_earn_refunds_redeem" time="0.212" /><testcase classname="tests.test_iteration2.TestProductSchema" name="test_products_include_new_fields" time="0.108" /><testcase classname="tests.test_iteration2.TestProductSchema" name="test_lab_product_has_lab_result" time="0.051" /><testcase classname="tests.test_iteration2.TestStockAdjust" name="test_stock_delta_positive" time="0.213" /><testcase classname="tests.test_iteration2.TestStockAdjust" name="test_stock_delta_never_below_zero" time="0.054" /><testcase classname="tests.test_iteration2.TestStockAdjust" name="test_stock_set_to_zero_marks_out_of_stock" time="0.103" /><testcase classname="tests.test_iteration2.TestStockAdjust" name="test_stock_set_to_restores" time="0.053" /><testcase classname="tests.test_iteration2.TestStockAdjust" name="test_stock_forbidden_for_buyer" time="0.105" /><testcase classname="tests.test_iteration2.TestStockAdjust" name="test_stock_unauth" time="0.059" /><testcase classname="tests.test_iteration2.TestStockAdjust" name="test_stock_missing_body_400" time="0.052" /><testcase classname="tests.test_iteration2.TestVerifyDecrementsStock" name="test_verify_decrements_once" time="31.469" /><testcase classname="tests.test_iteration2.TestVerifyDecrementsStock" name="test_verify_never_below_zero" time="31.384" /><testcase classname="tests.test_iteration2.TestFileUpload" name="test_upload_admin_returns_paths" time="0.336" /><testcase classname="tests.test_iteration2.TestFileUpload" name="test_upload_forbidden_for_buyer" time="0.098" /><testcase classname="tests.test_iteration2.TestFileUpload" name="test_upload_unauth" time="0.100" /><testcase classname="tests.test_iteration2.TestFileUpload" name="test_serve_file_public" time="0.193" /><testcase classname="tests.test_iteration2.TestFileUpload" name="test_serve_file_not_found" time="0.054" /><testcase classname="tests.test_iteration2.TestFileUpload" name="test_upload_bad_extension" time="0.103" /><testcase classname="tests.test_iteration2.TestProductNewFields" name="test_create_with_lab_and_stock" time="0.054" /><testcase classname="tests.test_iteration2.TestProductNewFields" name="test_update_zero_stock_flips_in_stock" time="0.051" /><testcase classname="tests.test_iteration2.TestProductNewFields" name="test_cleanup" time="0.051" /><testcase classname="tests.test_iteration3.TestAuth" name="test_admin_me" time="0.097" /><testcase classname="tests.test_iteration3.TestAuth" name="test_buyer_me" time="0.097" /><testcase classname="tests.test_iteration3.TestAuth" name="test_no_token" time="0.097" /><testcase classname="tests.test_iteration3.TestProducts" name="test_list_37" time="0.048" /><testcase classname="tests.test_iteration3.TestProducts" name="test_filter_weight_loss" time="0.044" /><testcase classname="tests.test_iteration3.TestProducts" name="test_featured_9" time="0.054" /><testcase classname="tests.test_iteration3.TestProducts" name="test_product_detail_lab" time="0.050" /><testcase classname="tests.test_iteration3.TestFileServing" name="test_serve_png" time="0.178" /><testcase classname="tests.test_iteration3.TestFileServing" name="test_serve_404" time="0.046" /><testcase classname="tests.test_iteration3.TestInventory" name="test_stock_adjustments" time="0.353" /><testcase classname="tests.test_iteration3.TestInventory" name="test_stock_admin_only" time="0.177" /><testcase classname="tests.test_iteration3.TestOrdersAntiBot" name="test_empty_cart" time="0.045" /><testcase classname="tests.test_iteration3.TestOrdersAntiBot" name="test_honeypot" time="0.099" /><testcase classname="tests.test_iteration3.TestOrdersAntiBot" name="test_min_time" time="0.092" /><testcase classname="tests.test_iteration3.TestOrdersAntiBot" name="test_turnstile_required_no_token" time="0.122"><skipped type="pytest.skip" message="Rate-limited: {&quot;detail&quot;:&quot;Please wait 27s before placing another order.&quot;}">/app/backend/tests/test_iteration3.py:191: Rate-limited: {"detail":"Please wait 27s before placing another order."}</skipped></testcase><testcase classname="tests.test_iteration3.TestOrdersAntiBot" name="test_turnstile_required_bad_token" time="0.094"><skipped type="pytest.skip" message="Rate-limited: {&quot;detail&quot;:&quot;Please wait 27s before placing another order.&quot;}">/app/backend/tests/test_iteration3.py:207: Rate-limited: {"detail":"Please wait 27s before placing another order."}</skipped></testcase><testcase classname="tests.test_iteration3.TestOrderRetrieval" name="test_my_orders_buyer" time="0.044" /><testcase classname="tests.test_iteration3.TestOrderRetrieval" name="test_admin_orders_pending" time="0.052" /><testcase classname="tests.test_iteration3.TestOrderRetrieval" name="test_admin_orders_forbidden_buyer" time="0.046" /><testcase classname="tests.test_iteration5.TestProductCOAFields" name="test_list_products_has_new_fields" time="0.110" /><testcase classname="tests.test_iteration5.TestProductCOAFields" name="test_lab_product_has_coa" time="0.048" /><testcase classname="tests.test_iteration5.TestReviews" name="test_list_reviews_public" time="0.055" /><testcase classname="tests.test_iteration5.TestReviews" name="test_create_review_unauth" time="0.044" /><testcase classname="tests.test_iteration5.TestReviews" name="test_create_review_bad_rating_low" time="0.103" /><testcase classname="tests.test_iteration5.TestReviews" name="test_create_review_bad_rating_high" time="0.049" /><testcase classname="tests.test_iteration5.TestReviews" name="test_create_and_replace_review_verified_purchase" time="0.347" /><testcase classname="tests.test_iteration5.TestVolumeDiscountSettings" name="test_get_settings_has_volume_discounts" time="0.045" /><testcase classname="tests.test_iteration5.TestVolumeDiscountSettings" name="test_buyer_cannot_update_settings" time="0.098" /><testcase classname="tests.test_iteration5.TestVolumeDiscountSettings" name="test_admin_update_tiers_and_restore" time="0.285" /><testcase classname="tests.test_iteration5.TestAdminProductPutPreservesRating" name="test_put_does_not_wipe_rating" time="0.156" /><testcase classname="tests.test_iteration5.TestAdminProductPutPreservesRating" name="test_admin_create_with_new_fields" time="0.144" /><testcase classname="tests.test_iteration5.TestOrderTurnstileGuard" name="test_order_without_turnstile_rejected" time="0.096"><skipped type="pytest.skip" message="Rate-limited: {&quot;detail&quot;:&quot;Please wait 25s before placing another order.&quot;}">/app/backend/tests/test_iteration5.py:256: Rate-limited: {"detail":"Please wait 25s before placing another order."}</skipped></testcase><testcase classname="tests.test_iteration6.TestSettings" name="test_get_settings_shipping_fields" time="0.103" /><testcase classname="tests.test_iteration6.TestSettings" name="test_admin_put_settings_persists_shipping" time="0.398" /><testcase classname="tests.test_iteration6.TestSettings" name="test_admin_put_settings_requires_admin" time="0.106" /><testcase classname="tests.test_iteration6.TestOrderShipping" name="test_shipping_added_when_under_threshold" time="31.413" /><testcase classname="tests.test_iteration6.TestOrderShipping" name="test_free_shipping_when_at_or_above_threshold" time="31.244"><failure message="assert 0.0 == 5.0">self = &lt;test_iteration6.TestOrderShipping object at 0xfe7d48e81790&gt;
+
+    def test_free_shipping_when_at_or_above_threshold(self):
+        # Retatrutide 20mg = $120 * 3 = $360 subtotal, qty=3 -&gt; 5% off =&gt; $342 merch total.
+        reta = _find_product("Retatrutide", "20mg")
+        assert reta and reta["price"] == 120.0
+        o = _place_order_or_skip({"items": [{"product_id": reta["id"], "quantity": 3}], "elapsed_ms": 3000})
+        assert o["subtotal"] == 360.0
+&gt;       assert o["discount_percent"] == 5.0
+E       assert 0.0 == 5.0
+
+tests/test_iteration6.py:98: AssertionError</failure></testcase><testcase classname="tests.test_iteration6.TestOrderTracking" name="test_seed_order_has_tracking_and_shipping_fee" time="0.109" /><testcase classname="tests.test_iteration6.TestOrderTracking" name="test_put_tracking_updates_field" time="0.206" /><testcase classname="tests.test_iteration6.TestOrderTracking" name="test_put_tracking_unknown_id_404" time="0.116" /><testcase classname="tests.test_iteration6.TestOrderTracking" name="test_put_tracking_requires_admin" time="0.102" /><testcase classname="tests.test_iteration6.TestOrderTracking" name="test_put_status_shipped_with_tracking_on_verified_order" time="31.649" /><testcase classname="tests.test_iteration6.TestLabels" name="test_admin_labels_list_38" time="0.095" /><testcase classname="tests.test_iteration6.TestLabels" name="test_admin_labels_requires_admin" time="0.110" /><testcase classname="tests.test_iteration6.TestLabels" name="test_download_a_label_pdf" time="0.469" /><testcase classname="tests.test_iteration6.TestProductImages" name="test_all_products_use_new_vial_images" time="0.108" /><testcase classname="tests.test_iteration8.TestGetSettings" name="test_returns_etransfer_steps" time="0.091" /><testcase classname="tests.test_iteration8.TestGetSettings" name="test_default_steps_contain_placeholders" time="0.099" /><testcase classname="tests.test_iteration8.TestUpdateSettingsEtransferSteps" name="test_persist_custom_steps" time="0.309" /><testcase classname="tests.test_iteration8.TestUpdateSettingsEtransferSteps" name="test_empty_strings_stripped" time="0.105" /><testcase classname="tests.test_iteration8.TestUpdateSettingsEtransferSteps" name="test_empty_list_resets_to_defaults" time="0.106" /><testcase classname="tests.test_iteration8.TestUpdateSettingsEtransferSteps" name="test_admin_settings_requires_admin" time="0.096" /><testcase classname="tests.test_iteration8.TestUpdateSettingsEtransferSteps" name="test_frontend_style_payload_with_objects_rejected_or_stripped" time="0.091" /><testcase classname="tests.test_iteration8.TestRegressionSettings" name="test_save_email_name_thresholds_and_tiers" time="0.102" /><testcase classname="tests.test_iteration8" name="test_zzz_restore_defaults" time="0.110" /></testsuite></testsuites>

@@ -136,58 +136,63 @@ class TestStockAdjust:
 
 
 # ---------- Verify order decrements stock ----------
+VALID_ADDRESS = {"name": "Test Buyer", "line1": "123 Main St", "city": "Toronto",
+                 "province": "Ontario", "postal_code": "M5V 2T6", "country": "Canada"}
+
+
+def _create_order_or_skip(buyer, items):
+    """Create an order (waits out cooldown); skip when Turnstile is armed or rate-limited."""
+    import time
+    time.sleep(31)  # per-user order cooldown
+    r = buyer.post(f"{BASE_URL}/api/orders", json={
+        "items": items, "elapsed_ms": 5000, "shipping_address": VALID_ADDRESS})
+    if r.status_code == 400 and "verification" in r.text.lower():
+        pytest.skip("Turnstile active — cannot create order via API")
+    if r.status_code == 429:
+        pytest.skip(f"Rate-limited: {r.text}")
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
 class TestVerifyDecrementsStock:
     def test_verify_decrements_once(self, admin, buyer, api):
-        # pick a product not the lab one
         products = api.get(f"{BASE_URL}/api/products").json()
-        target = None
-        for p in products:
-            if p["id"] != LAB_PRODUCT_ID:
-                target = p
-                break
-        # ensure known stock
+        target = next(p for p in products if p["id"] != LAB_PRODUCT_ID)
         admin.put(f"{BASE_URL}/api/admin/products/{target['id']}/stock", json={"set_to": 20})
-        # create order for qty 3
-        create = buyer.post(f"{BASE_URL}/api/orders", json={
-            "items": [{"product_id": target["id"], "quantity": 3}]
-        })
-        assert create.status_code == 200
-        oid = create.json()["id"]
+        order = _create_order_or_skip(buyer, [{"product_id": target["id"], "quantity": 3}])
+        oid = order["id"]
+        try:
+            # verify order -> stock 20 - 3 = 17
+            r = admin.put(f"{BASE_URL}/api/admin/orders/{oid}/status", json={"status": "verified"})
+            assert r.status_code == 200
+            stock_after = api.get(f"{BASE_URL}/api/products/{target['id']}").json()["stock_quantity"]
+            assert stock_after == 17, f"expected 17, got {stock_after}"
 
-        # verify order -> stock 20 - 3 = 17
-        r = admin.put(f"{BASE_URL}/api/admin/orders/{oid}/status", json={"status": "verified"})
-        assert r.status_code == 200
-        stock_after = api.get(f"{BASE_URL}/api/products/{target['id']}").json()["stock_quantity"]
-        assert stock_after == 17, f"expected 17, got {stock_after}"
-
-        # verify again - should NOT decrement
-        r2 = admin.put(f"{BASE_URL}/api/admin/orders/{oid}/status", json={"status": "verified"})
-        assert r2.status_code == 200
-        stock_after2 = api.get(f"{BASE_URL}/api/products/{target['id']}").json()["stock_quantity"]
-        assert stock_after2 == 17, f"expected 17 (no re-decrement), got {stock_after2}"
-
-        # restore
-        admin.put(f"{BASE_URL}/api/admin/products/{target['id']}/stock", json={"set_to": 25})
+            # verify again - should NOT decrement
+            r2 = admin.put(f"{BASE_URL}/api/admin/orders/{oid}/status", json={"status": "verified"})
+            assert r2.status_code == 200
+            stock_after2 = api.get(f"{BASE_URL}/api/products/{target['id']}").json()["stock_quantity"]
+            assert stock_after2 == 17, f"expected 17 (no re-decrement), got {stock_after2}"
+        finally:
+            # cancel claws back stock + any earned points, then restore known stock level
+            admin.put(f"{BASE_URL}/api/admin/orders/{oid}/status", json={"status": "cancelled"})
+            admin.put(f"{BASE_URL}/api/admin/products/{target['id']}/stock", json={"set_to": 25})
 
     def test_verify_never_below_zero(self, admin, buyer, api):
         products = api.get(f"{BASE_URL}/api/products").json()
-        target = None
-        for p in products:
-            if p["id"] != LAB_PRODUCT_ID:
-                target = p
-                break
+        target = next(p for p in products if p["id"] != LAB_PRODUCT_ID)
         admin.put(f"{BASE_URL}/api/admin/products/{target['id']}/stock", json={"set_to": 2})
-        create = buyer.post(f"{BASE_URL}/api/orders", json={
-            "items": [{"product_id": target["id"], "quantity": 5}]
-        })
-        oid = create.json()["id"]
-        r = admin.put(f"{BASE_URL}/api/admin/orders/{oid}/status", json={"status": "verified"})
-        assert r.status_code == 200
-        stock = api.get(f"{BASE_URL}/api/products/{target['id']}").json()
-        assert stock["stock_quantity"] == 0
-        assert stock["in_stock"] is False
-        # restore
-        admin.put(f"{BASE_URL}/api/admin/products/{target['id']}/stock", json={"set_to": 25})
+        order = _create_order_or_skip(buyer, [{"product_id": target["id"], "quantity": 5}])
+        oid = order["id"]
+        try:
+            r = admin.put(f"{BASE_URL}/api/admin/orders/{oid}/status", json={"status": "verified"})
+            assert r.status_code == 200
+            stock = api.get(f"{BASE_URL}/api/products/{target['id']}").json()
+            assert stock["stock_quantity"] == 0
+            assert stock["in_stock"] is False
+        finally:
+            admin.put(f"{BASE_URL}/api/admin/orders/{oid}/status", json={"status": "cancelled"})
+            admin.put(f"{BASE_URL}/api/admin/products/{target['id']}/stock", json={"set_to": 25})
 
 
 # ---------- File upload / serving ----------

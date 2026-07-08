@@ -35,17 +35,11 @@ class TestSettings:
         assert "volume_discounts" in d
 
     def test_admin_put_settings_persists_shipping(self):
-        # Fetch current settings so we can restore them
+        # Fetch current settings so we can restore them (FULL payload — partial PUTs reset fields)
         current = requests.get(f"{BASE}/api/settings", timeout=15).json()
-        payload = {
-            "etransfer_email": current["etransfer_email"],
-            "etransfer_name": current["etransfer_name"],
-            "instructions": current["instructions"],
-            "volume_discounts": current.get("volume_discounts", []),
-            "free_shipping_threshold": 250.0,
-            "shipping_fee": 15.0,
-        }
-        r = requests.put(f"{BASE}/api/admin/settings", json=payload, headers=ADMIN_H, timeout=15)
+        r = requests.put(f"{BASE}/api/admin/settings",
+                         json={**current, "free_shipping_threshold": 250.0, "shipping_fee": 15.0},
+                         headers=ADMIN_H, timeout=15)
         assert r.status_code == 200, r.text
         d = r.json()
         assert d["free_shipping_threshold"] == 250.0
@@ -54,19 +48,11 @@ class TestSettings:
         g = requests.get(f"{BASE}/api/settings", timeout=15).json()
         assert g["free_shipping_threshold"] == 250.0
         assert g["shipping_fee"] == 15.0
-        # Restore original
-        restore = {
-            "etransfer_email": current["etransfer_email"],
-            "etransfer_name": current["etransfer_name"],
-            "instructions": current["instructions"],
-            "volume_discounts": current.get("volume_discounts", []),
-            "free_shipping_threshold": 300.0,
-            "shipping_fee": 20.0,
-        }
-        rr = requests.put(f"{BASE}/api/admin/settings", json=restore, headers=ADMIN_H, timeout=15)
+        # Restore original settings verbatim
+        rr = requests.put(f"{BASE}/api/admin/settings", json=current, headers=ADMIN_H, timeout=15)
         assert rr.status_code == 200
-        assert rr.json()["free_shipping_threshold"] == 300.0
-        assert rr.json()["shipping_fee"] == 20.0
+        assert rr.json()["free_shipping_threshold"] == current["free_shipping_threshold"]
+        assert rr.json()["shipping_fee"] == current["shipping_fee"]
 
     def test_admin_put_settings_requires_admin(self):
         r = requests.put(f"{BASE}/api/admin/settings", json={
@@ -95,20 +81,12 @@ class TestOrderShipping:
         bpc = _find_product("BPC-157", "10mg")
         assert bpc, "BPC-157 10mg product must exist"
         # $70 * 1 = $70 -> merch < 300 -> $20 shipping -> $90 total
-        payload = {"items": [{"product_id": bpc["id"], "quantity": 1}], "elapsed_ms": 3000}
-        r = requests.post(f"{BASE}/api/orders", json=payload, headers=BUYER_H, timeout=20)
-        if r.status_code == 429:
-            pytest.skip(f"Rate-limited: {r.text}")
-        if r.status_code == 400 and "Human verification" in r.text:
-            pytest.skip("Turnstile still active — cannot exercise order endpoint")
-        assert r.status_code == 200, r.text
-        o = r.json()
+        o = _place_order_or_skip({"items": [{"product_id": bpc["id"], "quantity": 1}], "elapsed_ms": 3000})
         assert o["subtotal"] == 70.0
         assert o["shipping_fee"] == 20.0
         assert o["total"] == 90.0
         # Cleanup: cancel this pending order
-        oid = o["id"]
-        requests.put(f"{BASE}/api/admin/orders/{oid}/status",
+        requests.put(f"{BASE}/api/admin/orders/{o['id']}/status",
                      json={"status": "cancelled"}, headers=ADMIN_H, timeout=15)
 
     def test_free_shipping_when_at_or_above_threshold(self):
@@ -127,10 +105,15 @@ class TestOrderShipping:
 
 
 # ---------- Tracking ----------
+VALID_ADDRESS = {"name": "Test Buyer", "line1": "123 Main St", "city": "Toronto",
+                 "province": "Ontario", "postal_code": "M5V 2T6", "country": "Canada"}
+
+
 def _place_order_or_skip(payload):
     """Place an order as the buyer, skipping the test on cooldown/rate-limit/Turnstile."""
     import time
     time.sleep(31)  # per-user order cooldown
+    payload.setdefault("shipping_address", VALID_ADDRESS)
     r = requests.post(f"{BASE}/api/orders", json=payload, headers=BUYER_H, timeout=20)
     if r.status_code == 429:
         pytest.skip(f"Rate-limited: {r.text}")
