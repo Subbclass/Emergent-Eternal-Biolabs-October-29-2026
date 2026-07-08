@@ -147,13 +147,20 @@
 - Email sender now retries once after 5s on transient failure (both order + stock-alert emails) — a real Resend connect-timeout was observed and recovered in testing
 - OrderConfirmation page is now auth-aware: guests clicking email links see "Sign in to view your order" prompt (order-signin-button) instead of "Order not found"; verified via screenshot. Live shipped email w/ link delivered to redsaw.digital@gmail.com (SP-LINKDEMO, id 617d0a40); demo order parked as cancelled so its link keeps working
 
+## Coupon code system + test-suite cleanup (2026-07-08, iteration_19 — 100% PASS: 25/25 backend + all frontend flows)
+- Coupons (db.coupons): admin+ generate via POST /api/admin/coupons — code optional (auto-gen 8-char, ambiguity-safe alphabet) or custom (A-Z0-9-, 3-24), discount_type percent|fixed, max_uses (blank=∞), expires_at (blank=never); validation 400s (dup code, %>100, value<=0, past expiry, max_uses<=0)
+- Derived status: expired (past date OR uses exhausted) > unused (0 uses) > live; GET /api/admin/coupons returns per-coupon analytics (orders, paid_orders, discount_given, revenue = paid statuses only) + summary (counts by status, total_redemptions, total_discount_given, coupon_revenue); DELETE /api/admin/coupons/{id}
+- Checkout: POST /api/coupons/validate (auth, case-insensitive); order pipeline applies coupon AFTER volume discounts, BEFORE rewards (rewards cap = merch − coupon); claim_coupon_use atomic $inc guarded by uses_count<max_uses (race-safe, verified); Order stores coupon_code + coupon_discount; email templates show coupon line
+- UI: Admin → Coupons tab (AdminCoupons.js: summary cards, create form, unused/live/expired filter pills, table w/ uses x/∞ + delete); Checkout coupon input/apply/remove chip + totals row (checkout-coupon-row); OrderConfirmation coupon row
+- Test cleanup: tests/_helpers.py post_order_with_retry (parses 'wait Ns' from 429, retries) wired into test_iteration6/12/15/16 — kills the 14 cross-file rate-limit flakes; test_iteration6 discount assertion fixed to items[0].discount_percent (order-level field is 0.0 by design); update_order_status complexity confirmed resolved (decomposed into _apply_* helpers)
+- New suite: /app/backend/tests/test_iteration19_coupons.py (25 tests, self-cleaning)
+
 ## Backlog (prioritized)
 - P0: User adds their real admin Google email to ADMIN_EMAILS and real e-transfer email in Admin → Settings
 - P1: Deployment readiness check so user can link custom domain eternalbiolabs.ca (run deployment_agent before deploy; update robots.txt Sitemap line + CORS_ORIGINS for new domain)
-- P1: Email notifications on order placed/verified (needs Resend/SendGrid key)
-- P2: Bundles feature (currently Coming Soon placeholder)
-- P2: Revenue stats in admin; shadcn AlertDialog for product delete
-- P2: Refactor server.py (~900 lines) into routers/models modules; migrate deprecated @app.on_event to lifespan
+- P2: Bundles feature (currently Coming Soon placeholder, hidden behind settings.bundles_visible)
+- P2: shadcn AlertDialog for product delete; admin audit log for coupon deletion (tester suggestion)
+- P2: Refactor server.py (~1250 lines) into routers/models modules; migrate deprecated @app.on_event to lifespan
 - P3: /api/auth/me 401 console noise for anonymous visitors (cosmetic)
 
 ## Test Credentials
@@ -161,6 +168,7 @@ See /app/memory/test_credentials.md (seeded super-admin + admin + buyer session 
 Test order for tracking flows: id test-track-order-001 / SP-TRACK1 (buyer test-buyer-001, status shipped). Buyer has 500 reward points.
 
 ## Next Tasks
-1. User verification of the 4 new features (Users tab, rewards, per-product tiers, order search)
+1. User verification of the coupon system (Admin → Coupons tab + checkout apply flow)
 2. Deployment readiness for eternalbiolabs.ca (P1)
-3. redsaw87@gmail.com admin? — user hasn't confirmed; super admin can now do it themselves via Users tab
+3. Bundles feature build-out post-launch (P2)
+
