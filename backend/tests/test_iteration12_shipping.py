@@ -4,7 +4,6 @@ Verifies POST /api/orders with the newly-added shipping_address validation.
 Assumes TURNSTILE_SECRET_KEY is temporarily blanked (verify_turnstile returns True).
 """
 import os
-import time
 import pytest
 import requests
 
@@ -77,7 +76,7 @@ def _payload(product, address=None, elapsed_ms=3000):
 class TestShippingAddressValidation:
     """Empty-field + postal-format validation should return HTTP 400 with specific messages."""
 
-    def test_empty_city_returns_400(self, product_id):
+    def test_empty_city_returns_400(self, product_id) -> None:
         addr = dict(VALID_ADDRESS)
         addr["city"] = ""
         r = post_order_with_retry(f"{API}/orders", _payload(product_id, addr), headers=BUYER_HEADERS)
@@ -85,7 +84,7 @@ class TestShippingAddressValidation:
         detail = r.json().get("detail", "")
         assert "complete your shipping address" in detail.lower(), f"Unexpected detail: {detail}"
 
-    def test_invalid_postal_12345_returns_400(self, product_id):
+    def test_invalid_postal_12345_returns_400(self, product_id) -> None:
         addr = dict(VALID_ADDRESS)
         addr["postal_code"] = "12345"
         r = post_order_with_retry(f"{API}/orders", _payload(product_id, addr), headers=BUYER_HEADERS)
@@ -93,13 +92,13 @@ class TestShippingAddressValidation:
         detail = r.json().get("detail", "")
         assert "valid canadian postal code" in detail.lower(), f"Unexpected detail: {detail}"
 
-    def test_missing_shipping_address_returns_422(self, product_id):
+    def test_missing_shipping_address_returns_422(self, product_id) -> None:
         body = _payload(product_id)
         body.pop("shipping_address")
         r = post_order_with_retry(f"{API}/orders", body, headers=BUYER_HEADERS)
         assert r.status_code == 422, f"Expected 422, got {r.status_code}: {r.text}"
 
-    def test_empty_name_returns_400(self, product_id):
+    def test_empty_name_returns_400(self, product_id) -> None:
         addr = dict(VALID_ADDRESS)
         addr["name"] = ""
         r = post_order_with_retry(f"{API}/orders", _payload(product_id, addr), headers=BUYER_HEADERS)
@@ -126,7 +125,7 @@ class TestValidOrderCreation:
         assert order["shipping_fee"] == expected_fee, f"Shipping fee mismatch: {order['shipping_fee']}"
         assert order["total"] == round(merch_total + order["shipping_fee"], 2)
 
-    def test_valid_order_normalizes_postal_and_totals(self, product_id, cleanup_created_orders):
+    def test_valid_order_normalizes_postal_and_totals(self, product_id, cleanup_created_orders) -> None:
         addr = dict(VALID_ADDRESS)
         addr["postal_code"] = "m5v 2t6"  # lowercase - should be normalized
         payload = _payload(product_id, addr)
@@ -150,7 +149,7 @@ class TestValidOrderCreation:
 class TestReadSideAddress:
     """Seeded SP-TRACK1 order should have its shipping_address readable."""
 
-    def test_seeded_order_has_shipping_address(self):
+    def test_seeded_order_has_shipping_address(self) -> None:
         r = requests.get(f"{API}/orders/test-track-order-001", headers=BUYER_HEADERS, timeout=10)
         assert r.status_code == 200, r.text
         order = r.json()

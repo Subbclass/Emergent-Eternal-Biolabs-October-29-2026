@@ -35,48 +35,48 @@ def buyer():
 
 # ---------- Auth regression ----------
 class TestAuth:
-    def test_admin_me(self, admin):
+    def test_admin_me(self, admin) -> None:
         r = admin.get(f"{BASE_URL}/api/auth/me")
         assert r.status_code == 200, r.text
         d = r.json()
         assert d["email"] == "admin.tester@example.com"
-        assert d["is_admin"] is True
+        assert d["is_admin"] == True
 
-    def test_buyer_me(self, buyer):
+    def test_buyer_me(self, buyer) -> None:
         r = buyer.get(f"{BASE_URL}/api/auth/me")
         assert r.status_code == 200
         d = r.json()
         assert d["email"] == "buyer.tester@example.com"
-        assert d["is_admin"] is False
+        assert d["is_admin"] == False
 
-    def test_no_token(self, api):
+    def test_no_token(self, api) -> None:
         r = api.get(f"{BASE_URL}/api/auth/me")
         assert r.status_code == 401
 
 
 # ---------- Products ----------
 class TestProducts:
-    def test_list_37(self, api):
+    def test_list_37(self, api) -> None:
         r = api.get(f"{BASE_URL}/api/products")
         assert r.status_code == 200
         data = r.json()
         assert len(data) == 37, f"expected 37 products, got {len(data)}"
 
-    def test_filter_weight_loss(self, api):
+    def test_filter_weight_loss(self, api) -> None:
         r = api.get(f"{BASE_URL}/api/products", params={"category": "Weight Loss"})
         assert r.status_code == 200
         data = r.json()
         assert len(data) >= 1
         assert all(p["category"] == "Weight Loss" for p in data)
 
-    def test_featured_9(self, api):
+    def test_featured_9(self, api) -> None:
         r = api.get(f"{BASE_URL}/api/products", params={"featured": "true"})
         assert r.status_code == 200
         data = r.json()
         assert len(data) == 9, f"expected 9 best sellers, got {len(data)}"
-        assert all(p["featured"] is True for p in data)
+        assert all(p["featured"] == True for p in data)
 
-    def test_product_detail_lab(self, api):
+    def test_product_detail_lab(self, api) -> None:
         r = api.get(f"{BASE_URL}/api/products/{LAB_PRODUCT_ID}")
         assert r.status_code == 200
         d = r.json()
@@ -89,14 +89,14 @@ class TestProducts:
 
 # ---------- File serving (media_type fallback fix) ----------
 class TestFileServing:
-    def test_serve_png(self, api):
+    def test_serve_png(self, api) -> None:
         r = api.get(f"{BASE_URL}/api/files/{KNOWN_UPLOAD_PATH}")
         assert r.status_code == 200, r.text
         ct = r.headers.get("Content-Type", "")
         assert ct.startswith("image/"), f"expected image content-type, got {ct}"
         assert len(r.content) > 0
 
-    def test_serve_404(self, api):
+    def test_serve_404(self, api) -> None:
         r = api.get(f"{BASE_URL}/api/files/does/not/exist.png")
         assert r.status_code == 404
 
@@ -109,7 +109,7 @@ class TestInventory:
         assert r.status_code == 200, r.text
         return r.json()
 
-    def test_stock_adjustments(self, admin, api):
+    def test_stock_adjustments(self, admin, api) -> None:
         # pick a non-lab product to avoid disturbing lab product
         products = api.get(f"{BASE_URL}/api/products").json()
         target = next(p for p in products if p["id"] != LAB_PRODUCT_ID and p.get("stock_quantity", 0) > 5)
@@ -118,14 +118,14 @@ class TestInventory:
         try:
             d = self._adjust(admin, pid, {"delta": -1})
             assert d["stock_quantity"] == original_qty - 1
-            assert d["in_stock"] is True
+            assert d["in_stock"] == True
 
             d = self._adjust(admin, pid, {"delta": 10})
             assert d["stock_quantity"] == original_qty + 9
 
             d = self._adjust(admin, pid, {"set_to": 0})
             assert d["stock_quantity"] == 0
-            assert d["in_stock"] is False
+            assert d["in_stock"] == False
 
             d = self._adjust(admin, pid, {"delta": -5})  # clamp to 0
             assert d["stock_quantity"] == 0
@@ -135,7 +135,7 @@ class TestInventory:
             g = api.get(f"{BASE_URL}/api/products/{pid}").json()
             assert g["stock_quantity"] == original_qty
 
-    def test_stock_admin_only(self, buyer, api):
+    def test_stock_admin_only(self, buyer, api) -> None:
         products = api.get(f"{BASE_URL}/api/products").json()
         pid = products[0]["id"]
         r = buyer.put(f"{BASE_URL}/api/orders", json={})  # unrelated call to warm up
@@ -152,11 +152,11 @@ class TestOrdersAntiBot:
     def _first_product_id(self, api):
         return api.get(f"{BASE_URL}/api/products").json()[0]["id"]
 
-    def test_empty_cart(self, buyer):
+    def test_empty_cart(self, buyer) -> None:
         r = buyer.post(f"{BASE_URL}/api/orders", json={"items": [], "shipping_address": VALID_ADDRESS})
         assert r.status_code == 400
 
-    def test_honeypot(self, buyer, api):
+    def test_honeypot(self, buyer, api) -> None:
         pid = self._first_product_id(api)
         r = buyer.post(f"{BASE_URL}/api/orders", json={
             "items": [{"product_id": pid, "quantity": 1}],
@@ -166,7 +166,7 @@ class TestOrdersAntiBot:
         })
         assert r.status_code == 400
 
-    def test_min_time(self, buyer, api):
+    def test_min_time(self, buyer, api) -> None:
         pid = self._first_product_id(api)
         r = buyer.post(f"{BASE_URL}/api/orders", json={
             "items": [{"product_id": pid, "quantity": 1}],
@@ -175,7 +175,7 @@ class TestOrdersAntiBot:
         })
         assert r.status_code == 400
 
-    def test_turnstile_required_no_token(self, buyer, admin, api):
+    def test_turnstile_required_no_token(self, buyer, admin, api) -> None:
         """With Turnstile ACTIVE, orders without a CAPTCHA token must be rejected."""
         pid = self._first_product_id(api)
         r = buyer.post(f"{BASE_URL}/api/orders", json={
@@ -192,7 +192,7 @@ class TestOrdersAntiBot:
         assert r.status_code == 400
         assert "Human verification" in r.text or "verification" in r.text.lower()
 
-    def test_turnstile_required_bad_token(self, buyer, admin, api):
+    def test_turnstile_required_bad_token(self, buyer, admin, api) -> None:
         pid = self._first_product_id(api)
         r = buyer.post(f"{BASE_URL}/api/orders", json={
             "items": [{"product_id": pid, "quantity": 1}],
@@ -210,18 +210,18 @@ class TestOrdersAntiBot:
 
 # ---------- Order retrieval ----------
 class TestOrderRetrieval:
-    def test_my_orders_buyer(self, buyer):
+    def test_my_orders_buyer(self, buyer) -> None:
         r = buyer.get(f"{BASE_URL}/api/orders/my")
         assert r.status_code == 200
         assert isinstance(r.json(), list)
 
-    def test_admin_orders_pending(self, admin):
+    def test_admin_orders_pending(self, admin) -> None:
         r = admin.get(f"{BASE_URL}/api/admin/orders", params={"status": "pending"})
         assert r.status_code == 200
         orders = r.json()
         assert isinstance(orders, list)
         assert all(o["status"] == "pending" for o in orders)
 
-    def test_admin_orders_forbidden_buyer(self, buyer):
+    def test_admin_orders_forbidden_buyer(self, buyer) -> None:
         r = buyer.get(f"{BASE_URL}/api/admin/orders")
         assert r.status_code == 403

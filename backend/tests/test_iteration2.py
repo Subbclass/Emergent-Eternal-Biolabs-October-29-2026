@@ -45,7 +45,7 @@ def make_png_bytes():
 
 # ---------- Product schema fields ----------
 class TestProductSchema:
-    def test_products_include_new_fields(self, api):
+    def test_products_include_new_fields(self, api) -> None:
         r = api.get(f"{BASE_URL}/api/products")
         assert r.status_code == 200
         products = r.json()
@@ -54,7 +54,7 @@ class TestProductSchema:
         for field in ("lab_result_url", "stock_quantity", "in_stock", "featured"):
             assert field in p, f"missing field {field}"
 
-    def test_lab_product_has_lab_result(self, api):
+    def test_lab_product_has_lab_result(self, api) -> None:
         r = api.get(f"{BASE_URL}/api/products/{LAB_PRODUCT_ID}")
         assert r.status_code == 200
         d = r.json()
@@ -81,55 +81,55 @@ class TestStockAdjust:
         cls.original_qty = products[0]["stock_quantity"]
         return cls.product_id
 
-    def test_stock_delta_positive(self, admin, api):
+    def test_stock_delta_positive(self, admin, api) -> None:
         pid = self._pick_product(api)
         before = api.get(f"{BASE_URL}/api/products/{pid}").json()["stock_quantity"]
         r = admin.put(f"{BASE_URL}/api/admin/products/{pid}/stock", json={"delta": 5})
         assert r.status_code == 200, r.text
         d = r.json()
         assert d["stock_quantity"] == before + 5
-        assert d["in_stock"] is True
+        assert d["in_stock"] == True
 
-    def test_stock_delta_never_below_zero(self, admin, api):
+    def test_stock_delta_never_below_zero(self, admin, api) -> None:
         pid = self._pick_product(api)
         r = admin.put(f"{BASE_URL}/api/admin/products/{pid}/stock", json={"delta": -9999})
         assert r.status_code == 200
         d = r.json()
         assert d["stock_quantity"] == 0
-        assert d["in_stock"] is False
+        assert d["in_stock"] == False
 
-    def test_stock_set_to_zero_marks_out_of_stock(self, admin, api):
+    def test_stock_set_to_zero_marks_out_of_stock(self, admin, api) -> None:
         pid = self._pick_product(api)
         r = admin.put(f"{BASE_URL}/api/admin/products/{pid}/stock", json={"set_to": 0})
         assert r.status_code == 200
         d = r.json()
         assert d["stock_quantity"] == 0
-        assert d["in_stock"] is False
+        assert d["in_stock"] == False
         # verify persistence via public GET
         g = api.get(f"{BASE_URL}/api/products/{pid}").json()
         assert g["stock_quantity"] == 0
-        assert g["in_stock"] is False
+        assert g["in_stock"] == False
 
-    def test_stock_set_to_restores(self, admin, api):
+    def test_stock_set_to_restores(self, admin, api) -> None:
         pid = self._pick_product(api)
         target = max(25, self.original_qty or 25)
         r = admin.put(f"{BASE_URL}/api/admin/products/{pid}/stock", json={"set_to": target})
         assert r.status_code == 200
         d = r.json()
         assert d["stock_quantity"] == target
-        assert d["in_stock"] is True
+        assert d["in_stock"] == True
 
-    def test_stock_forbidden_for_buyer(self, buyer, api):
+    def test_stock_forbidden_for_buyer(self, buyer, api) -> None:
         pid = self._pick_product(api)
         r = buyer.put(f"{BASE_URL}/api/admin/products/{pid}/stock", json={"delta": 1})
         assert r.status_code == 403
 
-    def test_stock_unauth(self, api):
+    def test_stock_unauth(self, api) -> None:
         pid = self._pick_product(api)
         r = api.put(f"{BASE_URL}/api/admin/products/{pid}/stock", json={"delta": 1})
         assert r.status_code == 401
 
-    def test_stock_missing_body_400(self, admin, api):
+    def test_stock_missing_body_400(self, admin, api) -> None:
         pid = self._pick_product(api)
         r = admin.put(f"{BASE_URL}/api/admin/products/{pid}/stock", json={})
         assert r.status_code == 400
@@ -155,7 +155,7 @@ def _create_order_or_skip(buyer, items):
 
 
 class TestVerifyDecrementsStock:
-    def test_verify_decrements_once(self, admin, buyer, api):
+    def test_verify_decrements_once(self, admin, buyer, api) -> None:
         products = api.get(f"{BASE_URL}/api/products").json()
         target = next(p for p in products if p["id"] != LAB_PRODUCT_ID)
         admin.put(f"{BASE_URL}/api/admin/products/{target['id']}/stock", json={"set_to": 20})
@@ -178,7 +178,7 @@ class TestVerifyDecrementsStock:
             admin.put(f"{BASE_URL}/api/admin/orders/{oid}/status", json={"status": "cancelled"})
             admin.put(f"{BASE_URL}/api/admin/products/{target['id']}/stock", json={"set_to": 25})
 
-    def test_verify_never_below_zero(self, admin, buyer, api):
+    def test_verify_never_below_zero(self, admin, buyer, api) -> None:
         products = api.get(f"{BASE_URL}/api/products").json()
         target = next(p for p in products if p["id"] != LAB_PRODUCT_ID)
         admin.put(f"{BASE_URL}/api/admin/products/{target['id']}/stock", json={"set_to": 2})
@@ -189,7 +189,7 @@ class TestVerifyDecrementsStock:
             assert r.status_code == 200
             stock = api.get(f"{BASE_URL}/api/products/{target['id']}").json()
             assert stock["stock_quantity"] == 0
-            assert stock["in_stock"] is False
+            assert stock["in_stock"] == False
         finally:
             admin.put(f"{BASE_URL}/api/admin/orders/{oid}/status", json={"status": "cancelled"})
             admin.put(f"{BASE_URL}/api/admin/products/{target['id']}/stock", json={"set_to": 25})
@@ -200,7 +200,7 @@ class TestFileUpload:
     uploaded_path = None
     url_path = None
 
-    def test_upload_admin_returns_paths(self, admin):
+    def test_upload_admin_returns_paths(self, admin) -> None:
         png = make_png_bytes()
         files = {"file": ("test.png", io.BytesIO(png), "image/png")}
         r = requests.post(f"{BASE_URL}/api/admin/upload",
@@ -215,31 +215,31 @@ class TestFileUpload:
         TestFileUpload.uploaded_path = d["path"]
         TestFileUpload.url_path = d["url_path"]
 
-    def test_upload_forbidden_for_buyer(self, buyer):
+    def test_upload_forbidden_for_buyer(self, buyer) -> None:
         png = make_png_bytes()
         files = {"file": ("test.png", io.BytesIO(png), "image/png")}
         r = requests.post(f"{BASE_URL}/api/admin/upload", files=files,
                           headers={"Authorization": f"Bearer {BUYER_TOKEN}"}, timeout=30)
         assert r.status_code == 403
 
-    def test_upload_unauth(self):
+    def test_upload_unauth(self) -> None:
         png = make_png_bytes()
         files = {"file": ("test.png", io.BytesIO(png), "image/png")}
         r = requests.post(f"{BASE_URL}/api/admin/upload", files=files, timeout=30)
         assert r.status_code == 401
 
-    def test_serve_file_public(self, api):
+    def test_serve_file_public(self, api) -> None:
         assert TestFileUpload.url_path, "prior upload test must have succeeded"
         r = api.get(f"{BASE_URL}{TestFileUpload.url_path}")
         assert r.status_code == 200
         assert r.headers.get("content-type", "").startswith("image/")
         assert len(r.content) > 0
 
-    def test_serve_file_not_found(self, api):
+    def test_serve_file_not_found(self, api) -> None:
         r = api.get(f"{BASE_URL}/api/files/does/not/exist.png")
         assert r.status_code == 404
 
-    def test_upload_bad_extension(self, admin):
+    def test_upload_bad_extension(self, admin) -> None:
         files = {"file": ("test.exe", io.BytesIO(b"MZ"), "application/octet-stream")}
         r = requests.post(f"{BASE_URL}/api/admin/upload", files=files,
                           headers={"Authorization": f"Bearer {ADMIN_TOKEN}"}, timeout=30)
@@ -250,7 +250,7 @@ class TestFileUpload:
 class TestProductNewFields:
     created_id = None
 
-    def test_create_with_lab_and_stock(self, admin):
+    def test_create_with_lab_and_stock(self, admin) -> None:
         r = admin.post(f"{BASE_URL}/api/admin/products", json={
             "name": "TEST_Iter2_Peptide", "category": "Recovery", "dosage": "1mg",
             "price": 12.34, "image_url": "https://example.com/x.jpg",
@@ -261,11 +261,11 @@ class TestProductNewFields:
         d = r.json()
         assert d["lab_result_url"] == "/api/files/some/lab.png"
         assert d["stock_quantity"] == 7
-        assert d["featured"] is True
-        assert d["in_stock"] is True
+        assert d["featured"] == True
+        assert d["in_stock"] == True
         TestProductNewFields.created_id = d["id"]
 
-    def test_update_zero_stock_flips_in_stock(self, admin):
+    def test_update_zero_stock_flips_in_stock(self, admin) -> None:
         pid = TestProductNewFields.created_id
         r = admin.put(f"{BASE_URL}/api/admin/products/{pid}", json={
             "name": "TEST_Iter2_Peptide", "category": "Recovery", "dosage": "1mg",
@@ -276,10 +276,10 @@ class TestProductNewFields:
         assert r.status_code == 200
         d = r.json()
         assert d["stock_quantity"] == 0
-        assert d["in_stock"] is False
-        assert d["featured"] is False
+        assert d["in_stock"] == False
+        assert d["featured"] == False
 
-    def test_cleanup(self, admin):
+    def test_cleanup(self, admin) -> None:
         pid = TestProductNewFields.created_id
         r = admin.delete(f"{BASE_URL}/api/admin/products/{pid}")
         assert r.status_code == 200

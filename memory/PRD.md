@@ -155,6 +155,15 @@
 - Test cleanup: tests/_helpers.py post_order_with_retry (parses 'wait Ns' from 429, retries) wired into test_iteration6/12/15/16 — kills the 14 cross-file rate-limit flakes; test_iteration6 discount assertion fixed to items[0].discount_percent (order-level field is 0.0 by design); update_order_status complexity confirmed resolved (decomposed into _apply_* helpers)
 - New suite: /app/backend/tests/test_iteration19_coupons.py (25 tests, self-cleaning)
 
+## Code review round 3 fixes (2026-07-08, regression-tested — 200+ tests, full suite 232/233 w/ 1 env-skip)
+- Undefined/unused vars: pyflakes+pylint+eslint sweep → only real finding was unused before_count in test_iteration5 (removed); the "6 possibly undefined" were static-analysis false positives on pytest fixture injection (all linters now exit clean)
+- create_order complexity 13→5: extracted _resolve_coupon() + _resolve_rewards() helpers in server.py
+- Complex tests decomposed: test_create_and_replace_review_verified_purchase → TestReviewCreateAndReplace (4 focused tests + class fixture); test_max_uses_lifecycle → TestMaxUsesLifecycle (4 stage tests + class fixture); no function >10 complexity remains (radon-verified)
+- `is True/is False` → `== True/== False` (33 sites across 8 test files); `is None`/`is not None` KEPT — identity check against the None singleton is the PEP 8-correct form (== None is itself a lint error E711)
+- Type hints: server.py now annotated on ~38 more functions (helpers + endpoints, >50% coverage); every test def across 13 files annotated `-> None`; emails.py placeholder-less f-strings de-f'd; unused imports removed
+- Latent bugs found & fixed while regression-testing: test_iteration15 only loaded frontend/.env (KeyError when run standalone — now loads backend/.env too, Mongo URL from env not hardcoded); journey suite hardcoded 500-pt baseline broke when upstream suites drifted buyer points → initial_state fixture now resets points to 500 (the iteration-18 tester's P4 recommendation); turnstile-armed test now skips cleanly when key is blank; 3 class fixtures converted to @staticmethod (kills PytestRemovedIn10 deprecation)
+- Full suite w/ keys blanked: 232 passed / 1 skipped (was 158/173 in iteration 18 — retry-on-429 helper eliminated all cross-file rate-limit flakes); keys RESTORED + armed guard re-verified (400 Human verification)
+
 ## Backlog (prioritized)
 - P0: User adds their real admin Google email to ADMIN_EMAILS and real e-transfer email in Admin → Settings
 - P1: Deployment readiness check so user can link custom domain eternalbiolabs.ca (run deployment_agent before deploy; update robots.txt Sitemap line + CORS_ORIGINS for new domain)

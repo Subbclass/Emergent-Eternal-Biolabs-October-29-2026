@@ -26,7 +26,7 @@ BUYER_H = {"Authorization": f"Bearer {BUYER_TOKEN}"}
 
 # ---------- Settings ----------
 class TestSettings:
-    def test_get_settings_shipping_fields(self):
+    def test_get_settings_shipping_fields(self) -> None:
         r = requests.get(f"{BASE}/api/settings", timeout=15)
         assert r.status_code == 200
         d = r.json()
@@ -34,7 +34,7 @@ class TestSettings:
         assert d.get("shipping_fee") == 20.0
         assert "volume_discounts" in d
 
-    def test_admin_put_settings_persists_shipping(self):
+    def test_admin_put_settings_persists_shipping(self) -> None:
         # Fetch current settings so we can restore them (FULL payload — partial PUTs reset fields)
         current = requests.get(f"{BASE}/api/settings", timeout=15).json()
         r = requests.put(f"{BASE}/api/admin/settings",
@@ -54,7 +54,7 @@ class TestSettings:
         assert rr.json()["free_shipping_threshold"] == current["free_shipping_threshold"]
         assert rr.json()["shipping_fee"] == current["shipping_fee"]
 
-    def test_admin_put_settings_requires_admin(self):
+    def test_admin_put_settings_requires_admin(self) -> None:
         r = requests.put(f"{BASE}/api/admin/settings", json={
             "etransfer_email": "x", "etransfer_name": "x", "instructions": "x",
             "volume_discounts": [], "free_shipping_threshold": 300.0, "shipping_fee": 20.0,
@@ -77,7 +77,7 @@ def _find_product(name_substr: str, dosage: str = None):
 class TestOrderShipping:
     """Requires TURNSTILE_SECRET_KEY blanked in backend .env (external runner)."""
 
-    def test_shipping_added_when_under_threshold(self):
+    def test_shipping_added_when_under_threshold(self) -> None:
         bpc = _find_product("BPC-157", "10mg")
         assert bpc, "BPC-157 10mg product must exist"
         # $70 * 1 = $70 -> merch < 300 -> $20 shipping -> $90 total
@@ -89,7 +89,7 @@ class TestOrderShipping:
         requests.put(f"{BASE}/api/admin/orders/{o['id']}/status",
                      json={"status": "cancelled"}, headers=ADMIN_H, timeout=15)
 
-    def test_free_shipping_when_at_or_above_threshold(self):
+    def test_free_shipping_when_at_or_above_threshold(self) -> None:
         # Retatrutide 20mg = $120 * 3 = $360 subtotal, qty=3 -> 5% off => $342 merch total.
         reta = _find_product("Retatrutide", "20mg")
         assert reta and reta["price"] == 120.0
@@ -125,7 +125,7 @@ def _place_order_or_skip(payload):
 class TestOrderTracking:
     SEED_ORDER_ID = "test-track-order-001"
 
-    def test_seed_order_has_tracking_and_shipping_fee(self):
+    def test_seed_order_has_tracking_and_shipping_fee(self) -> None:
         r = requests.get(f"{BASE}/api/orders/my", headers=BUYER_H, timeout=15)
         assert r.status_code == 200
         orders = r.json()
@@ -136,7 +136,7 @@ class TestOrderTracking:
         assert o["shipping_fee"] == 20.0
         assert o["status"] == "shipped"
 
-    def test_put_tracking_updates_field(self):
+    def test_put_tracking_updates_field(self) -> None:
         new_track = "TEST_TRK_1234"
         r = requests.put(f"{BASE}/api/admin/orders/{self.SEED_ORDER_ID}/tracking",
                          json={"tracking_number": new_track}, headers=ADMIN_H, timeout=15)
@@ -149,17 +149,17 @@ class TestOrderTracking:
         assert restore.status_code == 200
         assert restore.json()["tracking_number"] == "9999 0000 1111 CA"
 
-    def test_put_tracking_unknown_id_404(self):
+    def test_put_tracking_unknown_id_404(self) -> None:
         r = requests.put(f"{BASE}/api/admin/orders/does-not-exist/tracking",
                          json={"tracking_number": "X"}, headers=ADMIN_H, timeout=15)
         assert r.status_code == 404
 
-    def test_put_tracking_requires_admin(self):
+    def test_put_tracking_requires_admin(self) -> None:
         r = requests.put(f"{BASE}/api/admin/orders/{self.SEED_ORDER_ID}/tracking",
                          json={"tracking_number": "X"}, headers=BUYER_H, timeout=15)
         assert r.status_code == 403
 
-    def test_put_status_shipped_with_tracking_on_verified_order(self):
+    def test_put_status_shipped_with_tracking_on_verified_order(self) -> None:
         """Create a fresh order (requires Turnstile blanked), then verify -> ship w/ tracking -> cancel."""
         bpc = _find_product("BPC-157", "10mg")
         assert bpc
@@ -185,7 +185,7 @@ class TestOrderTracking:
 
 # ---------- Labels ----------
 class TestLabels:
-    def test_admin_labels_list_38(self):
+    def test_admin_labels_list_38(self) -> None:
         r = requests.get(f"{BASE}/api/admin/labels", headers=ADMIN_H, timeout=20)
         assert r.status_code == 200
         d = r.json()
@@ -196,11 +196,11 @@ class TestLabels:
         for x in d[:3]:
             assert x["url_path"].startswith("/api/files/eternal-biolabs/labels/")
 
-    def test_admin_labels_requires_admin(self):
+    def test_admin_labels_requires_admin(self) -> None:
         r = requests.get(f"{BASE}/api/admin/labels", headers=BUYER_H, timeout=15)
         assert r.status_code == 403
 
-    def test_download_a_label_pdf(self):
+    def test_download_a_label_pdf(self) -> None:
         r = requests.get(f"{BASE}/api/admin/labels", headers=ADMIN_H, timeout=15)
         first = r.json()[0]
         url = f"{BASE}{first['url_path']}"
@@ -212,7 +212,7 @@ class TestLabels:
 
 # ---------- Product images ----------
 class TestProductImages:
-    def test_all_products_use_new_vial_images(self):
+    def test_all_products_use_new_vial_images(self) -> None:
         r = requests.get(f"{BASE}/api/products", timeout=15)
         assert r.status_code == 200
         products = r.json()

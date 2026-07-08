@@ -44,7 +44,7 @@ def buyer_client():
 
 
 # --- GET /api/site-mode is public ---
-def test_get_site_mode_public(api):
+def test_get_site_mode_public(api) -> None:
     r = api.get(f"{BASE_URL}/api/site-mode")
     assert r.status_code == 200
     data = r.json()
@@ -53,56 +53,56 @@ def test_get_site_mode_public(api):
 
 
 # --- PUT /api/admin/site-mode requires auth ---
-def test_put_site_mode_requires_auth(api):
+def test_put_site_mode_requires_auth(api) -> None:
     r = api.put(f"{BASE_URL}/api/admin/site-mode", json={"under_construction": False})
     assert r.status_code in (401, 403), f"Expected 401/403, got {r.status_code} {r.text}"
 
 
 # --- PUT /api/admin/site-mode rejects non-admin ---
-def test_put_site_mode_rejects_buyer(buyer_client):
+def test_put_site_mode_rejects_buyer(buyer_client) -> None:
     r = buyer_client.put(f"{BASE_URL}/api/admin/site-mode", json={"under_construction": False})
     assert r.status_code == 403, f"Expected 403, got {r.status_code} {r.text}"
 
 
 # --- PUT admin -> ON persists (verified via GET) ---
-def test_admin_set_site_mode_on_persists(admin_client, api):
+def test_admin_set_site_mode_on_persists(admin_client, api) -> None:
     r = admin_client.put(f"{BASE_URL}/api/admin/site-mode", json={"under_construction": True})
     assert r.status_code == 200
-    assert r.json().get("under_construction") is True
+    assert r.json().get("under_construction") == True
 
     g = api.get(f"{BASE_URL}/api/site-mode")
     assert g.status_code == 200
-    assert g.json().get("under_construction") is True
+    assert g.json().get("under_construction") == True
 
 
 # --- PUT admin -> OFF persists (verified via GET) ---
-def test_admin_set_site_mode_off_persists(admin_client, api):
+def test_admin_set_site_mode_off_persists(admin_client, api) -> None:
     r = admin_client.put(f"{BASE_URL}/api/admin/site-mode", json={"under_construction": False})
     assert r.status_code == 200
-    assert r.json().get("under_construction") is False
+    assert r.json().get("under_construction") == False
 
     g = api.get(f"{BASE_URL}/api/site-mode")
     assert g.status_code == 200
-    assert g.json().get("under_construction") is False
+    assert g.json().get("under_construction") == False
 
 
 # --- GET /api/settings includes under_construction ---
-def test_settings_includes_under_construction(api, admin_client):
+def test_settings_includes_under_construction(api, admin_client) -> None:
     # Set to a known value first
     admin_client.put(f"{BASE_URL}/api/admin/site-mode", json={"under_construction": True})
     r = api.get(f"{BASE_URL}/api/settings")
     assert r.status_code == 200
     data = r.json()
     assert "under_construction" in data, f"settings missing under_construction: keys={list(data.keys())}"
-    assert data["under_construction"] is True
+    assert data["under_construction"] == True
     # cleanup: back off
     admin_client.put(f"{BASE_URL}/api/admin/site-mode", json={"under_construction": False})
     r2 = api.get(f"{BASE_URL}/api/settings")
-    assert r2.json().get("under_construction") is False
+    assert r2.json().get("under_construction") == False
 
 
 # --- Ensure the current state ends OFF for downstream frontend tests ---
-def test_zzz_final_state_off(admin_client, api):
+def test_zzz_final_state_off(admin_client, api) -> None:
     admin_client.put(f"{BASE_URL}/api/admin/site-mode", json={"under_construction": False})
     g = api.get(f"{BASE_URL}/api/site-mode")
-    assert g.json().get("under_construction") is False
+    assert g.json().get("under_construction") == False

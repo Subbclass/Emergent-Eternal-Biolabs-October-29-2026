@@ -29,7 +29,7 @@ def original_settings():
 
 # --------- 1. Public GET /api/settings ---------
 class TestGetSettings:
-    def test_returns_etransfer_steps(self):
+    def test_returns_etransfer_steps(self) -> None:
         r = requests.get(f"{BASE_URL}/api/settings", timeout=15)
         assert r.status_code == 200
         data = r.json()
@@ -37,7 +37,7 @@ class TestGetSettings:
         assert isinstance(data["etransfer_steps"], list)
         assert len(data["etransfer_steps"]) >= 1
 
-    def test_default_steps_contain_placeholders(self):
+    def test_default_steps_contain_placeholders(self) -> None:
         """If DB has no override, must fall back to DEFAULT_ETRANSFER_STEPS containing all 5 placeholders."""
         r = requests.get(f"{BASE_URL}/api/settings", timeout=15)
         assert r.status_code == 200
@@ -49,7 +49,7 @@ class TestGetSettings:
 
 # --------- 2. Admin PUT /api/admin/settings ---------
 class TestUpdateSettingsEtransferSteps:
-    def test_persist_custom_steps(self, admin_headers, original_settings):
+    def test_persist_custom_steps(self, admin_headers, original_settings) -> None:
         payload = {**original_settings, "etransfer_steps": [
             "TEST: e-transfer {AMOUNT} to {ETRANSFER_EMAIL}",
             "Autodeposit is enabled — no security question needed.",
@@ -65,7 +65,7 @@ class TestUpdateSettingsEtransferSteps:
         g = requests.get(f"{BASE_URL}/api/settings", timeout=15)
         assert g.json()["etransfer_steps"] == data["etransfer_steps"]
 
-    def test_empty_strings_stripped(self, admin_headers, original_settings):
+    def test_empty_strings_stripped(self, admin_headers, original_settings) -> None:
         payload = {**original_settings, "etransfer_steps": [
             "  ",  # whitespace only -> strip -> drop
             "Real step {AMOUNT}",
@@ -76,13 +76,13 @@ class TestUpdateSettingsEtransferSteps:
         assert r.status_code == 200
         assert r.json()["etransfer_steps"] == ["Real step {AMOUNT}", "Second real"]
 
-    def test_empty_list_resets_to_defaults(self, admin_headers, original_settings):
+    def test_empty_list_resets_to_defaults(self, admin_headers, original_settings) -> None:
         payload = {**original_settings, "etransfer_steps": []}
         r = requests.put(f"{BASE_URL}/api/admin/settings", json=payload, headers=admin_headers, timeout=15)
         assert r.status_code == 200
         assert r.json()["etransfer_steps"] == DEFAULT_STEPS
 
-    def test_admin_settings_requires_admin(self):
+    def test_admin_settings_requires_admin(self) -> None:
         r = requests.put(f"{BASE_URL}/api/admin/settings",
                          json={"etransfer_email": "x@x.com", "etransfer_name": "x", "instructions": "x",
                                "etransfer_steps": [], "volume_discounts": [],
@@ -91,7 +91,7 @@ class TestUpdateSettingsEtransferSteps:
                          timeout=15)
         assert r.status_code == 403
 
-    def test_frontend_style_payload_with_objects_rejected_or_stripped(self, admin_headers, original_settings):
+    def test_frontend_style_payload_with_objects_rejected_or_stripped(self, admin_headers, original_settings) -> None:
         """
         The admin UI (AdminSettings.js) currently sends etransfer_steps as list[dict{text,_key}]
         (because it does NOT strip client-side before PUT). Document backend behaviour.
@@ -107,7 +107,7 @@ class TestUpdateSettingsEtransferSteps:
 
 # --------- 3. Regression: other settings still saveable ---------
 class TestRegressionSettings:
-    def test_save_email_name_thresholds_and_tiers(self, admin_headers, original_settings):
+    def test_save_email_name_thresholds_and_tiers(self, admin_headers, original_settings) -> None:
         payload = {
             "etransfer_email": original_settings["etransfer_email"],
             "etransfer_name": original_settings["etransfer_name"],
@@ -132,7 +132,7 @@ class TestRegressionSettings:
 
 
 # --------- 4. Teardown / restore ---------
-def test_zzz_restore_defaults(admin_headers, original_settings):
+def test_zzz_restore_defaults(admin_headers, original_settings) -> None:
     """Final test: reset etransfer_steps to defaults + preserve rest of original settings."""
     payload = {**original_settings, "etransfer_steps": []}
     r = requests.put(f"{BASE_URL}/api/admin/settings", json=payload, headers=admin_headers, timeout=15)

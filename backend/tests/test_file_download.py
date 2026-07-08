@@ -1,7 +1,6 @@
 """Iteration 10 — verify serve_file ?download=1 header behavior for label PDFs
 and inline preservation for product images."""
 import os
-import pytest
 import requests
 
 BASE_URL = os.environ["REACT_APP_BACKEND_URL"].rstrip("/") if os.environ.get("REACT_APP_BACKEND_URL") else "https://biolabs-preview.preview.emergentagent.com"
@@ -14,7 +13,7 @@ PRODUCT_IMG = f"{BASE_URL}/api/files/eternal-biolabs/products/retatrutide-10mg.p
 class TestLabelDownloadHeader:
     """?download=1 must add Content-Disposition: attachment; absent otherwise."""
 
-    def test_all_labels_download_flag_sets_attachment(self):
+    def test_all_labels_download_flag_sets_attachment(self) -> None:
         r = requests.get(ALL_LABELS, params={"download": 1}, timeout=60)
         assert r.status_code == 200
         assert r.headers.get("content-type") == "application/pdf"
@@ -24,13 +23,13 @@ class TestLabelDownloadHeader:
         assert r.content[:4] == b"%PDF"
         assert len(r.content) > 1_000_000  # ~3.9 MB
 
-    def test_all_labels_no_download_flag_inline(self):
+    def test_all_labels_no_download_flag_inline(self) -> None:
         r = requests.get(ALL_LABELS, timeout=60)
         assert r.status_code == 200
         assert r.headers.get("content-type") == "application/pdf"
         assert "content-disposition" not in {k.lower() for k in r.headers.keys()}
 
-    def test_single_label_download_flag_sets_attachment(self):
+    def test_single_label_download_flag_sets_attachment(self) -> None:
         r = requests.get(SINGLE_LABEL, params={"download": 1}, timeout=60)
         assert r.status_code == 200
         assert r.headers.get("content-type") == "application/pdf"
@@ -43,7 +42,7 @@ class TestLabelDownloadHeader:
 class TestProductImageInlineRegression:
     """Product images must still be served inline (no attachment header)."""
 
-    def test_product_png_no_attachment(self):
+    def test_product_png_no_attachment(self) -> None:
         r = requests.get(PRODUCT_IMG, timeout=60)
         assert r.status_code == 200
         assert r.headers.get("content-type") == "image/png"

@@ -13,7 +13,6 @@ Every fixture cleans up: order deleted, product stock restored, buyer points res
 """
 import os
 import uuid
-import time
 import pytest
 import requests
 from pymongo import MongoClient
@@ -104,7 +103,7 @@ def _cleanup_order(db, oid, buyer_user_id, product_id, orig_stock, orig_points):
 class TestStatusRefactor:
     """Iteration 17 — update_order_status regression suite."""
 
-    def test_invalid_status_returns_400(self, db, buyer, product):
+    def test_invalid_status_returns_400(self, db, buyer, product) -> None:
         oid, _ = _seed_order(db, buyer, product)
         try:
             r = requests.put(f"{API}/admin/orders/{oid}/status",
@@ -114,12 +113,12 @@ class TestStatusRefactor:
         finally:
             db.orders.delete_one({"id": oid})
 
-    def test_unknown_order_returns_404(self):
+    def test_unknown_order_returns_404(self) -> None:
         r = requests.put(f"{API}/admin/orders/does-not-exist/status",
                          cookies=ADMIN_COOKIE, json={"status": "verified"}, timeout=15)
         assert r.status_code == 404
 
-    def test_pending_to_verified_decrements_stock_and_credits_points(self, db, buyer, product):
+    def test_pending_to_verified_decrements_stock_and_credits_points(self, db, buyer, product) -> None:
         orig_stock = product["stock_quantity"]
         orig_points = db.users.find_one({"user_id": buyer["user_id"]})["points"]
         oid, doc = _seed_order(db, buyer, product)
@@ -142,7 +141,7 @@ class TestStatusRefactor:
         finally:
             _cleanup_order(db, oid, buyer["user_id"], product["id"], orig_stock, orig_points)
 
-    def test_verified_to_shipped_saves_tracking(self, db, buyer, product):
+    def test_verified_to_shipped_saves_tracking(self, db, buyer, product) -> None:
         orig_stock = product["stock_quantity"]
         orig_points = db.users.find_one({"user_id": buyer["user_id"]})["points"]
         oid, _ = _seed_order(db, buyer, product)
@@ -165,7 +164,7 @@ class TestStatusRefactor:
                          cookies=ADMIN_COOKIE, json={"status": "cancelled"}, timeout=20)
             _cleanup_order(db, oid, buyer["user_id"], product["id"], orig_stock, orig_points)
 
-    def test_paid_to_cancelled_restores_stock_claws_earn_refunds_redeem(self, db, buyer, product):
+    def test_paid_to_cancelled_restores_stock_claws_earn_refunds_redeem(self, db, buyer, product) -> None:
         orig_stock = product["stock_quantity"]
         orig_points = db.users.find_one({"user_id": buyer["user_id"]})["points"]
         # seed order that redeemed 100 points => -$1 discount

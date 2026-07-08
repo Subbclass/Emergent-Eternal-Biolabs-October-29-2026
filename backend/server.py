@@ -37,7 +37,7 @@ MIME_TYPES = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png",
               "gif": "image/gif", "webp": "image/webp", "pdf": "application/pdf"}
 storage_key = None
 
-def init_storage():
+def init_storage() -> str:
     global storage_key
     if storage_key:
         return storage_key
@@ -61,7 +61,7 @@ def put_object(path: str, data: bytes, content_type: str) -> dict:
     resp.raise_for_status()
     return resp.json()
 
-def get_object(path: str):
+def get_object(path: str) -> tuple[bytes, str]:
     key = init_storage()
     resp = requests.get(f"{STORAGE_URL}/objects/{path}",
                         headers={"X-Storage-Key": key}, timeout=60)
@@ -425,7 +425,7 @@ def _base_url_from(request: Request) -> str:
     host = request.headers.get("x-forwarded-host") or request.headers.get("host", "")
     return f"https://{host}" if host else ""
 
-async def notify_stock_alerts(product_id: str, base_url: str = ""):
+async def notify_stock_alerts(product_id: str, base_url: str = "") -> None:
     """Email everyone waiting on this product, then clear their alerts."""
     prod = await db.products.find_one({"id": product_id}, {"_id": 0})
     if not prod or not prod.get("in_stock"):
@@ -440,7 +440,7 @@ async def notify_stock_alerts(product_id: str, base_url: str = ""):
 
 
 # ---------- Reviews ----------
-async def recompute_rating(product_id: str):
+async def recompute_rating(product_id: str) -> None:
     reviews = await db.reviews.find({"product_id": product_id}, {"_id": 0, "rating": 1}).to_list(1000)
     count = len(reviews)
     avg = round(sum(r["rating"] for r in reviews) / count, 1) if count else 0.0
@@ -584,14 +584,14 @@ async def sitemap(request: Request):
                     headers={"Cache-Control": "public, max-age=3600"})
 
 
-async def rewards_config():
+async def rewards_config() -> tuple[bool, float, float]:
     doc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
     return (bool(doc.get("rewards_enabled", True)),
             float(doc.get("rewards_earn_rate", 1.0)),
             float(doc.get("rewards_redeem_rate", 100.0)))
 
 @api_router.get("/site-mode")
-async def get_site_mode():
+async def get_site_mode() -> dict:
     doc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0, "under_construction": 1})
     return {"under_construction": bool((doc or {}).get("under_construction", False))}
 
@@ -602,12 +602,12 @@ async def set_site_mode(body: SiteModeUpdate, admin: User = Depends(require_admi
     return {"under_construction": body.under_construction}
 
 @api_router.get("/settings", response_model=StoreSettings)
-async def get_settings():
+async def get_settings() -> StoreSettings:
     doc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0})
     return StoreSettings(**doc)
 
 @api_router.put("/admin/settings", response_model=StoreSettings)
-async def update_settings(body: StoreSettings, admin: User = Depends(require_admin)):
+async def update_settings(body: StoreSettings, admin: User = Depends(require_admin)) -> StoreSettings:
     current = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or DEFAULT_SETTINGS
     if body.etransfer_email.strip() != current.get("etransfer_email", "").strip() and not admin.is_super_admin:
         raise HTTPException(status_code=403, detail="Only a super admin can change the e-transfer email.")
@@ -692,13 +692,13 @@ async def claim_coupon_use(coupon: dict) -> None:
 
 
 @api_router.post("/coupons/validate")
-async def validate_coupon(body: CouponValidateIn, user: User = Depends(get_current_user)):
+async def validate_coupon(body: CouponValidateIn, user: User = Depends(get_current_user)) -> dict:
     c = await get_active_coupon(body.code)
     return {"valid": True, "code": c["code"], "discount_type": c["discount_type"],
             "discount_value": c["discount_value"]}
 
 
-def _validate_coupon_terms(body: CouponCreate):
+def _validate_coupon_terms(body: CouponCreate) -> None:
     if body.discount_type not in ("percent", "fixed"):
         raise HTTPException(status_code=400, detail="Discount type must be 'percent' or 'fixed'")
     if body.discount_value <= 0:
@@ -712,7 +712,7 @@ def _validate_coupon_terms(body: CouponCreate):
 
 
 @api_router.post("/admin/coupons", response_model=Coupon)
-async def create_coupon(body: CouponCreate, admin: User = Depends(require_admin)):
+async def create_coupon(body: CouponCreate, admin: User = Depends(require_admin)) -> Coupon:
     _validate_coupon_terms(body)
     code = (body.code or "").strip().upper()
     if code and not COUPON_CODE_RE.match(code):
@@ -748,7 +748,7 @@ async def _coupon_order_stats() -> dict:
 
 
 @api_router.get("/admin/coupons")
-async def list_coupons(admin: User = Depends(require_admin)):
+async def list_coupons(admin: User = Depends(require_admin)) -> dict:
     docs = await db.coupons.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
     stats = await _coupon_order_stats()
     counts = {"unused": 0, "live": 0, "expired": 0}
@@ -774,7 +774,7 @@ async def list_coupons(admin: User = Depends(require_admin)):
 
 
 @api_router.delete("/admin/coupons/{coupon_id}")
-async def delete_coupon(coupon_id: str, admin: User = Depends(require_admin)):
+async def delete_coupon(coupon_id: str, admin: User = Depends(require_admin)) -> dict:
     result = await db.coupons.delete_one({"id": coupon_id})
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Coupon not found")
@@ -782,7 +782,7 @@ async def delete_coupon(coupon_id: str, admin: User = Depends(require_admin)):
 
 
 # ---------- Orders ----------
-def _check_bot_signals(body: OrderCreate):
+def _check_bot_signals(body: OrderCreate) -> None:
     if not body.items:
         raise HTTPException(status_code=400, detail="Cart is empty")
     if body.company:  # honeypot: hidden field must remain empty
@@ -791,7 +791,7 @@ def _check_bot_signals(body: OrderCreate):
         raise HTTPException(status_code=400, detail="Please take a moment to review your order and try again.")
 
 
-def _check_order_throttle(user: User):
+def _check_order_throttle(user: User) -> None:
     if _rate_limited(user.user_id):
         raise HTTPException(status_code=429, detail="Too many attempts. Please wait a minute and try again.")
     last = _last_order_at.get(user.user_id)
@@ -800,7 +800,7 @@ def _check_order_throttle(user: User):
         raise HTTPException(status_code=429, detail=f"Please wait {wait}s before placing another order.")
 
 
-async def enforce_order_guards(body: OrderCreate, request: Request, user: User):
+async def enforce_order_guards(body: OrderCreate, request: Request, user: User) -> None:
     """Anti-bot / abuse checks: honeypot, min-time, rate limit, cooldown, Turnstile."""
     _check_bot_signals(body)
     _check_order_throttle(user)
@@ -816,7 +816,7 @@ def tier_percent(tiers: list, qty: int) -> float:
     return float(max(applicable, key=lambda t: t["min_qty"])["percent"])
 
 
-async def build_order_items(items_in: List[OrderItemIn]):
+async def build_order_items(items_in: List[OrderItemIn]) -> tuple[List[OrderItem], float, float]:
     """Per-product volume discounts: product's own tiers, falling back to the global default tiers."""
     sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0, "volume_discounts": 1}) or {}
     default_tiers = sdoc.get("volume_discounts") or []
@@ -856,27 +856,39 @@ def validate_shipping_address(sa: ShippingAddress) -> ShippingAddress:
     return sa
 
 
+async def _resolve_coupon(coupon_code: Optional[str], merch_total: float) -> tuple[Optional[dict], float]:
+    """Validate an optional coupon code and compute its discount against the merch total."""
+    if not coupon_code or not coupon_code.strip():
+        return None, 0.0
+    coupon = await get_active_coupon(coupon_code)
+    return coupon, coupon_discount_for(coupon, merch_total)
+
+
+async def _resolve_rewards(user: User, redeem_points: bool, cap: float) -> tuple[float, int]:
+    """Compute (rewards_discount, points_used) capped at the post-coupon merch total."""
+    if not redeem_points:
+        return 0.0, 0
+    enabled, _, redeem_rate = await rewards_config()
+    if not enabled or redeem_rate <= 0:
+        return 0.0, 0
+    udoc = await db.users.find_one({"user_id": user.user_id}, {"_id": 0, "points": 1}) or {}
+    pts = int(udoc.get("points") or 0)
+    rewards_discount = round(min(pts / redeem_rate, cap), 2)
+    points_used = int(round(rewards_discount * redeem_rate))
+    if points_used <= 0:
+        return 0.0, 0
+    return rewards_discount, points_used
+
+
 @api_router.post("/orders", response_model=Order)
-async def create_order(body: OrderCreate, request: Request, user: User = Depends(get_current_user)):
+async def create_order(body: OrderCreate, request: Request, user: User = Depends(get_current_user)) -> Order:
     await enforce_order_guards(body, request, user)
     shipping_address = validate_shipping_address(body.shipping_address)
     items, subtotal, discount_amount = await build_order_items(body.items)
     merch_total = round(subtotal - discount_amount, 2)
-    coupon, coupon_discount = None, 0.0
-    if body.coupon_code and body.coupon_code.strip():
-        coupon = await get_active_coupon(body.coupon_code)
-        coupon_discount = coupon_discount_for(coupon, merch_total)
+    coupon, coupon_discount = await _resolve_coupon(body.coupon_code, merch_total)
     after_coupon = round(merch_total - coupon_discount, 2)
-    rewards_discount, points_used = 0.0, 0
-    if body.redeem_points:
-        enabled, _, redeem_rate = await rewards_config()
-        if enabled and redeem_rate > 0:
-            udoc = await db.users.find_one({"user_id": user.user_id}, {"_id": 0, "points": 1}) or {}
-            pts = int(udoc.get("points") or 0)
-            rewards_discount = round(min(pts / redeem_rate, after_coupon), 2)
-            points_used = int(round(rewards_discount * redeem_rate))
-            if points_used <= 0:
-                rewards_discount, points_used = 0.0, 0
+    rewards_discount, points_used = await _resolve_rewards(user, body.redeem_points, after_coupon)
     shipping = await shipping_for(merch_total)
     if coupon:
         await claim_coupon_use(coupon)
@@ -902,12 +914,12 @@ async def create_order(body: OrderCreate, request: Request, user: User = Depends
     return order
 
 @api_router.get("/orders/my", response_model=List[Order])
-async def my_orders(user: User = Depends(get_current_user)):
+async def my_orders(user: User = Depends(get_current_user)) -> List[Order]:
     docs = await db.orders.find({"user_id": user.user_id}, {"_id": 0}).sort("created_at", -1).to_list(200)
     return [Order(**d) for d in docs]
 
 @api_router.get("/orders/{order_id}", response_model=Order)
-async def get_order(order_id: str, user: User = Depends(get_current_user)):
+async def get_order(order_id: str, user: User = Depends(get_current_user)) -> Order:
     doc = await db.orders.find_one({"id": order_id}, {"_id": 0})
     if not doc:
         raise HTTPException(status_code=404, detail="Order not found")
@@ -932,7 +944,7 @@ async def admin_orders(status: Optional[str] = None, q: Optional[str] = None, so
     docs = await db.orders.find(query, {"_id": 0}).sort(key, direction).to_list(500)
     return [Order(**d) for d in docs]
 
-async def adjust_inventory(order_items: list, direction: int):
+async def adjust_inventory(order_items: list, direction: int) -> None:
     """direction=-1 decrements stock (order verified), +1 restores it (paid order cancelled)."""
     for item in order_items:
         prod = await db.products.find_one({"id": item["product_id"]}, {"_id": 0})
@@ -944,7 +956,7 @@ async def adjust_inventory(order_items: list, direction: int):
                 await notify_stock_alerts(item["product_id"])
 
 
-async def _apply_verification(existing: dict, update: dict):
+async def _apply_verification(existing: dict, update: dict) -> None:
     """Stock decrement + rewards points earn when an order is first verified."""
     update["verified_at"] = datetime.now(timezone.utc).isoformat()
     await adjust_inventory(existing.get("items", []), -1)
@@ -957,7 +969,7 @@ async def _apply_verification(existing: dict, update: dict):
             await db.users.update_one({"user_id": existing["user_id"]}, {"$inc": {"points": pts}})
 
 
-async def _apply_cancellation(existing: dict, update: dict, prev: str):
+async def _apply_cancellation(existing: dict, update: dict, prev: str) -> None:
     """Restore stock, claw back earned points and refund redeemed points."""
     if prev in ("verified", "shipped", "completed"):
         await adjust_inventory(existing.get("items", []), +1)
@@ -973,21 +985,21 @@ async def _apply_cancellation(existing: dict, update: dict, prev: str):
 VALID_ORDER_STATUSES = ("pending", "verified", "shipped", "completed", "cancelled")
 
 
-async def _apply_status_transition(existing: dict, update: dict, new_status: str, prev: str):
+async def _apply_status_transition(existing: dict, update: dict, new_status: str, prev: str) -> None:
     if new_status == "verified" and prev != "verified":
         await _apply_verification(existing, update)
     elif new_status == "cancelled" and prev != "cancelled":
         await _apply_cancellation(existing, update, prev)
 
 
-async def _send_status_email(doc: dict, new_status: str, prev: str, base_url: str):
+async def _send_status_email(doc: dict, new_status: str, prev: str, base_url: str) -> None:
     if new_status in ("verified", "shipped") and prev != new_status:
         sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
         send_order_email(new_status, doc, sdoc, base_url)
 
 
 @api_router.put("/admin/orders/{order_id}/status", response_model=Order)
-async def update_order_status(order_id: str, body: StatusUpdate, request: Request, admin: User = Depends(require_admin)):
+async def update_order_status(order_id: str, body: StatusUpdate, request: Request, admin: User = Depends(require_admin)) -> Order:
     if body.status not in VALID_ORDER_STATUSES:
         raise HTTPException(status_code=400, detail="Invalid status")
     existing = await db.orders.find_one({"id": order_id}, {"_id": 0})
@@ -1004,7 +1016,7 @@ async def update_order_status(order_id: str, body: StatusUpdate, request: Reques
     return Order(**doc)
 
 @api_router.put("/admin/orders/{order_id}/tracking", response_model=Order)
-async def update_order_tracking(order_id: str, body: TrackingUpdate, admin: User = Depends(require_admin)):
+async def update_order_tracking(order_id: str, body: TrackingUpdate, admin: User = Depends(require_admin)) -> Order:
     result = await db.orders.update_one({"id": order_id}, {"$set": {"tracking_number": body.tracking_number.strip()}})
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Order not found")
@@ -1017,7 +1029,7 @@ class AdminToggle(BaseModel):
     is_admin: bool
 
 @api_router.get("/admin/users")
-async def list_users(admin: User = Depends(require_admin)):
+async def list_users(admin: User = Depends(require_admin)) -> list:
     users = await db.users.find({}, {"_id": 0}).sort("created_at", -1).to_list(2000)
     stats = {}
     async for row in db.orders.aggregate([
@@ -1035,7 +1047,7 @@ async def list_users(admin: User = Depends(require_admin)):
     } for u in users]
 
 @api_router.put("/admin/users/{user_id}/admin")
-async def toggle_user_admin(user_id: str, body: AdminToggle, su: User = Depends(require_super_admin)):
+async def toggle_user_admin(user_id: str, body: AdminToggle, su: User = Depends(require_super_admin)) -> dict:
     target = await db.users.find_one({"user_id": user_id}, {"_id": 0})
     if not target:
         raise HTTPException(status_code=404, detail="User not found")
@@ -1050,7 +1062,7 @@ async def toggle_user_admin(user_id: str, body: AdminToggle, su: User = Depends(
 # ---------- Stats (admin) ----------
 PAID_STATUSES = ["verified", "shipped", "completed"]
 
-async def _revenue_since(since_iso: Optional[str]):
+async def _revenue_since(since_iso: Optional[str]) -> dict:
     match = {"status": {"$in": PAID_STATUSES}}
     if since_iso:
         match["created_at"] = {"$gte": since_iso}
@@ -1062,7 +1074,7 @@ async def _revenue_since(since_iso: Optional[str]):
         return {"revenue": 0.0, "orders": 0}
     return {"revenue": round(rows[0]["revenue"], 2), "orders": rows[0]["orders"]}
 
-async def _points_stats():
+async def _points_stats() -> dict:
     rows = await db.users.aggregate([
         {"$group": {"_id": None, "points": {"$sum": {"$ifNull": ["$points", 0]}}}}]).to_list(1)
     outstanding = int(rows[0]["points"]) if rows else 0
@@ -1071,7 +1083,7 @@ async def _points_stats():
     return {"outstanding": outstanding, "liability": liability, "redeem_rate": redeem_rate}
 
 
-async def _top_products_stats(since_iso: str):
+async def _top_products_stats(since_iso: str) -> list:
     rows = await db.orders.aggregate([
         {"$match": {"status": {"$in": PAID_STATUSES}, "created_at": {"$gte": since_iso}}},
         {"$unwind": "$items"},
@@ -1085,7 +1097,7 @@ async def _top_products_stats(since_iso: str):
              "units": t["units"], "revenue": round(t["revenue"], 2)} for t in rows]
 
 
-async def _customer_stats(since_iso: str):
+async def _customer_stats(since_iso: str) -> dict:
     total = await db.users.count_documents({})
     new_30d = await db.users.count_documents({"created_at": {"$gte": since_iso}})
     rows = await db.orders.aggregate([
@@ -1098,7 +1110,7 @@ async def _customer_stats(since_iso: str):
     return {"total": total, "new_30d": new_30d, "buyers": buyers, "repeat_rate": repeat_rate}
 
 
-async def _demand_signals():
+async def _demand_signals() -> list:
     """Out-of-stock demand: how many customers are waiting per product."""
     rows = await db.stock_alerts.aggregate([
         {"$group": {"_id": "$product_id", "waiting": {"$sum": 1}}},
@@ -1114,7 +1126,7 @@ async def _demand_signals():
 
 
 @api_router.get("/admin/stats")
-async def admin_stats(admin: User = Depends(require_admin)):
+async def admin_stats(admin: User = Depends(require_admin)) -> dict:
     now = datetime.now(timezone.utc)
     d30 = (now - timedelta(days=30)).isoformat()
     revenue = {
@@ -1140,7 +1152,7 @@ async def admin_stats(admin: User = Depends(require_admin)):
 
 # ---------- Label PDFs (admin) ----------
 @api_router.get("/admin/labels")
-async def list_labels(admin: User = Depends(require_admin)):
+async def list_labels(admin: User = Depends(require_admin)) -> list:
     docs = await db.files.find(
         {"storage_path": {"$regex": f"^{APP_NAME}/labels/"}, "is_deleted": False},
         {"_id": 0}).sort("original_filename", 1).to_list(300)
@@ -1229,7 +1241,7 @@ BEST_SELLERS = {
 }
 
 @app.on_event("startup")
-async def seed_data():
+async def seed_data() -> None:
     try:
         init_storage()
         logger.info("Storage initialized")
@@ -1268,5 +1280,5 @@ app.add_middleware(
 )
 
 @app.on_event("shutdown")
-async def shutdown_db_client():
+async def shutdown_db_client() -> None:
     client.close()

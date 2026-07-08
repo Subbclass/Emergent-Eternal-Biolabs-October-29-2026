@@ -73,14 +73,14 @@ class TestAuth:
         assert r.status_code == 200
         d = r.json()
         assert d["email"] == "admin.tester@example.com"
-        assert d["is_admin"] is True
+        assert d["is_admin"] == True
 
     def test_me_buyer(self, buyer):
         r = buyer.get(f"{BASE_URL}/api/auth/me")
         assert r.status_code == 200
         d = r.json()
         assert d["email"] == "buyer.tester@example.com"
-        assert d["is_admin"] is False
+        assert d["is_admin"] == False
 
     def test_me_no_token(self, api):
         r = api.get(f"{BASE_URL}/api/auth/me")

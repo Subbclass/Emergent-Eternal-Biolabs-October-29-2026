@@ -96,7 +96,7 @@ def _build(kind: str, order: dict, settings: dict, base_url: str = "") -> tuple[
     if kind == "placed":
         subject = f"Order {num} received — how to pay by e-Transfer"
         inner = (
-            f"<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'>Thanks for your order! It is <strong>pending</strong> until we receive your Interac e-Transfer.</p>"
+            "<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'>Thanks for your order! It is <strong>pending</strong> until we receive your Interac e-Transfer.</p>"
             + _items_table(order)
             + "<h2 style='font-size:15px;margin:20px 0 6px 0;'>How to pay</h2>"
             + _steps_list(order, settings)
@@ -110,7 +110,7 @@ def _build(kind: str, order: dict, settings: dict, base_url: str = "") -> tuple[
         pts_html = (f"<p style='font-size:14px;color:#8A6D2F;margin:12px 0;'>You earned <strong>{pts} reward points</strong> "
                     f"on this order — apply them on your next checkout.</p>") if pts else ""
         inner = (
-            f"<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'>We've matched your e-Transfer and your order is <strong>confirmed</strong>. We're preparing it for shipment.</p>"
+            "<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'>We've matched your e-Transfer and your order is <strong>confirmed</strong>. We're preparing it for shipment.</p>"
             + _items_table(order) + pts_html + _order_link(base_url, order) + _address_block(order)
         )
     else:  # shipped
@@ -120,7 +120,7 @@ def _build(kind: str, order: dict, settings: dict, base_url: str = "") -> tuple[
                       f"<span style='font-size:11px;letter-spacing:2px;color:#6E675F;'>TRACKING NUMBER</span><br>"
                       f"<strong style='font-size:16px;'>{html.escape(tracking)}</strong></div>") if tracking else ""
         inner = (
-            f"<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'>Your order is on its way.</p>"
+            "<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'>Your order is on its way.</p>"
             + track_html + _order_link(base_url, order, "Track Your Order") + _items_table(order) + _address_block(order)
         )
     return subject, _wrap(subject, inner)

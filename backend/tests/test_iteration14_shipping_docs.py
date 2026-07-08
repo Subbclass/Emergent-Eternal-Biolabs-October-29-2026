@@ -28,11 +28,11 @@ def baseline_settings():
 class TestSettingsShipFrom:
     """GET /api/settings must include ship_from field and PUT persists it."""
 
-    def test_settings_includes_ship_from(self, baseline_settings):
+    def test_settings_includes_ship_from(self, baseline_settings) -> None:
         assert "ship_from" in baseline_settings, "GET /api/settings missing ship_from"
         assert isinstance(baseline_settings["ship_from"], str)
 
-    def test_put_settings_persists_multiline_ship_from(self, baseline_settings):
+    def test_put_settings_persists_multiline_ship_from(self, baseline_settings) -> None:
         ship_from = "Eternal Biolabs\n55 Lab Rd\nToronto, ON  M5V 2T6"
         payload = {**baseline_settings, "ship_from": ship_from}
         # strip _key fields if any (defensive)
@@ -45,7 +45,7 @@ class TestSettingsShipFrom:
         assert r2.status_code == 200
         assert r2.json().get("ship_from") == ship_from
 
-    def test_restore_ship_from_empty(self, baseline_settings):
+    def test_restore_ship_from_empty(self, baseline_settings) -> None:
         payload = {**baseline_settings, "ship_from": ""}
         r = requests.put(f"{API}/admin/settings", json=payload, headers=ADMIN_HEADERS, timeout=10)
         assert r.status_code == 200
@@ -96,7 +96,7 @@ class TestVerifyStockDecrement:
         # We handled restore via cancel in the test; nothing else to do here.
         cls._client.close()
 
-    def test_verify_decrements_stock_and_cancel_restores(self):
+    def test_verify_decrements_stock_and_cancel_restores(self) -> None:
         db = self._client["test_database"]
         before = db.products.find_one({"id": self.product_id})["stock_quantity"]
         # verify
