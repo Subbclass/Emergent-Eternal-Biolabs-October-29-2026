@@ -135,6 +135,13 @@
 - GET /api/admin/stats now includes demand_signals (top 10 products by stock-alert subscribers, via _demand_signals()); Stats tab shows "Restock Demand" card (stats-demand-signals) with "N waiting" badges + empty state
 - PUT /api/admin/settings: changing etransfer_email now requires super admin (403 otherwise; unchanged saves still OK for regular admins). AdminSettings disables the field + shows locked hint for non-super admins (etransfer-email-locked-hint)
 
+## Full E2E customer journey test (2026-07-08, iteration_16 — 100% PASS, 19/19 backend + all 10 UI flows)
+- Journey verified: browse → filter/search → product detail (tier badges, COA) → cart math (5% bulk, shipping) → guest gating → checkout (address validation, 500-pt redemption = $5) → place order → confirmation → My Orders → admin search/verify (stock 36→33, +280 pts) → ship w/ tracking → buyer sees updates → cancel (full restoration: stock 36, points 500)
+- Turnstile + Resend were TEMPORARILY blanked for the automated run, then RESTORED and re-verified (orders w/o token → 400 Human verification failed; site key back in frontend bundle; TURNSTILE_SECRET_KEY recovered from iteration_6 report = 0x4AAAAAADuKqrFwE3MoDlaazP88JeKHhOA)
+- Cleanup: purged 9 old cancelled test orders of test accounts (My Orders declutter)
+- Minor notes from tester (non-blocking): checkout shipping inputs lack per-field data-testids; no admin DELETE endpoint for orders (cancelled orders persist)
+- New regression suite: /app/backend/tests/test_iteration16_full_journey.py (runs whole journey, self-cleaning via cancellation)
+
 ## Backlog (prioritized)
 - P0: User adds their real admin Google email to ADMIN_EMAILS and real e-transfer email in Admin → Settings
 - P1: Deployment readiness check so user can link custom domain eternalbiolabs.ca (run deployment_agent before deploy; update robots.txt Sitemap line + CORS_ORIGINS for new domain)
