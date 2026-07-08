@@ -605,6 +605,9 @@ async def get_settings():
 
 @api_router.put("/admin/settings", response_model=StoreSettings)
 async def update_settings(body: StoreSettings, admin: User = Depends(require_admin)):
+    current = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or DEFAULT_SETTINGS
+    if body.etransfer_email.strip() != current.get("etransfer_email", "").strip() and not admin.is_super_admin:
+        raise HTTPException(status_code=403, detail="Only a super admin can change the e-transfer email.")
     body.etransfer_steps = [s.strip() for s in body.etransfer_steps if s.strip()]
     if not body.etransfer_steps:
         body.etransfer_steps = list(DEFAULT_ETRANSFER_STEPS)
@@ -910,6 +913,21 @@ async def _customer_stats(since_iso: str):
     return {"total": total, "new_30d": new_30d, "buyers": buyers, "repeat_rate": repeat_rate}
 
 
+async def _demand_signals():
+    """Out-of-stock demand: how many customers are waiting per product."""
+    rows = await db.stock_alerts.aggregate([
+        {"$group": {"_id": "$product_id", "waiting": {"$sum": 1}}},
+        {"$sort": {"waiting": -1}}, {"$limit": 10},
+    ]).to_list(10)
+    out = []
+    for r in rows:
+        prod = await db.products.find_one({"id": r["_id"]}, {"_id": 0, "name": 1, "dosage": 1, "in_stock": 1})
+        if prod:
+            out.append({"product_id": r["_id"], "name": prod["name"], "dosage": prod.get("dosage", ""),
+                        "waiting": r["waiting"], "in_stock": prod.get("in_stock", False)})
+    return out
+
+
 @api_router.get("/admin/stats")
 async def admin_stats(admin: User = Depends(require_admin)):
     now = datetime.now(timezone.utc)
@@ -931,6 +949,7 @@ async def admin_stats(admin: User = Depends(require_admin)):
         "points": await _points_stats(),
         "top_products_30d": await _top_products_stats(d30),
         "customers": await _customer_stats(d30),
+        "demand_signals": await _demand_signals(),
     }
 
 

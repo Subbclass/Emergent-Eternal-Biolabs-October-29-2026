@@ -7,8 +7,10 @@ import { Textarea } from "../../components/ui/textarea";
 import { Label } from "../../components/ui/label";
 import { Button } from "../../components/ui/button";
 import { Switch } from "../../components/ui/switch";
+import { useAuth } from "../../context/AuthContext";
 
 export const AdminSettings = () => {
+  const { user } = useAuth();
   const [form, setForm] = useState({ etransfer_email: "", etransfer_name: "", instructions: "", volume_discounts: [], free_shipping_threshold: 300, shipping_fee: 20 });
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -90,7 +92,12 @@ export const AdminSettings = () => {
         <div className="space-y-6">
           <div>
             <Label htmlFor="s-email">E-Transfer Email (where customers send money)</Label>
-            <Input id="s-email" data-testid="settings-etransfer-email" value={form.etransfer_email} onChange={set("etransfer_email")} className="mt-1" />
+            <Input id="s-email" data-testid="settings-etransfer-email" value={form.etransfer_email} onChange={set("etransfer_email")} disabled={!user?.is_super_admin} className="mt-1 disabled:opacity-60" />
+            {!user?.is_super_admin && (
+              <p className="text-xs text-[#8C7B6B] mt-1.5" data-testid="etransfer-email-locked-hint">
+                Locked — only a super admin can change the payout email.
+              </p>
+            )}
           </div>
           <div>
             <Label htmlFor="s-name">Recipient Name</Label>

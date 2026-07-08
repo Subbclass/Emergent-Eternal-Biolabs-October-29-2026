@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
-import { DollarSign, Clock, Gift, Users, TrendingUp, RefreshCw } from "lucide-react";
+import { DollarSign, Clock, Gift, Users, TrendingUp, RefreshCw, BellRing } from "lucide-react";
 import api from "../../lib/api";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
 import { StatusBadge } from "../../components/StatusBadge";
@@ -39,7 +39,7 @@ export const AdminStats = () => {
     );
   }
 
-  const { revenue, aov_30d, status_counts, pending_orders, points, top_products_30d, customers } = stats;
+  const { revenue, aov_30d, status_counts, pending_orders, points, top_products_30d, customers, demand_signals } = stats;
 
   return (
     <div data-testid="admin-stats-section">
@@ -111,6 +111,31 @@ export const AdminStats = () => {
             <Gift className="w-4 h-4 shrink-0 text-[#8C7B6B]" />
             <span>Points liability = outstanding points ÷ redeem rate ({points.redeem_rate} pts per $1). Budget for this as future discounts.</span>
           </div>
+        </div>
+
+        <div className="border border-[#DDD7CF] rounded-lg bg-white p-6" data-testid="stats-demand-signals">
+          <p className="text-xs tracking-[0.2em] uppercase font-semibold text-[#6E675F] mb-4 flex items-center gap-2">
+            <BellRing className="w-4 h-4" /> Restock Demand
+          </p>
+          {!demand_signals || demand_signals.length === 0 ? (
+            <p className="text-sm text-[#6E675F]" data-testid="stats-no-demand">No customers are currently waiting on out-of-stock products.</p>
+          ) : (
+            <>
+              <p className="text-xs text-[#6E675F] mb-4">Customers waiting for a back-in-stock email — restock these first.</p>
+              <div className="space-y-3">
+                {demand_signals.map((d) => (
+                  <div key={d.product_id} className="flex items-center justify-between gap-3" data-testid={`stats-demand-${d.product_id}`}>
+                    <span className="text-sm font-medium text-[#1A1A1A] truncate">
+                      {d.name} <span className="text-[#6E675F] font-normal">{d.dosage}</span>
+                    </span>
+                    <span className="text-xs font-semibold bg-[#FEF3E2] text-[#B45309] border border-[#B45309]/30 rounded-full px-3 py-1 whitespace-nowrap shrink-0">
+                      {d.waiting} waiting
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>

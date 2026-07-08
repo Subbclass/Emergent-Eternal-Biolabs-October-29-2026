@@ -131,6 +131,10 @@
 - notify_stock_alerts(product_id, base_url) fires on in_stock false→true transitions from: admin product update, admin stock adjust (set_to/delta), order-cancellation stock restore. Sends one branded email per subscriber (send_stock_alert_email in emails.py, link derived from request host) then deletes alerts
 - ProductDetail: out-of-stock view shows NotifyMe component (/app/frontend/src/components/NotifyMe.js) — email input for guests, one-click for logged-in, success state (notify-success). Verified live: guest UI subscribe + real email delivered to redsaw.digital@gmail.com on restock, dedupe + invalid-email rejection confirmed
 
+## Demand signals + e-transfer email lock (2026-07-08, self-tested — all pass)
+- GET /api/admin/stats now includes demand_signals (top 10 products by stock-alert subscribers, via _demand_signals()); Stats tab shows "Restock Demand" card (stats-demand-signals) with "N waiting" badges + empty state
+- PUT /api/admin/settings: changing etransfer_email now requires super admin (403 otherwise; unchanged saves still OK for regular admins). AdminSettings disables the field + shows locked hint for non-super admins (etransfer-email-locked-hint)
+
 ## Backlog (prioritized)
 - P0: User adds their real admin Google email to ADMIN_EMAILS and real e-transfer email in Admin → Settings
 - P1: Deployment readiness check so user can link custom domain eternalbiolabs.ca (run deployment_agent before deploy; update robots.txt Sitemap line + CORS_ORIGINS for new domain)
