@@ -10,6 +10,7 @@ import os
 import uuid
 import pytest
 import requests
+from typing import Iterator
 import pymongo
 from datetime import datetime, timezone
 from _helpers import post_order_with_retry
@@ -116,7 +117,7 @@ class TestAdminOrdersSearchSort:
 # ---------- Admin Users list ----------
 class TestAdminUsersList:
     @staticmethod
-    def _buyer_row():
+    def _buyer_row() -> dict:
         r = requests.get(f"{API}/admin/users", headers=ADMIN, timeout=15)
         assert r.status_code == 200
         users = r.json()
@@ -135,8 +136,8 @@ class TestAdminUsersList:
 
     def test_list_users_buyer_roles_and_activity(self) -> None:
         buyer = self._buyer_row()
-        assert buyer["is_admin"] == False
-        assert buyer["is_super_admin"] == False
+        assert not buyer["is_admin"]
+        assert not buyer["is_super_admin"]
         # buyer has at least the seeded shipped order plus verified/completed ones
         assert buyer["orders_count"] >= 1
         assert buyer["total_spent"] > 0
@@ -158,7 +159,7 @@ class TestToggleUserAdmin:
 
     @pytest.fixture(scope="class")
     @staticmethod
-    def throwaway():
+    def throwaway() -> Iterator[str]:
         uid = f"test-throwaway-{uuid.uuid4().hex[:8]}"
         _db.users.insert_one({
             "user_id": uid,
@@ -172,27 +173,27 @@ class TestToggleUserAdmin:
         yield uid
         _db.users.delete_one({"user_id": uid})
 
-    def test_regular_admin_gets_403(self, throwaway) -> None:
+    def test_regular_admin_gets_403(self, throwaway: str) -> None:
         r = requests.put(f"{API}/admin/users/{throwaway}/admin",
                          headers=ADMIN, json={"is_admin": True}, timeout=15)
         assert r.status_code == 403
 
-    def test_super_can_promote(self, throwaway) -> None:
+    def test_super_can_promote(self, throwaway: str) -> None:
         r = requests.put(f"{API}/admin/users/{throwaway}/admin",
                          headers=SUPER, json={"is_admin": True}, timeout=15)
         assert r.status_code == 200
         # Verify via list
         r2 = requests.get(f"{API}/admin/users", headers=SUPER, timeout=15)
         u = next((x for x in r2.json() if x["user_id"] == throwaway), None)
-        assert u and u["is_admin"] == True
+        assert u and u["is_admin"]
 
-    def test_super_can_demote(self, throwaway) -> None:
+    def test_super_can_demote(self, throwaway: str) -> None:
         r = requests.put(f"{API}/admin/users/{throwaway}/admin",
                          headers=SUPER, json={"is_admin": False}, timeout=15)
         assert r.status_code == 200
         r2 = requests.get(f"{API}/admin/users", headers=SUPER, timeout=15)
         u = next((x for x in r2.json() if x["user_id"] == throwaway), None)
-        assert u and u["is_admin"] == False
+        assert u and not u["is_admin"]
 
     def test_cannot_change_self(self) -> None:
         r = requests.put(f"{API}/admin/users/test-superadmin-001/admin",
@@ -215,7 +216,7 @@ class TestToggleUserAdmin:
 class TestProductVolumeTiers:
     @pytest.fixture(scope="class")
     @staticmethod
-    def temp_product():
+    def temp_product() -> Iterator[str]:
         payload = {
             "name": "TEST_TierProduct",
             "category": "Supplies",
@@ -235,7 +236,7 @@ class TestProductVolumeTiers:
         yield pid
         requests.delete(f"{API}/admin/products/{pid}", headers=ADMIN, timeout=15)
 
-    def test_create_persists_tiers(self, temp_product) -> None:
+    def test_create_persists_tiers(self, temp_product: str) -> None:
         r = requests.get(f"{API}/products/{temp_product}", timeout=15)
         assert r.status_code == 200
         tiers = r.json().get("volume_tiers", [])
@@ -244,7 +245,7 @@ class TestProductVolumeTiers:
         assert next(t for t in tiers if t["min_qty"] == 2)["percent"] == 10.0
         assert next(t for t in tiers if t["min_qty"] == 5)["percent"] == 20.0
 
-    def test_update_replaces_tiers(self, temp_product) -> None:
+    def test_update_replaces_tiers(self, temp_product: str) -> None:
         payload = {
             "name": "TEST_TierProduct",
             "category": "Supplies",
@@ -262,7 +263,7 @@ class TestProductVolumeTiers:
         tiers = r2.json()["volume_tiers"]
         assert tiers == [{"min_qty": 3, "percent": 7.5}]
 
-    def test_clear_tiers(self, temp_product) -> None:
+    def test_clear_tiers(self, temp_product: str) -> None:
         payload = {
             "name": "TEST_TierProduct",
             "category": "Supplies",
@@ -285,17 +286,17 @@ class TestRewardsFlow:
 
     @pytest.fixture(scope="class")
     @staticmethod
-    def rewards_settings():
+    def rewards_settings() -> Iterator[dict]:
         # Ensure known rewards config
         r = requests.get(f"{API}/settings", timeout=15)
         assert r.status_code == 200
         original = r.json()
-        assert original.get("rewards_enabled") == True
+        assert original.get("rewards_enabled")
         assert float(original.get("rewards_earn_rate")) == 1.0
         assert float(original.get("rewards_redeem_rate")) == 100.0
         yield original
 
-    def _seed_pending_order(self, total=110.0, shipping=20.0, points_used=0, redeem_discount=0.0):
+    def _seed_pending_order(self, total: float = 110.0, shipping: float = 20.0, points_used: int = 0, redeem_discount: float = 0.0) -> tuple:
         """Create a pending order directly in Mongo for buyer, bypass Turnstile."""
         oid = f"iter15-{uuid.uuid4().hex[:8]}"
         onum = f"SP-I15{uuid.uuid4().hex[:5].upper()}"
@@ -326,7 +327,7 @@ class TestRewardsFlow:
         })
         return oid, onum
 
-    def test_earn_points_on_verify(self, rewards_settings) -> None:
+    def test_earn_points_on_verify(self, rewards_settings: dict) -> None:
         # baseline buyer points
         u0 = _db.users.find_one({"user_id": "test-buyer-001"}, {"_id": 0, "points": 1})
         pts0 = int(u0.get("points") or 0)
@@ -346,7 +347,7 @@ class TestRewardsFlow:
                          json={"status": "cancelled"}, timeout=15)
             _db.orders.delete_one({"id": oid})
 
-    def test_cancel_verified_refunds_earned(self, rewards_settings) -> None:
+    def test_cancel_verified_refunds_earned(self, rewards_settings: dict) -> None:
         u0 = _db.users.find_one({"user_id": "test-buyer-001"}, {"_id": 0, "points": 1})
         pts0 = int(u0.get("points") or 0)
         oid, _ = self._seed_pending_order(total=70.0, shipping=20.0)  # earn 50
@@ -368,7 +369,7 @@ class TestRewardsFlow:
         finally:
             _db.orders.delete_one({"id": oid})
 
-    def test_cancel_pending_no_refund(self, rewards_settings) -> None:
+    def test_cancel_pending_no_refund(self, rewards_settings: dict) -> None:
         # Cancelling a pending (never verified) order must NOT affect points
         u0 = _db.users.find_one({"user_id": "test-buyer-001"}, {"_id": 0, "points": 1})
         pts0 = int(u0.get("points") or 0)
@@ -382,7 +383,7 @@ class TestRewardsFlow:
         finally:
             _db.orders.delete_one({"id": oid})
 
-    def test_cancel_verified_refunds_redeemed_points(self, rewards_settings) -> None:
+    def test_cancel_verified_refunds_redeemed_points(self, rewards_settings: dict) -> None:
         """If an order redeemed points at checkout, cancelling (post-verify) returns them too."""
         u0 = _db.users.find_one({"user_id": "test-buyer-001"}, {"_id": 0, "points": 1})
         pts0 = int(u0.get("points") or 0)

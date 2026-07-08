@@ -19,7 +19,7 @@ BUYER_HEADERS = {"Authorization": f"Bearer {BUYER_TOKEN}", "Content-Type": "appl
 
 
 @pytest.fixture(scope="module")
-def baseline_settings():
+def baseline_settings() -> dict:
     r = requests.get(f"{API}/settings", timeout=10)
     assert r.status_code == 200, r.text
     return r.json()
@@ -28,11 +28,11 @@ def baseline_settings():
 class TestSettingsShipFrom:
     """GET /api/settings must include ship_from field and PUT persists it."""
 
-    def test_settings_includes_ship_from(self, baseline_settings) -> None:
+    def test_settings_includes_ship_from(self, baseline_settings: dict) -> None:
         assert "ship_from" in baseline_settings, "GET /api/settings missing ship_from"
         assert isinstance(baseline_settings["ship_from"], str)
 
-    def test_put_settings_persists_multiline_ship_from(self, baseline_settings) -> None:
+    def test_put_settings_persists_multiline_ship_from(self, baseline_settings: dict) -> None:
         ship_from = "Eternal Biolabs\n55 Lab Rd\nToronto, ON  M5V 2T6"
         payload = {**baseline_settings, "ship_from": ship_from}
         # strip _key fields if any (defensive)
@@ -45,7 +45,7 @@ class TestSettingsShipFrom:
         assert r2.status_code == 200
         assert r2.json().get("ship_from") == ship_from
 
-    def test_restore_ship_from_empty(self, baseline_settings) -> None:
+    def test_restore_ship_from_empty(self, baseline_settings: dict) -> None:
         payload = {**baseline_settings, "ship_from": ""}
         r = requests.put(f"{API}/admin/settings", json=payload, headers=ADMIN_HEADERS, timeout=10)
         assert r.status_code == 200
@@ -60,7 +60,7 @@ class TestVerifyStockDecrement:
     SEED_ORDER_NUMBER = "SP-STK14"
 
     @classmethod
-    def setup_class(cls):
+    def setup_class(cls) -> None:
         # Direct Mongo seed pending order with a real product id
         from pymongo import MongoClient
         from datetime import datetime, timezone
@@ -87,7 +87,7 @@ class TestVerifyStockDecrement:
         cls._client = client
 
     @classmethod
-    def teardown_class(cls):
+    def teardown_class(cls) -> None:
         cls._client.orders.delete_one({"id": cls.SEED_ORDER_ID}) if False else None
         # actually delete
         db = cls._client["test_database"]

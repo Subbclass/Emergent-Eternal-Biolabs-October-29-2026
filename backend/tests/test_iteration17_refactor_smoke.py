@@ -16,6 +16,7 @@ import uuid
 import pytest
 import requests
 from pymongo import MongoClient
+from pymongo.database import Database
 
 BASE_URL = os.environ.get("REACT_APP_BACKEND_URL", "https://biolabs-preview.preview.emergentagent.com").rstrip("/")
 API = f"{BASE_URL}/api"
@@ -31,13 +32,13 @@ DB_NAME = os.environ.get("DB_NAME", "test_database")
 
 
 @pytest.fixture(scope="module")
-def db():
+def db() -> Database:
     client = MongoClient(MONGO_URL)
     return client[DB_NAME]
 
 
 @pytest.fixture(scope="module")
-def product(db):
+def product(db: Database) -> dict:
     p = db.products.find_one({"name": "Retatrutide", "dosage": "10mg"}, {"_id": 0}) \
         or db.products.find_one({"stock_quantity": {"$gte": 5}}, {"_id": 0})
     assert p, "Need a product with stock >= 5"
@@ -45,7 +46,7 @@ def product(db):
 
 
 @pytest.fixture(scope="module")
-def buyer(db):
+def buyer(db: Database) -> dict:
     sess = db.user_sessions.find_one({"session_token": BUYER_TOKEN}, {"_id": 0})
     assert sess, "Buyer session must exist"
     u = db.users.find_one({"user_id": sess["user_id"]}, {"_id": 0})
@@ -53,7 +54,7 @@ def buyer(db):
     return u
 
 
-def _seed_order(db, buyer, product, redeemed_pts=0):
+def _seed_order(db: Database, buyer: dict, product: dict, redeemed_pts: int = 0) -> tuple:
     """Seed a pending order directly (bypasses Turnstile) and return its id."""
     oid = str(uuid.uuid4())
     order_number = f"SP-IT17{uuid.uuid4().hex[:4].upper()}"
@@ -92,7 +93,7 @@ def _seed_order(db, buyer, product, redeemed_pts=0):
     return oid, doc
 
 
-def _cleanup_order(db, oid, buyer_user_id, product_id, orig_stock, orig_points):
+def _cleanup_order(db: Database, oid: str, buyer_user_id: str, product_id: str, orig_stock: int, orig_points: int) -> None:
     db.orders.delete_one({"id": oid})
     db.products.update_one({"id": product_id},
                             {"$set": {"stock_quantity": orig_stock,
@@ -103,7 +104,7 @@ def _cleanup_order(db, oid, buyer_user_id, product_id, orig_stock, orig_points):
 class TestStatusRefactor:
     """Iteration 17 — update_order_status regression suite."""
 
-    def test_invalid_status_returns_400(self, db, buyer, product) -> None:
+    def test_invalid_status_returns_400(self, db: Database, buyer: dict, product: dict) -> None:
         oid, _ = _seed_order(db, buyer, product)
         try:
             r = requests.put(f"{API}/admin/orders/{oid}/status",
@@ -118,7 +119,7 @@ class TestStatusRefactor:
                          cookies=ADMIN_COOKIE, json={"status": "verified"}, timeout=15)
         assert r.status_code == 404
 
-    def test_pending_to_verified_decrements_stock_and_credits_points(self, db, buyer, product) -> None:
+    def test_pending_to_verified_decrements_stock_and_credits_points(self, db: Database, buyer: dict, product: dict) -> None:
         orig_stock = product["stock_quantity"]
         orig_points = db.users.find_one({"user_id": buyer["user_id"]})["points"]
         oid, doc = _seed_order(db, buyer, product)
@@ -141,7 +142,7 @@ class TestStatusRefactor:
         finally:
             _cleanup_order(db, oid, buyer["user_id"], product["id"], orig_stock, orig_points)
 
-    def test_verified_to_shipped_saves_tracking(self, db, buyer, product) -> None:
+    def test_verified_to_shipped_saves_tracking(self, db: Database, buyer: dict, product: dict) -> None:
         orig_stock = product["stock_quantity"]
         orig_points = db.users.find_one({"user_id": buyer["user_id"]})["points"]
         oid, _ = _seed_order(db, buyer, product)
@@ -164,7 +165,7 @@ class TestStatusRefactor:
                          cookies=ADMIN_COOKIE, json={"status": "cancelled"}, timeout=20)
             _cleanup_order(db, oid, buyer["user_id"], product["id"], orig_stock, orig_points)
 
-    def test_paid_to_cancelled_restores_stock_claws_earn_refunds_redeem(self, db, buyer, product) -> None:
+    def test_paid_to_cancelled_restores_stock_claws_earn_refunds_redeem(self, db: Database, buyer: dict, product: dict) -> None:
         orig_stock = product["stock_quantity"]
         orig_points = db.users.find_one({"user_id": buyer["user_id"]})["points"]
         # seed order that redeemed 100 points => -$1 discount

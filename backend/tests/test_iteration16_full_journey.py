@@ -15,6 +15,7 @@ import os
 import time
 import pytest
 import requests
+from typing import Iterator
 from _helpers import post_order_with_retry
 
 BASE_URL = os.environ.get("REACT_APP_BACKEND_URL", "https://biolabs-preview.preview.emergentagent.com").rstrip("/")
@@ -37,7 +38,7 @@ QTY = 3
 # --- Global fixtures: capture initial state so we can assert restoration later ---
 
 @pytest.fixture(scope="module")
-def initial_state():
+def initial_state() -> dict:
     """Reset the buyer to the journey baseline (500 pts) so upstream suites can't skew the math."""
     from pymongo import MongoClient
     MongoClient(os.environ["MONGO_URL"])[os.environ["DB_NAME"]].users.update_one(
@@ -63,10 +64,10 @@ class TestBrowse:
         r = requests.get(f"{API}/settings", timeout=10)
         assert r.status_code == 200
         s = r.json()
-        assert s["bundles_visible"] == False
+        assert not s["bundles_visible"]
         assert s["shipping_fee"] == 20.0
         assert s["free_shipping_threshold"] == 300.0
-        assert s["rewards_enabled"] == True
+        assert s["rewards_enabled"]
 
     def test_sitemap(self) -> None:
         r = requests.get(f"{BASE_URL}/api/sitemap.xml", timeout=10)
@@ -138,7 +139,7 @@ class TestCheckoutAndOrder:
 # --- Full journey: place order → verify → cancel (with state restoration) ---
 
 @pytest.fixture(scope="module")
-def placed_order(initial_state):
+def placed_order(initial_state: dict) -> Iterator[dict]:
     """Place a real order for the journey; return order dict."""
     # Wait for cooldown to be safe
     time.sleep(2)
@@ -174,7 +175,7 @@ def placed_order(initial_state):
 
 
 class TestJourney:
-    def test_order_math(self, placed_order, initial_state) -> None:
+    def test_order_math(self, placed_order: dict, initial_state: dict) -> None:
         # subtotal = 3 * 100 = 300; discount 5% = 15; merch=285; shipping=$20 (<300);
         # redeem 500 pts = $5; total = 285-5+20 = $300
         assert placed_order["subtotal"] == 300.0
@@ -186,23 +187,23 @@ class TestJourney:
         assert placed_order["status"] == "pending"
         assert placed_order["order_number"].startswith("SP-")
 
-    def test_buyer_sees_order_in_my_orders(self, placed_order) -> None:
+    def test_buyer_sees_order_in_my_orders(self, placed_order: dict) -> None:
         r = requests.get(f"{API}/orders/my", cookies=BUYER_COOKIE, timeout=10)
         assert r.status_code == 200
         assert any(o["id"] == placed_order["id"] for o in r.json())
 
-    def test_buyer_points_decreased_after_redeem(self, placed_order, initial_state) -> None:
+    def test_buyer_points_decreased_after_redeem(self, placed_order: dict, initial_state: dict) -> None:
         r = requests.get(f"{API}/auth/me", cookies=BUYER_COOKIE, timeout=10)
         # 500 (start) - 500 (redeem) = 0
         assert r.json()["points"] == initial_state["buyer_points"] - 500
 
-    def test_admin_search_finds_order(self, placed_order) -> None:
+    def test_admin_search_finds_order(self, placed_order: dict) -> None:
         r = requests.get(f"{API}/admin/orders", cookies=ADMIN_COOKIE,
                          params={"q": placed_order["order_number"]}, timeout=10)
         assert r.status_code == 200
         assert any(o["order_number"] == placed_order["order_number"] for o in r.json())
 
-    def test_verify_order_decrements_stock_and_earns_points(self, placed_order, initial_state) -> None:
+    def test_verify_order_decrements_stock_and_earns_points(self, placed_order: dict, initial_state: dict) -> None:
         r = requests.put(
             f"{API}/admin/orders/{placed_order['id']}/status",
             cookies=ADMIN_COOKIE, json={"status": "verified"}, timeout=10
@@ -219,7 +220,7 @@ class TestJourney:
         # We were at 0 after redeem, +280 earn = 280
         assert buyer["points"] == 280
 
-    def test_mark_shipped_and_tracking(self, placed_order) -> None:
+    def test_mark_shipped_and_tracking(self, placed_order: dict) -> None:
         r = requests.put(
             f"{API}/admin/orders/{placed_order['id']}/status",
             cookies=ADMIN_COOKIE,
@@ -230,13 +231,13 @@ class TestJourney:
         assert r.json()["status"] == "shipped"
         assert r.json()["tracking_number"] == "TEST-TRK-0001"
 
-    def test_buyer_sees_shipped_status_and_tracking(self, placed_order) -> None:
+    def test_buyer_sees_shipped_status_and_tracking(self, placed_order: dict) -> None:
         r = requests.get(f"{API}/orders/my", cookies=BUYER_COOKIE, timeout=10)
         o = next(o for o in r.json() if o["id"] == placed_order["id"])
         assert o["status"] == "shipped"
         assert o["tracking_number"] == "TEST-TRK-0001"
 
-    def test_cancel_restores_stock_and_refunds_points(self, placed_order, initial_state) -> None:
+    def test_cancel_restores_stock_and_refunds_points(self, placed_order: dict, initial_state: dict) -> None:
         r = requests.put(
             f"{API}/admin/orders/{placed_order['id']}/status",
             cookies=ADMIN_COOKIE, json={"status": "cancelled"}, timeout=10

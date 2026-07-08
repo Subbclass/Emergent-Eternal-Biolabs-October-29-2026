@@ -161,6 +161,13 @@
 - "Made with Emergent" badge anchor removed from frontend/public/index.html (emergent-main.js script kept — verified it renders no badge)
 - NOTE: app is DEPLOYED to production (https://biolabs-preview.emergent.host) — preview changes require user redeploy to go live
 
+## Code review round 4 fixes (2026-07-08, full suite regression: 203 passed / 5 env-skips / 0 failed)
+- Undefined vars (6, unlocated): pyflakes + pylint (undefined-variable/used-before-assignment) + eslint no-undef ALL exit clean — confirmed static-analysis false positives on pytest fixture injection
+- server.py `is` comparisons (9 sites): eliminated entirely without semantic drift — Optional[int/str/bool] None-guards became isinstance() checks (set_to/delta/max_uses/elapsed_ms keep 0-is-valid semantics, tracking_number keeps ""-clears semantics, featured keeps False-filters semantics), tzinfo checks became truthiness, verified_purchase became bool(find_one(...)); zero `is None`/`is not None` left in server.py+emails.py
+- Tests: all 33 `== True/`== False` (introduced by round-3's literal instruction) converted to Pythonic truthiness via AST-safe regex; 5 flagged `is None`-family sites converted to truthiness (semantics checked per call-site); zero identity/boolean-literal comparisons remain in tests/
+- Type hints: every test file now at 100% annotation coverage (params + returns; Iterator[...] for yield fixtures, pymongo Database, requests.Session); server.py 90.8%, emails.py 100%. Round-3 script had missed backend_test.py (glob test_*.py) — fixed
+- Keys blanked for the run then RESTORED; armed guard re-verified (400 Human verification); buyer points 500, no strays
+
 ## Code review round 3 fixes (2026-07-08, regression-tested — 200+ tests, full suite 232/233 w/ 1 env-skip)
 - Undefined/unused vars: pyflakes+pylint+eslint sweep → only real finding was unused before_count in test_iteration5 (removed); the "6 possibly undefined" were static-analysis false positives on pytest fixture injection (all linters now exit clean)
 - create_order complexity 13→5: extracted _resolve_coupon() + _resolve_rewards() helpers in server.py

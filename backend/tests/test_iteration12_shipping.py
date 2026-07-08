@@ -6,6 +6,7 @@ Assumes TURNSTILE_SECRET_KEY is temporarily blanked (verify_turnstile returns Tr
 import os
 import pytest
 import requests
+from typing import Iterator
 
 BASE_URL = os.environ.get("REACT_APP_BACKEND_URL", "https://biolabs-preview.preview.emergentagent.com").rstrip("/")
 API = f"{BASE_URL}/api"
@@ -21,7 +22,7 @@ ADMIN_HEADERS = {"Authorization": f"Bearer {ADMIN_TOKEN}", "Content-Type": "appl
 
 
 @pytest.fixture(scope="module")
-def product_id():
+def product_id() -> dict:
     """Pick a product priced under threshold so shipping_fee=20 applies."""
     r = requests.get(f"{API}/products", timeout=10)
     assert r.status_code == 200, r.text
@@ -35,7 +36,7 @@ def product_id():
 
 
 @pytest.fixture(scope="module", autouse=True)
-def cleanup_created_orders():
+def cleanup_created_orders() -> Iterator[list]:
     created_ids = []
     yield created_ids
     # Cancel any orders we created
@@ -63,10 +64,10 @@ VALID_ADDRESS = {
 }
 
 
-def _payload(product, address=None, elapsed_ms=3000):
+def _payload(product: dict, address: dict = None, elapsed_ms: int = 3000) -> dict:
     return {
         "items": [{"product_id": product["id"], "quantity": 1}],
-        "shipping_address": address if address is not None else dict(VALID_ADDRESS),
+        "shipping_address": address if address else dict(VALID_ADDRESS),
         "turnstile_token": None,
         "elapsed_ms": elapsed_ms,
         "company": "",
@@ -76,7 +77,7 @@ def _payload(product, address=None, elapsed_ms=3000):
 class TestShippingAddressValidation:
     """Empty-field + postal-format validation should return HTTP 400 with specific messages."""
 
-    def test_empty_city_returns_400(self, product_id) -> None:
+    def test_empty_city_returns_400(self, product_id: dict) -> None:
         addr = dict(VALID_ADDRESS)
         addr["city"] = ""
         r = post_order_with_retry(f"{API}/orders", _payload(product_id, addr), headers=BUYER_HEADERS)
@@ -84,7 +85,7 @@ class TestShippingAddressValidation:
         detail = r.json().get("detail", "")
         assert "complete your shipping address" in detail.lower(), f"Unexpected detail: {detail}"
 
-    def test_invalid_postal_12345_returns_400(self, product_id) -> None:
+    def test_invalid_postal_12345_returns_400(self, product_id: dict) -> None:
         addr = dict(VALID_ADDRESS)
         addr["postal_code"] = "12345"
         r = post_order_with_retry(f"{API}/orders", _payload(product_id, addr), headers=BUYER_HEADERS)
@@ -92,13 +93,13 @@ class TestShippingAddressValidation:
         detail = r.json().get("detail", "")
         assert "valid canadian postal code" in detail.lower(), f"Unexpected detail: {detail}"
 
-    def test_missing_shipping_address_returns_422(self, product_id) -> None:
+    def test_missing_shipping_address_returns_422(self, product_id: dict) -> None:
         body = _payload(product_id)
         body.pop("shipping_address")
         r = post_order_with_retry(f"{API}/orders", body, headers=BUYER_HEADERS)
         assert r.status_code == 422, f"Expected 422, got {r.status_code}: {r.text}"
 
-    def test_empty_name_returns_400(self, product_id) -> None:
+    def test_empty_name_returns_400(self, product_id: dict) -> None:
         addr = dict(VALID_ADDRESS)
         addr["name"] = ""
         r = post_order_with_retry(f"{API}/orders", _payload(product_id, addr), headers=BUYER_HEADERS)
@@ -110,7 +111,7 @@ class TestValidOrderCreation:
     """Valid order with lowercase postal 'm5v 2t6' should be created + normalized."""
 
     @staticmethod
-    def _assert_address_normalized(addr):
+    def _assert_address_normalized(addr: dict) -> None:
         assert addr["postal_code"] == "M5V 2T6", f"Postal not normalized: {addr['postal_code']}"
         assert addr["city"] == "Toronto"
         assert addr["province"] == "Ontario"
@@ -118,14 +119,14 @@ class TestValidOrderCreation:
         assert addr["line1"] == "123 Main St"
 
     @staticmethod
-    def _assert_totals(order, price):
+    def _assert_totals(order: dict, price: float) -> None:
         assert order["subtotal"] == round(price, 2), f"Subtotal mismatch: {order['subtotal']}"
         merch_total = round(order["subtotal"] - order["discount_amount"], 2)
         expected_fee = 0.0 if merch_total >= 300 else 20.0
         assert order["shipping_fee"] == expected_fee, f"Shipping fee mismatch: {order['shipping_fee']}"
         assert order["total"] == round(merch_total + order["shipping_fee"], 2)
 
-    def test_valid_order_normalizes_postal_and_totals(self, product_id, cleanup_created_orders) -> None:
+    def test_valid_order_normalizes_postal_and_totals(self, product_id: dict, cleanup_created_orders: list) -> None:
         addr = dict(VALID_ADDRESS)
         addr["postal_code"] = "m5v 2t6"  # lowercase - should be normalized
         payload = _payload(product_id, addr)

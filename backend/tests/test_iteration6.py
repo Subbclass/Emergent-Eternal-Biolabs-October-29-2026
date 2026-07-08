@@ -63,12 +63,12 @@ class TestSettings:
 
 
 # ---------- Order creation shipping ----------
-def _find_product(name_substr: str, dosage: str = None):
+def _find_product(name_substr: str, dosage: str = None) -> dict | None:
     r = requests.get(f"{BASE}/api/products", timeout=15)
     assert r.status_code == 200
     for p in r.json():
         if name_substr.lower() in p["name"].lower():
-            if dosage is None or p.get("dosage") == dosage:
+            if not dosage or p.get("dosage") == dosage:
                 return p
     return None
 
@@ -109,7 +109,7 @@ VALID_ADDRESS = {"name": "Test Buyer", "line1": "123 Main St", "city": "Toronto"
                  "province": "Ontario", "postal_code": "M5V 2T6", "country": "Canada"}
 
 
-def _place_order_or_skip(payload):
+def _place_order_or_skip(payload: dict) -> dict:
     """Place an order as the buyer, retrying on 429; skip only if Turnstile is armed."""
     from _helpers import post_order_with_retry
     payload.setdefault("shipping_address", VALID_ADDRESS)

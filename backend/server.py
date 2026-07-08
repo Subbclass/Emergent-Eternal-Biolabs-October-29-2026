@@ -296,7 +296,7 @@ async def get_current_user(request: Request) -> User:
     expires_at = session["expires_at"]
     if isinstance(expires_at, str):
         expires_at = datetime.fromisoformat(expires_at)
-    if expires_at.tzinfo is None:
+    if not expires_at.tzinfo:
         expires_at = expires_at.replace(tzinfo=timezone.utc)
     if expires_at < datetime.now(timezone.utc):
         raise HTTPException(status_code=401, detail="Session expired")
@@ -377,7 +377,7 @@ async def list_products(category: Optional[str] = None, featured: Optional[bool]
     query = {}
     if category:
         query["category"] = category
-    if featured is not None:
+    if isinstance(featured, bool):
         query["featured"] = featured
     docs = await db.products.find(query, {"_id": 0}).sort("created_at", 1).to_list(200)
     return [Product(**d) for d in docs]
@@ -459,11 +459,11 @@ async def create_review(product_id: str, body: ReviewCreate, user: User = Depend
     if not product:
         raise HTTPException(status_code=404, detail="Product not found")
     # Verified purchase = user has an order (verified or later) containing this product
-    verified = await db.orders.find_one({
+    verified = bool(await db.orders.find_one({
         "user_id": user.user_id,
         "items.product_id": product_id,
         "status": {"$in": ["verified", "shipped", "completed"]},
-    }) is not None
+    }))
     review = Review(
         id=str(uuid.uuid4()), product_id=product_id, user_id=user.user_id,
         user_name=user.name, rating=body.rating, comment=body.comment.strip()[:1000],
@@ -503,9 +503,9 @@ async def adjust_stock(product_id: str, body: StockAdjust, request: Request, adm
         raise HTTPException(status_code=404, detail="Product not found")
     current = doc.get("stock_quantity", 0)
     was_in_stock = doc.get("in_stock", False)
-    if body.set_to is not None:
+    if isinstance(body.set_to, int):
         new_qty = max(0, body.set_to)
-    elif body.delta is not None:
+    elif isinstance(body.delta, int):
         new_qty = max(0, current + body.delta)
     else:
         raise HTTPException(status_code=400, detail="Provide delta or set_to")
@@ -651,7 +651,7 @@ def _parse_expiry(value: str) -> datetime:
         exp = datetime.fromisoformat(value)
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid expiry date")
-    if exp.tzinfo is None:
+    if not exp.tzinfo:
         exp = exp.replace(tzinfo=timezone.utc)
     return exp
 
@@ -705,7 +705,7 @@ def _validate_coupon_terms(body: CouponCreate) -> None:
         raise HTTPException(status_code=400, detail="Discount value must be greater than 0")
     if body.discount_type == "percent" and body.discount_value > 100:
         raise HTTPException(status_code=400, detail="Percent discount cannot exceed 100")
-    if body.max_uses is not None and body.max_uses <= 0:
+    if isinstance(body.max_uses, int) and body.max_uses <= 0:
         raise HTTPException(status_code=400, detail="Max uses must be at least 1")
     if body.expires_at and _parse_expiry(body.expires_at) < datetime.now(timezone.utc):
         raise HTTPException(status_code=400, detail="Expiry date must be in the future")
@@ -787,7 +787,7 @@ def _check_bot_signals(body: OrderCreate) -> None:
         raise HTTPException(status_code=400, detail="Cart is empty")
     if body.company:  # honeypot: hidden field must remain empty
         raise HTTPException(status_code=400, detail="Order rejected")
-    if body.elapsed_ms is not None and body.elapsed_ms < ORDER_MIN_SECONDS * 1000:
+    if isinstance(body.elapsed_ms, int) and body.elapsed_ms < ORDER_MIN_SECONDS * 1000:
         raise HTTPException(status_code=400, detail="Please take a moment to review your order and try again.")
 
 
@@ -1007,7 +1007,7 @@ async def update_order_status(order_id: str, body: StatusUpdate, request: Reques
         raise HTTPException(status_code=404, detail="Order not found")
     prev = existing.get("status")
     update = {"status": body.status}
-    if body.tracking_number is not None:
+    if isinstance(body.tracking_number, str):
         update["tracking_number"] = body.tracking_number.strip()
     await _apply_status_transition(existing, update, body.status, prev)
     await db.orders.update_one({"id": order_id}, {"$set": update})

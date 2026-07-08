@@ -17,21 +17,21 @@ DEFAULT_TIERS = [
 
 
 @pytest.fixture(scope="module")
-def api():
+def api() -> requests.Session:
     s = requests.Session()
     s.headers.update({"Content-Type": "application/json"})
     return s
 
 
 @pytest.fixture(scope="module")
-def admin():
+def admin() -> requests.Session:
     s = requests.Session()
     s.headers.update({"Content-Type": "application/json", "Authorization": f"Bearer {ADMIN_TOKEN}"})
     return s
 
 
 @pytest.fixture(scope="module")
-def buyer():
+def buyer() -> requests.Session:
     s = requests.Session()
     s.headers.update({"Content-Type": "application/json", "Authorization": f"Bearer {BUYER_TOKEN}"})
     return s
@@ -39,7 +39,7 @@ def buyer():
 
 # ---------- Product COA fields present ----------
 class TestProductCOAFields:
-    def test_list_products_has_new_fields(self, api) -> None:
+    def test_list_products_has_new_fields(self, api: requests.Session) -> None:
         r = api.get(f"{BASE_URL}/api/products")
         assert r.status_code == 200
         data = r.json()
@@ -50,7 +50,7 @@ class TestProductCOAFields:
         missing = required - set(data[0].keys())
         assert not missing, f"missing fields on product listing: {missing}"
 
-    def test_lab_product_has_coa(self, api) -> None:
+    def test_lab_product_has_coa(self, api: requests.Session) -> None:
         r = api.get(f"{BASE_URL}/api/products/{LAB_PRODUCT_ID}")
         assert r.status_code == 200
         d = r.json()
@@ -64,28 +64,28 @@ class TestProductCOAFields:
 
 # ---------- Reviews ----------
 class TestReviews:
-    def test_list_reviews_public(self, api) -> None:
+    def test_list_reviews_public(self, api: requests.Session) -> None:
         r = api.get(f"{BASE_URL}/api/products/{LAB_PRODUCT_ID}/reviews")
         assert r.status_code == 200
         assert isinstance(r.json(), list)
 
-    def test_create_review_unauth(self, api) -> None:
+    def test_create_review_unauth(self, api: requests.Session) -> None:
         r = api.post(f"{BASE_URL}/api/products/{LAB_PRODUCT_ID}/reviews",
                      json={"rating": 5, "comment": "great"})
         assert r.status_code == 401
 
-    def test_create_review_bad_rating_low(self, buyer) -> None:
+    def test_create_review_bad_rating_low(self, buyer: requests.Session) -> None:
         r = buyer.post(f"{BASE_URL}/api/products/{LAB_PRODUCT_ID}/reviews",
                        json={"rating": 0, "comment": "x"})
         assert r.status_code == 400
 
-    def test_create_review_bad_rating_high(self, buyer) -> None:
+    def test_create_review_bad_rating_high(self, buyer: requests.Session) -> None:
         r = buyer.post(f"{BASE_URL}/api/products/{LAB_PRODUCT_ID}/reviews",
                        json={"rating": 6, "comment": "x"})
         assert r.status_code == 400
 
     @staticmethod
-    def _find_purchased_non_lab_product(buyer, api):
+    def _find_purchased_non_lab_product(buyer: requests.Session, api: requests.Session) -> tuple:
         """Return (product, expected_verified): a product the buyer purchased (verified+) if any, else any non-lab product."""
         products = api.get(f"{BASE_URL}/api/products").json()
         my_orders = buyer.get(f"{BASE_URL}/api/orders/my").json()
@@ -103,7 +103,7 @@ class TestReviewCreateAndReplace:
 
     @pytest.fixture(scope="class")
     @staticmethod
-    def review_state(buyer, api):
+    def review_state(buyer: requests.Session, api: requests.Session) -> dict:
         """Create then replace a review once; capture the responses for the focused tests below."""
         target, expected_verified = TestReviews._find_purchased_non_lab_product(buyer, api)
         pid = target["id"]
@@ -116,7 +116,7 @@ class TestReviewCreateAndReplace:
         return {"expected_verified": expected_verified,
                 "first": first, "second": second, "after": after, "prod": prod}
 
-    def test_first_review_created(self, review_state) -> None:
+    def test_first_review_created(self, review_state: dict) -> None:
         r = review_state["first"]
         assert r.status_code == 200, r.text
         rev = r.json()
@@ -124,13 +124,13 @@ class TestReviewCreateAndReplace:
         assert rev["comment"] == "TEST_first review"
         assert rev["user_id"]  # populated
 
-    def test_verified_purchase_flag(self, review_state) -> None:
+    def test_verified_purchase_flag(self, review_state: dict) -> None:
         if not review_state["expected_verified"]:
             pytest.skip("buyer has no verified purchase for this product")
-        assert review_state["first"].json()["verified_purchase"] == True, \
+        assert review_state["first"].json()["verified_purchase"], \
             "verified_purchase must be True when buyer has a completed/verified/shipped order for this product"
 
-    def test_second_review_replaces_first(self, review_state) -> None:
+    def test_second_review_replaces_first(self, review_state: dict) -> None:
         r2 = review_state["second"]
         assert r2.status_code == 200
         assert r2.json()["rating"] == 4
@@ -138,7 +138,7 @@ class TestReviewCreateAndReplace:
         buyer_reviews = [rv for rv in review_state["after"] if rv["user_id"] == user_id]
         assert len(buyer_reviews) == 1, "duplicate reviews by same user detected"
 
-    def test_product_rating_updated(self, review_state) -> None:
+    def test_product_rating_updated(self, review_state: dict) -> None:
         prod, after = review_state["prod"], review_state["after"]
         assert prod["rating_count"] >= 1
         assert prod["rating_count"] == len(after)
@@ -147,7 +147,7 @@ class TestReviewCreateAndReplace:
 
 # ---------- Volume discount settings ----------
 class TestVolumeDiscountSettings:
-    def test_get_settings_has_volume_discounts(self, api) -> None:
+    def test_get_settings_has_volume_discounts(self, api: requests.Session) -> None:
         r = api.get(f"{BASE_URL}/api/settings")
         assert r.status_code == 200
         d = r.json()
@@ -159,7 +159,7 @@ class TestVolumeDiscountSettings:
         for t in tiers:
             assert "min_qty" in t and "percent" in t
 
-    def test_buyer_cannot_update_settings(self, buyer, api) -> None:
+    def test_buyer_cannot_update_settings(self, buyer: requests.Session, api: requests.Session) -> None:
         current = api.get(f"{BASE_URL}/api/settings").json()
         r = buyer.put(f"{BASE_URL}/api/admin/settings", json={
             "etransfer_email": current["etransfer_email"],
@@ -169,7 +169,7 @@ class TestVolumeDiscountSettings:
         })
         assert r.status_code == 403
 
-    def test_admin_update_tiers_and_restore(self, admin, api) -> None:
+    def test_admin_update_tiers_and_restore(self, admin: requests.Session, api: requests.Session) -> None:
         original = api.get(f"{BASE_URL}/api/settings").json()
         try:
             new_tiers = [{"min_qty": 4, "percent": 10.0}, {"min_qty": 8, "percent": 20.0}]
@@ -188,7 +188,7 @@ class TestVolumeDiscountSettings:
 
 # ---------- Admin product PUT preserves rating fields ----------
 class TestAdminProductPutPreservesRating:
-    def test_put_does_not_wipe_rating(self, admin, api) -> None:
+    def test_put_does_not_wipe_rating(self, admin: requests.Session, api: requests.Session) -> None:
         # lab product presumably has rating_count>=1 (a review exists per prompt)
         d = api.get(f"{BASE_URL}/api/products/{LAB_PRODUCT_ID}").json()
         avg_before = d["rating_avg"]
@@ -214,7 +214,7 @@ class TestAdminProductPutPreservesRating:
         assert after["rating_avg"] == avg_before, "rating_avg was wiped on PUT"
         assert after["rating_count"] == count_before, "rating_count was wiped on PUT"
 
-    def test_admin_create_with_new_fields(self, admin, api) -> None:
+    def test_admin_create_with_new_fields(self, admin: requests.Session, api: requests.Session) -> None:
         payload = {
             "name": "TEST_it5_new_product",
             "category": "Recovery & Healing",
@@ -256,7 +256,7 @@ VALID_ADDRESS = {"name": "Test Buyer", "line1": "123 Main St", "city": "Toronto"
 
 
 class TestOrderTurnstileGuard:
-    def test_order_without_turnstile_rejected(self, buyer, admin, api) -> None:
+    def test_order_without_turnstile_rejected(self, buyer: requests.Session, admin: requests.Session, api: requests.Session) -> None:
         pid = api.get(f"{BASE_URL}/api/products").json()[0]["id"]
         r = buyer.post(f"{BASE_URL}/api/orders", json={
             "items": [{"product_id": pid, "quantity": 5}],
