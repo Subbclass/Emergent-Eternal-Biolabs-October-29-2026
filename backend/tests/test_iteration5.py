@@ -84,27 +84,21 @@ class TestReviews:
                        json={"rating": 6, "comment": "x"})
         assert r.status_code == 400
 
-    def test_create_and_replace_review_verified_purchase(self, buyer, api):
-        # Use a non-lab product to avoid clobbering the sample product's existing review
+    @staticmethod
+    def _find_purchased_non_lab_product(buyer, api):
+        """Return (product, expected_verified): a product the buyer purchased (verified+) if any, else any non-lab product."""
         products = api.get(f"{BASE_URL}/api/products").json()
-        target = None
-        # find a product the buyer has ordered as verified/shipped/completed
         my_orders = buyer.get(f"{BASE_URL}/api/orders/my").json()
-        purchased_ids = set()
-        for o in my_orders:
-            if o.get("status") in ("verified", "shipped", "completed"):
-                for it in o.get("items", []):
-                    purchased_ids.add(it["product_id"])
-        # Prefer purchased product different from lab product
+        purchased_ids = {it["product_id"]
+                         for o in my_orders if o.get("status") in ("verified", "shipped", "completed")
+                         for it in o.get("items", [])}
         for p in products:
             if p["id"] in purchased_ids and p["id"] != LAB_PRODUCT_ID:
-                target = p
-                break
-        # Fallback: any non-lab product (unverified test)
-        expected_verified = target is not None
-        if target is None:
-            target = next(p for p in products if p["id"] != LAB_PRODUCT_ID)
+                return p, True
+        return next(p for p in products if p["id"] != LAB_PRODUCT_ID), False
 
+    def test_create_and_replace_review_verified_purchase(self, buyer, api):
+        target, expected_verified = self._find_purchased_non_lab_product(buyer, api)
         pid = target["id"]
         # Snapshot existing reviews to compute delta
         before = api.get(f"{BASE_URL}/api/products/{pid}/reviews").json()

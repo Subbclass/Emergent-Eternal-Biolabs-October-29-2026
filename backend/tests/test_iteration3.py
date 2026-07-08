@@ -103,6 +103,12 @@ class TestFileServing:
 
 # ---------- Inventory ----------
 class TestInventory:
+    @staticmethod
+    def _adjust(admin, pid, payload):
+        r = admin.put(f"{BASE_URL}/api/admin/products/{pid}/stock", json=payload)
+        assert r.status_code == 200, r.text
+        return r.json()
+
     def test_stock_adjustments(self, admin, api):
         # pick a non-lab product to avoid disturbing lab product
         products = api.get(f"{BASE_URL}/api/products").json()
@@ -110,30 +116,22 @@ class TestInventory:
         pid = target["id"]
         original_qty = target["stock_quantity"]
         try:
-            # delta -1
-            r = admin.put(f"{BASE_URL}/api/admin/products/{pid}/stock", json={"delta": -1})
-            assert r.status_code == 200
-            assert r.json()["stock_quantity"] == original_qty - 1
-            assert r.json()["in_stock"] is True
+            d = self._adjust(admin, pid, {"delta": -1})
+            assert d["stock_quantity"] == original_qty - 1
+            assert d["in_stock"] is True
 
-            # delta +10
-            r = admin.put(f"{BASE_URL}/api/admin/products/{pid}/stock", json={"delta": 10})
-            assert r.status_code == 200
-            assert r.json()["stock_quantity"] == original_qty + 9
+            d = self._adjust(admin, pid, {"delta": 10})
+            assert d["stock_quantity"] == original_qty + 9
 
-            # set_to 0
-            r = admin.put(f"{BASE_URL}/api/admin/products/{pid}/stock", json={"set_to": 0})
-            assert r.status_code == 200
-            assert r.json()["stock_quantity"] == 0
-            assert r.json()["in_stock"] is False
+            d = self._adjust(admin, pid, {"set_to": 0})
+            assert d["stock_quantity"] == 0
+            assert d["in_stock"] is False
 
-            # delta below 0 -> clamp to 0
-            r = admin.put(f"{BASE_URL}/api/admin/products/{pid}/stock", json={"delta": -5})
-            assert r.status_code == 200
-            assert r.json()["stock_quantity"] == 0
+            d = self._adjust(admin, pid, {"delta": -5})  # clamp to 0
+            assert d["stock_quantity"] == 0
         finally:
             # restore
-            admin.put(f"{BASE_URL}/api/admin/products/{pid}/stock", json={"set_to": original_qty})
+            self._adjust(admin, pid, {"set_to": original_qty})
             g = api.get(f"{BASE_URL}/api/products/{pid}").json()
             assert g["stock_quantity"] == original_qty
 

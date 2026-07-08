@@ -112,33 +112,34 @@ class TestOrderShipping:
                      json={"status": "cancelled"}, headers=ADMIN_H, timeout=15)
 
     def test_free_shipping_when_at_or_above_threshold(self):
-        # Wait for user cooldown before another order
-        import time
-        time.sleep(31)
-        # Need merch total AFTER discount >= 300 with 1 qty (no discount tier at qty=1)
         # Retatrutide 20mg = $120 * 3 = $360 subtotal, qty=3 -> 5% off => $342 merch total.
         reta = _find_product("Retatrutide", "20mg")
         assert reta and reta["price"] == 120.0
-        payload = {"items": [{"product_id": reta["id"], "quantity": 3}], "elapsed_ms": 3000}
-        r = requests.post(f"{BASE}/api/orders", json=payload, headers=BUYER_H, timeout=20)
-        if r.status_code == 429:
-            pytest.skip(f"Rate-limited: {r.text}")
-        if r.status_code == 400 and "Human verification" in r.text:
-            pytest.skip("Turnstile still active")
-        assert r.status_code == 200, r.text
-        o = r.json()
+        o = _place_order_or_skip({"items": [{"product_id": reta["id"], "quantity": 3}], "elapsed_ms": 3000})
         assert o["subtotal"] == 360.0
         assert o["discount_percent"] == 5.0
         assert o["discount_amount"] == 18.0
         assert o["shipping_fee"] == 0.0
         assert o["total"] == 342.0
         # Cleanup
-        oid = o["id"]
-        requests.put(f"{BASE}/api/admin/orders/{oid}/status",
+        requests.put(f"{BASE}/api/admin/orders/{o['id']}/status",
                      json={"status": "cancelled"}, headers=ADMIN_H, timeout=15)
 
 
 # ---------- Tracking ----------
+def _place_order_or_skip(payload):
+    """Place an order as the buyer, skipping the test on cooldown/rate-limit/Turnstile."""
+    import time
+    time.sleep(31)  # per-user order cooldown
+    r = requests.post(f"{BASE}/api/orders", json=payload, headers=BUYER_H, timeout=20)
+    if r.status_code == 429:
+        pytest.skip(f"Rate-limited: {r.text}")
+    if r.status_code == 400 and "Human verification" in r.text:
+        pytest.skip("Turnstile active — cannot place order")
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
 class TestOrderTracking:
     SEED_ORDER_ID = "test-track-order-001"
 
@@ -177,25 +178,11 @@ class TestOrderTracking:
         assert r.status_code == 403
 
     def test_put_status_shipped_with_tracking_on_verified_order(self):
-        """Seed a fresh pending order via DB-less flow: use admin to move an
-        existing seed pending/verified order.
-        Because /api/orders endpoint is Turnstile-gated in prod, we create an
-        order by first temporarily using the admin route to seed one is not
-        available. Instead, exercise this against a fresh order created here
-        (requires TURNSTILE blanked)."""
-        import time
-        # Create a fresh order first
+        """Create a fresh order (requires Turnstile blanked), then verify -> ship w/ tracking -> cancel."""
         bpc = _find_product("BPC-157", "10mg")
         assert bpc
-        payload = {"items": [{"product_id": bpc["id"], "quantity": 1}], "elapsed_ms": 3000}
-        time.sleep(31)  # cooldown
-        r = requests.post(f"{BASE}/api/orders", json=payload, headers=BUYER_H, timeout=20)
-        if r.status_code == 400 and "Human verification" in r.text:
-            pytest.skip("Turnstile active — can't seed pending order")
-        if r.status_code == 429:
-            pytest.skip(f"Rate-limited: {r.text}")
-        assert r.status_code == 200, r.text
-        oid = r.json()["id"]
+        o = _place_order_or_skip({"items": [{"product_id": bpc["id"], "quantity": 1}], "elapsed_ms": 3000})
+        oid = o["id"]
         # Verify -> decrements stock
         v = requests.put(f"{BASE}/api/admin/orders/{oid}/status",
                          json={"status": "verified"}, headers=ADMIN_H, timeout=15)

@@ -796,9 +796,25 @@ async def _apply_cancellation(existing: dict, update: dict, prev: str):
                                   {"$inc": {"points": int(existing["rewards_points_used"])}})
 
 
+VALID_ORDER_STATUSES = ("pending", "verified", "shipped", "completed", "cancelled")
+
+
+async def _apply_status_transition(existing: dict, update: dict, new_status: str, prev: str):
+    if new_status == "verified" and prev != "verified":
+        await _apply_verification(existing, update)
+    elif new_status == "cancelled" and prev != "cancelled":
+        await _apply_cancellation(existing, update, prev)
+
+
+async def _send_status_email(doc: dict, new_status: str, prev: str, base_url: str):
+    if new_status in ("verified", "shipped") and prev != new_status:
+        sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
+        send_order_email(new_status, doc, sdoc, base_url)
+
+
 @api_router.put("/admin/orders/{order_id}/status", response_model=Order)
 async def update_order_status(order_id: str, body: StatusUpdate, request: Request, admin: User = Depends(require_admin)):
-    if body.status not in ("pending", "verified", "shipped", "completed", "cancelled"):
+    if body.status not in VALID_ORDER_STATUSES:
         raise HTTPException(status_code=400, detail="Invalid status")
     existing = await db.orders.find_one({"id": order_id}, {"_id": 0})
     if not existing:
@@ -807,15 +823,10 @@ async def update_order_status(order_id: str, body: StatusUpdate, request: Reques
     update = {"status": body.status}
     if body.tracking_number is not None:
         update["tracking_number"] = body.tracking_number.strip()
-    if body.status == "verified" and prev != "verified":
-        await _apply_verification(existing, update)
-    elif body.status == "cancelled" and prev != "cancelled":
-        await _apply_cancellation(existing, update, prev)
+    await _apply_status_transition(existing, update, body.status, prev)
     await db.orders.update_one({"id": order_id}, {"$set": update})
     doc = await db.orders.find_one({"id": order_id}, {"_id": 0})
-    if body.status in ("verified", "shipped") and prev != body.status:
-        sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
-        send_order_email(body.status, doc, sdoc, _base_url_from(request))
+    await _send_status_email(doc, body.status, prev, _base_url_from(request))
     return Order(**doc)
 
 @api_router.put("/admin/orders/{order_id}/tracking", response_model=Order)

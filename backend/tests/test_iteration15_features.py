@@ -113,20 +113,26 @@ class TestAdminOrdersSearchSort:
 
 # ---------- Admin Users list ----------
 class TestAdminUsersList:
-    def test_list_users_by_admin(self):
+    @staticmethod
+    def _buyer_row():
         r = requests.get(f"{API}/admin/users", headers=ADMIN, timeout=15)
         assert r.status_code == 200
         users = r.json()
         assert isinstance(users, list)
         by_id = {u["user_id"]: u for u in users}
         assert "test-buyer-001" in by_id
-        buyer = by_id["test-buyer-001"]
-        # Required derived fields
+        return by_id["test-buyer-001"]
+
+    def test_list_users_buyer_has_derived_fields(self):
+        buyer = self._buyer_row()
         for f in ("orders_count", "total_spent", "points", "is_admin", "is_super_admin", "email", "name"):
             assert f in buyer
         assert buyer["email"] == "buyer.tester@example.com"
         assert isinstance(buyer["orders_count"], int)
         assert isinstance(buyer["total_spent"], (int, float))
+
+    def test_list_users_buyer_roles_and_activity(self):
+        buyer = self._buyer_row()
         assert buyer["is_admin"] is False
         assert buyer["is_super_admin"] is False
         # buyer has at least the seeded shipped order plus verified/completed ones

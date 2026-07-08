@@ -7,11 +7,11 @@ import resend
 logger = logging.getLogger(__name__)
 
 
-def _money(v):
+def _money(v: float) -> str:
     return f"${v:,.2f} CAD"
 
 
-def _wrap(title, inner):
+def _wrap(title: str, inner: str) -> str:
     return f"""<div style="background:#F7F5F2;padding:32px 16px;font-family:Arial,Helvetica,sans-serif;color:#1A1A1A;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #DDD7CF;border-radius:8px;">
     <tr><td style="padding:24px 32px;border-bottom:2px solid #8C7B6B;">
@@ -28,7 +28,7 @@ def _wrap(title, inner):
 </div>"""
 
 
-def _items_table(order):
+def _items_table(order: dict) -> str:
     rows = "".join(
         f"<tr><td style='padding:6px 0;border-bottom:1px solid #EFEBE6;'>{html.escape(i['name'])} "
         f"<span style='color:#6E675F;'>{html.escape(i.get('dosage', '') or '')}</span></td>"
@@ -47,7 +47,7 @@ def _items_table(order):
     return f"<table role='presentation' width='100%' cellpadding='0' cellspacing='0' style='font-size:14px;margin:16px 0;'>{rows}{extras}{total}</table>"
 
 
-def _steps_list(order, settings):
+def _steps_list(order: dict, settings: dict) -> str:
     steps = settings.get("etransfer_steps") or []
     values = {
         "AMOUNT": _money(order["total"]),
@@ -65,7 +65,7 @@ def _steps_list(order, settings):
     return "<ol style='padding-left:20px;margin:12px 0;font-size:14px;'>" + "".join(items) + "</ol>"
 
 
-def _address_block(order):
+def _address_block(order: dict) -> str:
     a = order.get("shipping_address")
     if not a:
         return ""
@@ -78,7 +78,7 @@ def _address_block(order):
             f"font-size:13px;margin:16px 0;'><strong style='font-size:11px;letter-spacing:2px;color:#6E675F;'>SHIP TO</strong><br>{body}</div>")
 
 
-def _order_link(base_url, order, label="View Order Status"):
+def _order_link(base_url: str, order: dict, label: str = "View Order Status") -> str:
     if not base_url or not order.get("id"):
         return ""
     url = f"{base_url}/order/{order['id']}"
@@ -88,7 +88,7 @@ def _order_link(base_url, order, label="View Order Status"):
             f"<p style='font-size:11px;color:#6E675F;margin:0 0 12px 0;'>Sign in with the Google account you ordered with to view it.</p>")
 
 
-def _build(kind, order, settings, base_url=""):
+def _build(kind: str, order: dict, settings: dict, base_url: str = "") -> tuple[str, str]:
     num = order.get("order_number", "")
     if kind == "placed":
         subject = f"Order {num} received — how to pay by e-Transfer"
@@ -123,7 +123,7 @@ def _build(kind, order, settings, base_url=""):
     return subject, _wrap(subject, inner)
 
 
-def send_stock_alert_email(to, product, base_url=""):
+def send_stock_alert_email(to: str, product: dict, base_url: str = "") -> None:
     """One-time back-in-stock notification. No-op when RESEND_API_KEY is not configured."""
     api_key = os.environ.get("RESEND_API_KEY", "").strip()
     if not api_key:
@@ -146,7 +146,7 @@ def send_stock_alert_email(to, product, base_url=""):
     )
     params = {"from": f"Eternal Biolabs <{sender}>", "to": [to], "subject": subject, "html": _wrap(subject, inner)}
 
-    async def _send():
+    async def _send() -> None:
         for attempt in (1, 2):
             try:
                 result = await asyncio.to_thread(resend.Emails.send, params)
@@ -160,7 +160,7 @@ def send_stock_alert_email(to, product, base_url=""):
     asyncio.create_task(_send())
 
 
-def send_order_email(kind, order, settings, base_url=""):
+def send_order_email(kind: str, order: dict, settings: dict, base_url: str = "") -> None:
     """Fire-and-forget transactional email. No-op when RESEND_API_KEY is not configured."""
     api_key = os.environ.get("RESEND_API_KEY", "").strip()
     if not api_key:
@@ -174,7 +174,7 @@ def send_order_email(kind, order, settings, base_url=""):
     subject, body = _build(kind, order, settings, base_url)
     params = {"from": f"Eternal Biolabs <{sender}>", "to": [to], "subject": subject, "html": body}
 
-    async def _send():
+    async def _send() -> None:
         for attempt in (1, 2):
             try:
                 result = await asyncio.to_thread(resend.Emails.send, params)

@@ -109,6 +109,22 @@ class TestShippingAddressValidation:
 class TestValidOrderCreation:
     """Valid order with lowercase postal 'm5v 2t6' should be created + normalized."""
 
+    @staticmethod
+    def _assert_address_normalized(addr):
+        assert addr["postal_code"] == "M5V 2T6", f"Postal not normalized: {addr['postal_code']}"
+        assert addr["city"] == "Toronto"
+        assert addr["province"] == "Ontario"
+        assert addr["country"] == "Canada"
+        assert addr["line1"] == "123 Main St"
+
+    @staticmethod
+    def _assert_totals(order, price):
+        assert order["subtotal"] == round(price, 2), f"Subtotal mismatch: {order['subtotal']}"
+        merch_total = round(order["subtotal"] - order["discount_amount"], 2)
+        expected_fee = 0.0 if merch_total >= 300 else 20.0
+        assert order["shipping_fee"] == expected_fee, f"Shipping fee mismatch: {order['shipping_fee']}"
+        assert order["total"] == round(merch_total + order["shipping_fee"], 2)
+
     def test_valid_order_normalizes_postal_and_totals(self, product_id, cleanup_created_orders):
         addr = dict(VALID_ADDRESS)
         addr["postal_code"] = "m5v 2t6"  # lowercase - should be normalized
@@ -119,26 +135,8 @@ class TestValidOrderCreation:
         order = r.json()
         cleanup_created_orders.append(order["id"])
 
-        # Verify postal normalization
-        assert order["shipping_address"]["postal_code"] == "M5V 2T6", \
-            f"Postal not normalized: {order['shipping_address']['postal_code']}"
-        assert order["shipping_address"]["city"] == "Toronto"
-        assert order["shipping_address"]["province"] == "Ontario"
-        assert order["shipping_address"]["country"] == "Canada"
-        assert order["shipping_address"]["line1"] == "123 Main St"
-
-        # Verify totals math (shipping under $300 -> 20)
-        price = product_id["price"]
-        expected_subtotal = round(price * 1, 2)
-        assert order["subtotal"] == expected_subtotal, f"Subtotal mismatch: {order['subtotal']} vs {expected_subtotal}"
-        # merch_total = subtotal - discount_amount
-        merch_total = round(order["subtotal"] - order["discount_amount"], 2)
-        if merch_total < 300:
-            assert order["shipping_fee"] == 20.0, f"Shipping fee should be 20 under $300 threshold, got {order['shipping_fee']}"
-        else:
-            assert order["shipping_fee"] == 0.0
-        expected_total = round(merch_total + order["shipping_fee"], 2)
-        assert order["total"] == expected_total, f"Total mismatch: {order['total']} vs {expected_total}"
+        self._assert_address_normalized(order["shipping_address"])
+        self._assert_totals(order, product_id["price"])
 
         # Verify persistence via GET
         get_r = requests.get(f"{API}/orders/{order['id']}", headers=BUYER_HEADERS, timeout=15)

@@ -19,9 +19,11 @@ import requests
 BASE_URL = os.environ.get("REACT_APP_BACKEND_URL", "https://biolabs-preview.preview.emergentagent.com").rstrip("/")
 API = f"{BASE_URL}/api"
 
-BUYER_TOKEN = "buyer_test_session_token_001"
-ADMIN_TOKEN = "admin_test_session_token_001"
-SUPER_TOKEN = "superadmin_test_session_token_001"
+from dotenv import load_dotenv
+load_dotenv("/app/backend/.env")
+BUYER_TOKEN = os.environ["TEST_BUYER_SESSION_TOKEN"]
+ADMIN_TOKEN = os.environ["TEST_ADMIN_SESSION_TOKEN"]
+SUPER_TOKEN = os.environ["TEST_SUPERADMIN_SESSION_TOKEN"]
 
 BUYER_COOKIE = {"session_token": BUYER_TOKEN}
 ADMIN_COOKIE = {"session_token": ADMIN_TOKEN}
