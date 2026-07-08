@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
-import { Search, ShieldCheck, Crown, Users } from "lucide-react";
+import { Search, ShieldCheck, Crown, Users, Trash2 } from "lucide-react";
 import api from "../../lib/api";
 import { useAuth } from "../../context/AuthContext";
 import { SortableHead, toggleSort, sortRows } from "../../components/SortableHead";
@@ -33,6 +33,20 @@ export const AdminUsers = () => {
       toast.success(`${u.email} is ${checked ? "now an admin" : "no longer an admin"}`);
     } catch (e) {
       toast.error(e.response?.data?.detail || "Failed to update permissions");
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  const deleteUser = async (u) => {
+    if (!window.confirm(`Delete ${u.email}? Their account, sessions and stock alerts are removed. Order history is kept for records.`)) return;
+    setSavingId(u.user_id);
+    try {
+      await api.delete(`/admin/users/${u.user_id}`);
+      setUsers((prev) => prev.filter((x) => x.user_id !== u.user_id));
+      toast.success(`${u.email} deleted`);
+    } catch (e) {
+      toast.error(e.response?.data?.detail || "Failed to delete user");
     } finally {
       setSavingId(null);
     }
@@ -94,6 +108,7 @@ export const AdminUsers = () => {
               <SortableHead label="Points" className="text-right" active={sort.field === "points"} dir={sort.dir} onClick={() => setSort((s) => toggleSort(s, "points"))} testid="users-sort-points" />
               <SortableHead label="Role" active={sort.field === "role"} dir={sort.dir} onClick={() => setSort((s) => toggleSort(s, "role"))} testid="users-sort-role" />
               <TableHead className="text-right">Admin Access</TableHead>
+              {me?.is_super_admin && <TableHead className="text-right">Delete</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -131,6 +146,20 @@ export const AdminUsers = () => {
                     aria-label={`Toggle admin access for ${u.email}`}
                   />
                 </TableCell>
+                {me?.is_super_admin && (
+                  <TableCell className="text-right">
+                    <button
+                      data-testid={`admin-delete-user-${u.email}`}
+                      onClick={() => deleteUser(u)}
+                      disabled={u.is_super_admin || u.user_id === me?.user_id || savingId === u.user_id}
+                      className="text-[#B42318] hover:bg-[#FBEAEA] rounded-md p-2 transition-colors disabled:opacity-30 disabled:hover:bg-transparent"
+                      title={u.is_super_admin ? "Super admins cannot be deleted" : u.user_id === me?.user_id ? "You cannot delete your own account" : `Delete ${u.email}`}
+                      aria-label={`Delete user ${u.email}`}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </TableCell>
+                )}
               </TableRow>
             ))}
           </TableBody>

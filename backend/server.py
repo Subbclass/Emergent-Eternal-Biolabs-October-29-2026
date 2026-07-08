@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, HTTPException, Request, Response, Depends, UploadFile, File
+from fastapi import FastAPI, APIRouter, HTTPException, Request, Response, Depends, UploadFile, File, Form
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -1059,6 +1059,21 @@ async def toggle_user_admin(user_id: str, body: AdminToggle, su: User = Depends(
     return {"user_id": user_id, "is_admin": body.is_admin}
 
 
+@api_router.delete("/admin/users/{user_id}")
+async def delete_user(user_id: str, su: User = Depends(require_super_admin)) -> dict:
+    target = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found")
+    if target.get("is_super_admin"):
+        raise HTTPException(status_code=400, detail="Super admin accounts cannot be deleted")
+    if user_id == su.user_id:
+        raise HTTPException(status_code=400, detail="You cannot delete your own account")
+    await db.users.delete_one({"user_id": user_id})
+    await db.user_sessions.delete_many({"user_id": user_id})
+    await db.stock_alerts.delete_many({"email": target.get("email", "").lower()})
+    return {"deleted": True, "user_id": user_id}
+
+
 # ---------- Stats (admin) ----------
 PAID_STATUSES = ["verified", "shipped", "completed"]
 
@@ -1151,13 +1166,57 @@ async def admin_stats(admin: User = Depends(require_admin)) -> dict:
 
 
 # ---------- Label PDFs (admin) ----------
+LABEL_PREFIX = f"{APP_NAME}/labels/"
+
 @api_router.get("/admin/labels")
 async def list_labels(admin: User = Depends(require_admin)) -> list:
     docs = await db.files.find(
-        {"storage_path": {"$regex": f"^{APP_NAME}/labels/"}, "is_deleted": False},
+        {"storage_path": {"$regex": f"^{LABEL_PREFIX}"}, "is_deleted": False},
         {"_id": 0}).sort("original_filename", 1).to_list(300)
     return [{"name": d["original_filename"], "url_path": f"/api/files/{d['storage_path']}",
-             "size": d.get("size")} for d in docs]
+             "size": d.get("size"), "updated_at": d.get("updated_at") or d.get("created_at")} for d in docs]
+
+
+def _safe_label_filename(name: str) -> str:
+    base = re.sub(r"[^A-Za-z0-9._\- ()+]", "_", (name or "label.pdf").strip())
+    if not base.lower().endswith(".pdf"):
+        base += ".pdf"
+    return base
+
+
+@api_router.post("/admin/labels/upload")
+async def upload_label(file: UploadFile = File(...), replace_path: Optional[str] = Form(None),
+                       admin: User = Depends(require_admin)) -> dict:
+    ext = file.filename.split(".")[-1].lower() if "." in (file.filename or "") else ""
+    if ext != "pdf":
+        raise HTTPException(status_code=400, detail="Labels must be PDF files")
+    data = await file.read()
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="File too large (max 10MB)")
+    if replace_path:
+        if not replace_path.startswith(LABEL_PREFIX):
+            raise HTTPException(status_code=400, detail="Invalid label path")
+        existing = await db.files.find_one({"storage_path": replace_path, "is_deleted": False}, {"_id": 0})
+        if not existing:
+            raise HTTPException(status_code=404, detail="Label to replace not found")
+        path, filename = replace_path, existing["original_filename"]
+    else:
+        filename = _safe_label_filename(file.filename)
+        path = f"{LABEL_PREFIX}{filename}"
+    try:
+        result = await asyncio.to_thread(put_object, path, data, "application/pdf")
+    except Exception as e:
+        logger.error(f"Label upload failed: {e}")
+        raise HTTPException(status_code=502, detail="Upload failed")
+    replaced = bool(await db.files.find_one({"storage_path": path}))
+    now = datetime.now(timezone.utc).isoformat()
+    await db.files.update_one(
+        {"storage_path": path},
+        {"$set": {"original_filename": filename, "content_type": "application/pdf",
+                  "size": result.get("size", len(data)), "is_deleted": False, "updated_at": now},
+         "$setOnInsert": {"id": str(uuid.uuid4()), "created_at": now}},
+        upsert=True)
+    return {"name": filename, "url_path": f"/api/files/{path}", "replaced": replaced}
 
 
 # ---------- Seed ----------

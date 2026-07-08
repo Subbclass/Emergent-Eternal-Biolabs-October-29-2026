@@ -1,0 +1,40 @@
+{
+  "summary": "Iteration 20 — Frontend-only verification of the two new admin features (delete user + upload/replace labels) plus the emergent-badge removal, driven via Playwright with real session cookies. All 5 requested checks + regressions PASSED end-to-end.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/test_reports/iteration_20.json"
+  ],
+  "action_items": [
+    "None — features work as specified. Optional cleanup: index.html still loads https://assets.emergent.sh/scripts/emergent-main.js (line 32). It does not render any #emergent-badge / 'Made with Emergent' text (verified), so review acceptance is met, but the main agent may want to drop the script tag entirely if the goal is to fully sever the badge/telemetry."
+  ],
+  "critical_code_review_comments": [
+    "AdminUsers.js:41 deleteUser() uses window.confirm — acceptable for admin tools. Delete column header is correctly gated on `me?.is_super_admin` (line 111) and per-row button is disabled for super-admins + own row (line 154). Verified in UI: superadmin.tester row = disabled+opacity, buyer.tester row = enabled, seeded ui.delete row deleted successfully.",
+    "AdminLabels.js: hidden <input type=file> + pendingReplace ref pattern is clean; the input remains in the DOM at all times so Playwright's set_input_files works. onFileChosen (line 34) correctly resets e.target.value so the same file can be re-picked, and resets pendingReplace.current in the `finally` block (line 57).",
+    "AdminLabels.js:10 fileUrl() cache-busts with `v={updated_at}` — after replacement the download URL query string changes, forcing browsers to refetch. Verified downloading after replace returns the NEW 5421-byte payload (previously ~410 bytes).",
+    "index.html line 32 still ships <script src=https://assets.emergent.sh/scripts/emergent-main.js>. Badge DOM is not rendered (0 elements, 0 'Made with Emergent' text). If full removal is desired, drop the script tag; otherwise acceptance criteria are met.",
+    "Regular admin correctly gets NO 'Delete' column and NO delete buttons; readonly note ('Only a super admin can change user permissions.') is shown. Admin toggles still render but are disabled — expected."
+  ],
+  "updated_files": [
+    "MongoDB test_database.users: inserted+deleted test-ui-delete-001 (used to prove the delete flow, verified gone at end).",
+    "MongoDB test_database.files: uploaded test_upload_a.pdf via UI (410b) then replaced (5421b) via UI; soft-deleted (is_deleted=true) at end of run.",
+    "Storage: /app/backend/storage/eternal-biolabs/labels/test_upload_a.pdf still on disk (harmless — DB row soft-deleted so it will not surface in /admin/labels)."
+  ],
+  "success_rate": {
+    "backend": "not tested this iteration (per review — backend already curl-verified by main agent)",
+    "frontend": "100% — 5/5 review checkpoints + 3 regression checkpoints all pass"
+  },
+  "test_credentials": "Loaded from /app/memory/test_credentials.md — superadmin_test_session_token_001 (super admin) and admin_test_session_token_001 (regular admin). Both accepted by the app.",
+  "seed_data_creation": "1 throwaway user (test-ui-delete-001 / ui.delete@example.com) inserted and then deleted via UI. 1 throwaway label PDF (test_upload_a.pdf) uploaded via UI, replaced via UI, then soft-deleted post-test. Buyer points intact at 500.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Selectors used: [data-testid=admin-tab-users], [data-testid=admin-users-table], [data-testid=admin-delete-user-{email}], [data-testid=admin-users-readonly-note], [data-testid=admin-toggle-{email}], [data-testid=admin-user-search-input], [data-testid=admin-users-count]; [data-testid=admin-tab-labels], [data-testid=admin-labels-section], [data-testid=upload-label-button], [data-testid=replace-all-labels-button], [data-testid=label-file-input], [data-testid=label-row-{name-no-ext}], [data-testid=label-replace-{name-no-ext}], [data-testid=label-download-{name-no-ext}], [data-testid=admin-label-search-input], [data-testid=admin-labels-count]. All present and correctly wired. For label upload in Playwright, use `page.set_input_files('[data-testid=label-file-input]', '/path/x.pdf')` — but first click the button (upload-label-button OR the row's label-replace-{name}) so pendingReplace.current is set correctly BEFORE the file lands on the input. That pattern worked reliably.",
+  "rca of the issue": "N/A — no bugs found. Every user-visible flow behaved exactly as the review spec described (Delete column visibility per role, per-row disabled states, confirm-dialog delete + toast + row removal, new-file upload with success toast + row appears, per-row replace with success toast + downloaded bytes match new file, cache-busted download URL, regular-admin regression, search filters, existing download links). Emergent badge is not rendered on the homepage."
+}
