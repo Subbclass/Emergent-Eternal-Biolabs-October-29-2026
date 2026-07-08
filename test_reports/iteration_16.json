@@ -1,0 +1,32 @@
+{
+  "summary": "Iteration 16 — FULL END-TO-END CUSTOMER JOURNEY VERIFIED. All 10 journey steps + regression spot-checks passed. Backend: 19/19 pytest tests pass (test_iteration16_full_journey.py) covering browse, sitemap/robots, product detail, auth gating (guest 401), invalid postal code, honeypot rejection, place-order math (subtotal $300, 5% bulk discount -$15, redeem 500 pts=-$5, shipping $20 → total $300), buyer sees order in /orders/my, admin search finds order, verify decrements stock (36→33) and earns 280 pts, ship+tracking, buyer sees shipped+tracking, cancel restores stock (33→36) + claws back 280 earn + refunds 500 redeem back to initial 500. Stock-alerts guard for in-stock product, e-transfer email lock for regular admin (403), admin/stats reachable. Frontend: home hero + best-sellers + bundles-hidden confirmed; category+search filters work; product detail renders correctly (previous iter15 P0 `tiers is not defined` bug is FIXED); volume tier badges 'Buy 3+ · 5% off … Buy 15+ · 15% off' visible; COA panel shows Purity/Lot/Test Date/Tested By; add-to-cart works; cart shows per-line 5% badge, subtotal $300, bulk discount −$15, shipping $20, total $305; guest checkout shows sign-in prompt (checkout-signin-button); authenticated checkout renders shipping form, redeem-points-checkbox 'Apply my 500 reward points — save $5.00', e-transfer instructions with real email, NO turnstile widget, place-order button; MyOrders shows rewards-balance-banner '500 reward points — worth $5.00 off'; admin Orders search finds SP-TRACK1 across all statuses; admin Stats shows revenue cards + Points Liability + Top Products + Orders by Status; regular-admin Settings shows disabled e-transfer email with 'Locked — only a super admin can change the payout email' hint; super admin can edit. Buyer points and product stock fully restored at end of run.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration16_full_journey.py",
+    "/app/test_reports/pytest/iteration16.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Checkout.js — shipping form inputs (Full Name / Street Address / City / Postal Code) have no per-field data-testid attributes. The review request cited selectors like `checkout-postal-input`; they don't exist. Playwright tests currently fall back to name attributes but adding data-testids would make automation more robust (checkout-name-input, checkout-line1-input, checkout-city-input, checkout-province-select, checkout-postal-input). Not a functional bug.",
+    "Checkout.js — the primary CTA is `data-testid=\"place-order-button\"` while the review request referenced `checkout-place-order-button`. Consider renaming to the more descriptive `checkout-place-order-button` for consistency with other checkout- prefixed testids in the same file.",
+    "server.py:800 — update_order_status accepts POST bodies from admin cookies but there is no DELETE endpoint for orders. Test data (cancelled orders) accumulates in DB forever; consider a super-admin only DELETE /api/admin/orders/{id} or a scheduled purge of cancelled orders older than N days. (Currently 20+ cancelled 'SP-*' test orders visible in buyer's history from prior iterations — cosmetic but clutters UX.)",
+    "server.py:769 — `notify_stock_alerts` is fired inside `adjust_inventory` on restock (direction=+1) but the RESEND_API_KEY is blank in this env, so notify runs silently. Confirmed intentional per review note. No action.",
+    "AdminStats has 'Restock Demand' card lower in the page (line 118) — appeared after the initial screenshot fold; confirmed present in DOM.",
+    "MongoDB has ~20 cancelled test orders under buyer.tester@example.com from previous iterations — they show up on the buyer's My Orders page as cluttering CANCELLED rows. Consider a super-admin cleanup endpoint before real launch."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration16_full_journey.py (new — 19 tests)"
+  ],
+  "success_rate": {"backend": "100% (19/19)", "frontend": "100% (all 10 flows: home browse, filters/search, product detail render+tier badges+COA, add-to-cart+cart math, guest sign-in gate, authenticated checkout render, MyOrders + rewards banner, admin orders search, admin stats, admin settings e-transfer lock)"},
+  "test_credentials": "Buyer session_token=buyer_test_session_token_001 (500 pts). Regular admin admin_test_session_token_001. Super admin superadmin_test_session_token_001. Cookies: domain biolabs-preview.preview.emergentagent.com, path /, secure, sameSite=None, httpOnly.",
+  "seed_data_creation": "One live test order SP-F3C778 was placed → verified → shipped → cancelled through the real API flow (buyer.tester@example.com, Retatrutide 10mg × 3). Final state confirmed restored: buyer points = 500 (was 500), Retatrutide 10mg stock_quantity = 36 (was 36). The test order remains in DB with status='cancelled' (no admin DELETE endpoint exists; per spec 'use cancellation flow to clean up'). No products, users, or settings were modified.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Backend pytest at /app/backend/tests/test_iteration16_full_journey.py runs the full journey end-to-end and cleans up via cancellation. Run: `python -m pytest /app/backend/tests/test_iteration16_full_journey.py -v -o addopts=''`. The 30s order cooldown between orders per user is handled automatically (retries once after 32s if a 429 is hit). Frontend cart localStorage key is `cart` (not `cart_items_v1`). Checkout inputs currently lack per-field data-testids (see review comments); to fill via Playwright use input[name=\"name\"], input[name=\"line1\"], input[name=\"city\"], input[name=\"postal_code\"], select[name=\"province\"]. Place order button is `data-testid=\"place-order-button\"`. Rewards checkbox `redeem-points-checkbox` only appears when the buyer has points > 0.",
+  "rca of the issue": "No new issues found. Previous iteration's P0 (`tiers is not defined` on ProductDetail.js) has been fixed and verified — navigating to /product/<id> now renders cleanly with tier badges and COA panel. All journey steps 1-10 and all regression spot-checks pass."
+}
