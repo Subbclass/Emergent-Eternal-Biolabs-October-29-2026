@@ -2,26 +2,40 @@ import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
 import { CheckCircle2, Mail, Clock, Truck, MapPin } from "lucide-react";
 import api from "../lib/api";
+import { useAuth } from "../context/AuthContext";
 import { StatusBadge } from "../components/StatusBadge";
 import { EtransferSteps } from "../components/EtransferSteps";
 
 export default function OrderConfirmation() {
   const { id } = useParams();
+  const { user, loading: authLoading, login } = useAuth();
   const [order, setOrder] = useState(null);
   const [settings, setSettings] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (!user) return;
     Promise.all([api.get(`/orders/${id}`), api.get("/settings")])
       .then(([o, s]) => { setOrder(o.data); setSettings(s.data); })
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, [id]);
+  }, [id, user]);
 
-  if (loading) {
+  if (authLoading || (user && loading)) {
     return (
       <div className="relative z-10 flex justify-center py-40">
         <div className="w-8 h-8 border-2 border-[#8C7B6B] border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+  if (!user) {
+    return (
+      <div className="relative z-10 max-w-md mx-auto px-6 py-32 text-center">
+        <h1 className="font-display text-xl sm:text-2xl uppercase tracking-wide text-[#1A1A1A]">Sign in to view your order</h1>
+        <p className="text-sm text-[#6E675F] mt-3">Use the Google account you placed the order with.</p>
+        <button data-testid="order-signin-button" onClick={login} className="mt-8 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-10 py-4 rounded-full hover:bg-[#75665A] transition-colors">
+          Sign In with Google
+        </button>
       </div>
     );
   }

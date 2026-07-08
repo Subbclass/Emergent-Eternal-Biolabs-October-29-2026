@@ -142,6 +142,11 @@
 - Minor notes from tester (non-blocking): checkout shipping inputs lack per-field data-testids; no admin DELETE endpoint for orders (cancelled orders persist)
 - New regression suite: /app/backend/tests/test_iteration16_full_journey.py (runs whole journey, self-cleaning via cancellation)
 
+## Order-status deep links in emails + email retry (2026-07-08, self-tested — all pass)
+- emails.py: _order_link(base_url, order, label) button in all 3 order emails ("View Order Status" on placed/verified, "Track Your Order" on shipped) linking to {base_url}/order/{id}; base_url derived from request host (_base_url_from) passed through create_order + update_order_status (added Request param)
+- Email sender now retries once after 5s on transient failure (both order + stock-alert emails) — a real Resend connect-timeout was observed and recovered in testing
+- OrderConfirmation page is now auth-aware: guests clicking email links see "Sign in to view your order" prompt (order-signin-button) instead of "Order not found"; verified via screenshot. Live shipped email w/ link delivered to redsaw.digital@gmail.com (SP-LINKDEMO, id 617d0a40); demo order parked as cancelled so its link keeps working
+
 ## Backlog (prioritized)
 - P0: User adds their real admin Google email to ADMIN_EMAILS and real e-transfer email in Admin → Settings
 - P1: Deployment readiness check so user can link custom domain eternalbiolabs.ca (run deployment_agent before deploy; update robots.txt Sitemap line + CORS_ORIGINS for new domain)

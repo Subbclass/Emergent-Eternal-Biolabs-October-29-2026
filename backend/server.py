@@ -724,7 +724,7 @@ async def create_order(body: OrderCreate, request: Request, user: User = Depends
         await db.users.update_one({"user_id": user.user_id}, {"$inc": {"points": -points_used}})
     _last_order_at[user.user_id] = _time.time()
     sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
-    send_order_email("placed", order.model_dump(), sdoc)
+    send_order_email("placed", order.model_dump(), sdoc, _base_url_from(request))
     return order
 
 @api_router.get("/orders/my", response_model=List[Order])
@@ -797,7 +797,7 @@ async def _apply_cancellation(existing: dict, update: dict, prev: str):
 
 
 @api_router.put("/admin/orders/{order_id}/status", response_model=Order)
-async def update_order_status(order_id: str, body: StatusUpdate, admin: User = Depends(require_admin)):
+async def update_order_status(order_id: str, body: StatusUpdate, request: Request, admin: User = Depends(require_admin)):
     if body.status not in ("pending", "verified", "shipped", "completed", "cancelled"):
         raise HTTPException(status_code=400, detail="Invalid status")
     existing = await db.orders.find_one({"id": order_id}, {"_id": 0})
@@ -815,7 +815,7 @@ async def update_order_status(order_id: str, body: StatusUpdate, admin: User = D
     doc = await db.orders.find_one({"id": order_id}, {"_id": 0})
     if body.status in ("verified", "shipped") and prev != body.status:
         sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
-        send_order_email(body.status, doc, sdoc)
+        send_order_email(body.status, doc, sdoc, _base_url_from(request))
     return Order(**doc)
 
 @api_router.put("/admin/orders/{order_id}/tracking", response_model=Order)

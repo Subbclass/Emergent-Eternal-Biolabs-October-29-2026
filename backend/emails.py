@@ -78,7 +78,17 @@ def _address_block(order):
             f"font-size:13px;margin:16px 0;'><strong style='font-size:11px;letter-spacing:2px;color:#6E675F;'>SHIP TO</strong><br>{body}</div>")
 
 
-def _build(kind, order, settings):
+def _order_link(base_url, order, label="View Order Status"):
+    if not base_url or not order.get("id"):
+        return ""
+    url = f"{base_url}/order/{order['id']}"
+    return (f"<p style='margin:20px 0 8px 0;'><a href='{url}' style='background:#8C7B6B;color:#ffffff;text-decoration:none;"
+            f"padding:12px 28px;border-radius:999px;font-size:12px;letter-spacing:2px;text-transform:uppercase;"
+            f"font-weight:bold;display:inline-block;'>{label}</a></p>"
+            f"<p style='font-size:11px;color:#6E675F;margin:0 0 12px 0;'>Sign in with the Google account you ordered with to view it.</p>")
+
+
+def _build(kind, order, settings, base_url=""):
     num = order.get("order_number", "")
     if kind == "placed":
         subject = f"Order {num} received — how to pay by e-Transfer"
@@ -88,6 +98,7 @@ def _build(kind, order, settings):
             + "<h2 style='font-size:15px;margin:20px 0 6px 0;'>How to pay</h2>"
             + _steps_list(order, settings)
             + f"<p style='font-size:13px;color:#6E675F;line-height:1.6;'>{html.escape(settings.get('instructions', ''))}</p>"
+            + _order_link(base_url, order)
             + _address_block(order)
         )
     elif kind == "verified":
@@ -97,7 +108,7 @@ def _build(kind, order, settings):
                     f"on this order — apply them on your next checkout.</p>") if pts else ""
         inner = (
             f"<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'>We've matched your e-Transfer and your order is <strong>confirmed</strong>. We're preparing it for shipment.</p>"
-            + _items_table(order) + pts_html + _address_block(order)
+            + _items_table(order) + pts_html + _order_link(base_url, order) + _address_block(order)
         )
     else:  # shipped
         subject = f"Order {num} has shipped"
@@ -107,7 +118,7 @@ def _build(kind, order, settings):
                       f"<strong style='font-size:16px;'>{html.escape(tracking)}</strong></div>") if tracking else ""
         inner = (
             f"<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'>Your order is on its way.</p>"
-            + track_html + _items_table(order) + _address_block(order)
+            + track_html + _order_link(base_url, order, "Track Your Order") + _items_table(order) + _address_block(order)
         )
     return subject, _wrap(subject, inner)
 
@@ -136,16 +147,20 @@ def send_stock_alert_email(to, product, base_url=""):
     params = {"from": f"Eternal Biolabs <{sender}>", "to": [to], "subject": subject, "html": _wrap(subject, inner)}
 
     async def _send():
-        try:
-            result = await asyncio.to_thread(resend.Emails.send, params)
-            logger.info(f"Sent stock alert for {name} to {to} (id={result.get('id')})")
-        except Exception as e:
-            logger.error(f"Stock alert email failed for {to}: {e}")
+        for attempt in (1, 2):
+            try:
+                result = await asyncio.to_thread(resend.Emails.send, params)
+                logger.info(f"Sent stock alert for {name} to {to} (id={result.get('id')})")
+                return
+            except Exception as e:
+                logger.error(f"Stock alert email failed for {to} (attempt {attempt}): {e}")
+                if attempt == 1:
+                    await asyncio.sleep(5)
 
     asyncio.create_task(_send())
 
 
-def send_order_email(kind, order, settings):
+def send_order_email(kind, order, settings, base_url=""):
     """Fire-and-forget transactional email. No-op when RESEND_API_KEY is not configured."""
     api_key = os.environ.get("RESEND_API_KEY", "").strip()
     if not api_key:
@@ -156,14 +171,18 @@ def send_order_email(kind, order, settings):
     to = order.get("email")
     if not to:
         return
-    subject, body = _build(kind, order, settings)
+    subject, body = _build(kind, order, settings, base_url)
     params = {"from": f"Eternal Biolabs <{sender}>", "to": [to], "subject": subject, "html": body}
 
     async def _send():
-        try:
-            result = await asyncio.to_thread(resend.Emails.send, params)
-            logger.info(f"Sent '{kind}' email for {order.get('order_number')} to {to} (id={result.get('id')})")
-        except Exception as e:
-            logger.error(f"Email '{kind}' failed for {order.get('order_number')}: {e}")
+        for attempt in (1, 2):
+            try:
+                result = await asyncio.to_thread(resend.Emails.send, params)
+                logger.info(f"Sent '{kind}' email for {order.get('order_number')} to {to} (id={result.get('id')})")
+                return
+            except Exception as e:
+                logger.error(f"Email '{kind}' failed for {order.get('order_number')} (attempt {attempt}): {e}")
+                if attempt == 1:
+                    await asyncio.sleep(5)
 
     asyncio.create_task(_send())
