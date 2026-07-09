@@ -210,3 +210,13 @@ Test order for tracking flows: id test-track-order-001 / SP-TRACK1 (buyer test-b
 2. Deployment readiness for eternalbiolabs.ca (P1)
 3. Bundles feature build-out post-launch (P2)
 
+
+## Iteration 22 — Transaction deletion + review moderation + test-data cleanup (2026-06)
+- DELETE /api/admin/orders/{id} + POST /api/admin/orders/bulk-delete (Super Admin & General Admin only). Deleting reverses side-effects: restores stock, claws back points_earned, refunds rewards_points_used (cancelled orders = no double reversal)
+- AdminOrders UI: per-row checkboxes + select-all, red bulk-action bar ("N selected" / Clear / Delete Selected), per-row trash button, confirm dialog. Only visible to super admin+
+- DELETE /api/products/{pid}/reviews/{rid} (Super Admin+) + trash button w/ confirm dialog in ProductReviews.js; product rating recomputed on delete
+- Preview DB cleanup per user request: all test orders wiped (except SP-TRACK1 suite fixture), Super Admin Tester user deleted, both test reviews deleted (Retatrutide via UI e2e, other via API)
+- tests/conftest.py added: idempotently re-seeds 4 shared test accounts + sessions + SP-TRACK1 before any suite run (suite now survives admin data cleanup)
+- Flaky tests made self-sufficient: coupon analytics seeds own data, invalid_postal uses post_order_with_retry, label PDF size assertion relaxed (user re-uploaded smaller file)
+- Full suite: 243 passed / 0 failed / 8 skipped (Turnstile key temporarily blanked per suite convention, then restored)
+- PRODUCTION NOTE: user must REDEPLOY, then clean production themselves: Orders tab checkboxes for test transactions, Users tab delete for Super Admin Tester, product-page trash icon for test reviews

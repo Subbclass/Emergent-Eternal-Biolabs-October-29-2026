@@ -1,7 +1,9 @@
 import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, Truck, XCircle, PackageCheck, Pencil, Printer, Search } from "lucide-react";
+import { CheckCircle2, Truck, XCircle, PackageCheck, Pencil, Printer, Search, Trash2 } from "lucide-react";
 import api from "../../lib/api";
+import { useAuth } from "../../context/AuthContext";
+import { Checkbox } from "../../components/ui/checkbox";
 import { printShippingDocs } from "../../lib/printDocs";
 import { StatusBadge } from "../../components/StatusBadge";
 import { SortableHead } from "../../components/SortableHead";
@@ -28,6 +30,11 @@ export const AdminOrders = () => {
   const [search, setSearch] = useState("");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState("date_desc");
+  const [selected, setSelected] = useState(new Set());
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const { user } = useAuth();
+  const canDelete = !!(user?.is_super_admin || user?.is_general_admin);
 
   useEffect(() => {
     api.get("/settings").then(({ data }) => setShipFrom(data.ship_from || "")).catch(() => {});
@@ -46,11 +53,44 @@ export const AdminOrders = () => {
     } else if (filter !== "all") {
       params.status = filter;
     }
+    setSelected(new Set());
     api.get("/admin/orders", { params })
       .then(({ data }) => setOrders(data))
       .catch(() => toast.error("Failed to load orders"))
       .finally(() => setLoading(false));
   }, [filter, sort, q]);
+
+  const toggleSelect = (id) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    setSelected((prev) => (prev.size === orders.length ? new Set() : new Set(orders.map((o) => o.id))));
+  };
+
+  const confirmDelete = async () => {
+    setDeleting(true);
+    try {
+      if (deleteTarget.length === 1) {
+        await api.delete(`/admin/orders/${deleteTarget[0]}`);
+        toast.success("Order deleted");
+      } else {
+        const { data } = await api.post("/admin/orders/bulk-delete", { order_ids: deleteTarget });
+        toast.success(`${data.deleted} orders deleted`);
+      }
+      setDeleteTarget(null);
+      load();
+    } catch {
+      toast.error("Failed to delete orders");
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   useEffect(() => { load(); }, [load]);
 
@@ -164,6 +204,18 @@ export const AdminOrders = () => {
         </Select>
       </div>
 
+      {canDelete && selected.size > 0 && (
+        <div className="flex items-center justify-between bg-red-50 border border-red-200 rounded-lg px-4 py-2.5 mb-4" data-testid="admin-orders-bulk-bar">
+          <span className="text-sm text-red-800 font-medium" data-testid="admin-orders-selected-count">{selected.size} selected</span>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" data-testid="admin-orders-clear-selection" onClick={() => setSelected(new Set())}>Clear</Button>
+            <Button size="sm" data-testid="admin-orders-delete-selected" onClick={() => setDeleteTarget([...selected])} className="bg-red-600 text-white hover:bg-red-700">
+              <Trash2 className="w-4 h-4 mr-1" /> Delete Selected
+            </Button>
+          </div>
+        </div>
+      )}
+
       {loading && (
         <div className="flex justify-center py-20">
           <div className="w-8 h-8 border-2 border-[#8C7B6B] border-t-transparent rounded-full animate-spin" />
@@ -179,6 +231,16 @@ export const AdminOrders = () => {
           <Table data-testid="admin-orders-table">
             <TableHeader>
               <TableRow>
+                {canDelete && (
+                  <TableHead className="w-10">
+                    <Checkbox
+                      data-testid="admin-orders-select-all"
+                      checked={orders.length > 0 && selected.size === orders.length}
+                      onCheckedChange={toggleSelectAll}
+                      aria-label="Select all orders"
+                    />
+                  </TableHead>
+                )}
                 <SortableHead label="Order" active={sortField === "order"} dir={sortDir} onClick={() => headerSort("order")} testid="orders-sort-order" />
                 <SortableHead label="Date" active={sortField === "date"} dir={sortDir} onClick={() => headerSort("date")} testid="orders-sort-date" />
                 <TableHead>Match Sender Email</TableHead>
@@ -192,6 +254,16 @@ export const AdminOrders = () => {
             <TableBody>
               {orders.map((o) => (
                 <TableRow key={o.id} data-testid={`admin-order-row-${o.order_number}`}>
+                  {canDelete && (
+                    <TableCell className="w-10">
+                      <Checkbox
+                        data-testid={`admin-order-select-${o.order_number}`}
+                        checked={selected.has(o.id)}
+                        onCheckedChange={() => toggleSelect(o.id)}
+                        aria-label={`Select order ${o.order_number}`}
+                      />
+                    </TableCell>
+                  )}
                   <TableCell className="font-medium">{o.order_number}</TableCell>
                   <TableCell className="text-[#6E675F]">{new Date(o.created_at).toLocaleDateString()}</TableCell>
                   <TableCell>
@@ -255,6 +327,11 @@ export const AdminOrders = () => {
                       {o.status === "shipped" && (
                         <Button size="sm" variant="outline" data-testid={`admin-complete-order-button-${o.order_number}`} onClick={() => updateStatus(o.id, "completed")}>
                           <PackageCheck className="w-4 h-4 mr-1" /> Complete
+                        </Button>
+                      )}
+                      {canDelete && (
+                        <Button size="sm" variant="outline" data-testid={`admin-delete-order-button-${o.order_number}`} onClick={() => setDeleteTarget([o.id])} className="text-red-700 border-red-200 hover:bg-red-50" title="Delete order">
+                          <Trash2 className="w-4 h-4" />
                         </Button>
                       )}
                     </div>
@@ -328,6 +405,25 @@ export const AdminOrders = () => {
               className="bg-[#8C7B6B] text-white hover:bg-[#75665A]"
             >
               {confirmLabel}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <DialogContent data-testid="delete-orders-dialog">
+          <DialogHeader>
+            <DialogTitle className="font-display uppercase tracking-wide">
+              Delete {deleteTarget?.length === 1 ? "Order" : `${deleteTarget?.length} Orders`}
+            </DialogTitle>
+            <DialogDescription>
+              This permanently removes {deleteTarget?.length === 1 ? "this order" : "these orders"}, restores any deducted stock and reverses loyalty points earned or redeemed. This cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" data-testid="delete-orders-cancel" onClick={() => setDeleteTarget(null)}>Cancel</Button>
+            <Button data-testid="delete-orders-confirm" onClick={confirmDelete} disabled={deleting} className="bg-red-600 text-white hover:bg-red-700">
+              <Trash2 className="w-4 h-4 mr-1" /> {deleting ? "Deleting…" : "Delete"}
             </Button>
           </DialogFooter>
         </DialogContent>

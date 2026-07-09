@@ -18,7 +18,7 @@ import requests
 from typing import Iterator
 from _helpers import post_order_with_retry
 
-BASE_URL = os.environ.get("REACT_APP_BACKEND_URL", "https://biolabs-preview.preview.emergentagent.com").rstrip("/")
+BASE_URL = os.environ.get("REACT_APP_BACKEND_URL", "https://peptide-checkout-12.preview.emergentagent.com").rstrip("/")
 API = f"{BASE_URL}/api"
 
 from dotenv import load_dotenv
@@ -113,7 +113,7 @@ class TestCheckoutAndOrder:
         assert r.status_code in (401, 403), f"Expected auth failure, got {r.status_code}"
 
     def test_place_order_invalid_postal(self) -> None:
-        r = requests.post(f"{API}/orders", cookies=BUYER_COOKIE, json={
+        r = post_order_with_retry(f"{API}/orders", cookies=BUYER_COOKIE, payload={
             "items": [{"product_id": TEST_PRODUCT_ID, "quantity": 1}],
             "shipping_address": {
                 "name": "Buyer", "line1": "1 Test", "city": "Toronto",

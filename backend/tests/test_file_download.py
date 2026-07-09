@@ -3,7 +3,7 @@ and inline preservation for product images."""
 import os
 import requests
 
-BASE_URL = os.environ["REACT_APP_BACKEND_URL"].rstrip("/") if os.environ.get("REACT_APP_BACKEND_URL") else "https://biolabs-preview.preview.emergentagent.com"
+BASE_URL = os.environ["REACT_APP_BACKEND_URL"].rstrip("/") if os.environ.get("REACT_APP_BACKEND_URL") else "https://peptide-checkout-12.preview.emergentagent.com"
 
 ALL_LABELS = f"{BASE_URL}/api/files/eternal-biolabs/labels/ALL_LABELS.pdf"
 SINGLE_LABEL = f"{BASE_URL}/api/files/eternal-biolabs/labels/retatrutide-10mg.pdf"
@@ -21,7 +21,7 @@ class TestLabelDownloadHeader:
         assert "attachment" in cd
         assert 'filename="ALL_LABELS.pdf"' in cd
         assert r.content[:4] == b"%PDF"
-        assert len(r.content) > 1_000_000  # ~3.9 MB
+        assert len(r.content) > 100_000  # a real multi-page PDF (admins may re-upload smaller files)
 
     def test_all_labels_no_download_flag_inline(self) -> None:
         r = requests.get(ALL_LABELS, timeout=60)

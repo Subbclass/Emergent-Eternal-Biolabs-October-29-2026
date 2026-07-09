@@ -1,10 +1,14 @@
 import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, Trash2 } from "lucide-react";
 import api from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { StarRating, StarInput } from "./StarRating";
 import { Textarea } from "./ui/textarea";
+import { Button } from "./ui/button";
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
+} from "./ui/dialog";
 
 export const ProductReviews = ({ productId, onRatingChange }) => {
   const { user, login } = useAuth();
@@ -12,6 +16,9 @@ export const ProductReviews = ({ productId, onRatingChange }) => {
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [deleteReview, setDeleteReview] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const canDelete = !!(user?.is_super_admin || user?.is_general_admin);
 
   const load = useCallback(() => {
     api.get(`/products/${productId}/reviews`).then(({ data }) => setReviews(data)).catch(() => {});
@@ -33,6 +40,21 @@ export const ProductReviews = ({ productId, onRatingChange }) => {
       toast.error(e.response?.data?.detail || "Failed to submit review");
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const confirmDeleteReview = async () => {
+    setDeleting(true);
+    try {
+      await api.delete(`/products/${productId}/reviews/${deleteReview.id}`);
+      toast.success("Review deleted");
+      setDeleteReview(null);
+      load();
+      onRatingChange?.();
+    } catch {
+      toast.error("Failed to delete review");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -93,12 +115,40 @@ export const ProductReviews = ({ productId, onRatingChange }) => {
                   </span>
                 )}
                 <span className="text-xs text-[#6E675F] ml-auto">{new Date(r.created_at).toLocaleDateString()}</span>
+                {canDelete && (
+                  <button
+                    data-testid={`delete-review-button-${r.id}`}
+                    onClick={() => setDeleteReview(r)}
+                    className="p-1 text-red-700 hover:text-red-900 transition-colors"
+                    aria-label="Delete review"
+                    title="Delete review"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
               </div>
               {r.comment && <p className="text-sm text-[#6E675F] mt-2 leading-relaxed">{r.comment}</p>}
             </div>
           ))}
         </div>
       )}
+
+      <Dialog open={!!deleteReview} onOpenChange={(open) => !open && setDeleteReview(null)}>
+        <DialogContent data-testid="delete-review-dialog">
+          <DialogHeader>
+            <DialogTitle className="font-display uppercase tracking-wide">Delete Review</DialogTitle>
+            <DialogDescription>
+              Permanently delete {deleteReview?.user_name}&apos;s review? The product rating will be recalculated. This cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" data-testid="delete-review-cancel" onClick={() => setDeleteReview(null)}>Cancel</Button>
+            <Button data-testid="delete-review-confirm" onClick={confirmDeleteReview} disabled={deleting} className="bg-red-600 text-white hover:bg-red-700">
+              <Trash2 className="w-4 h-4 mr-1" /> {deleting ? "Deleting…" : "Delete"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

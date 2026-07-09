@@ -503,6 +503,14 @@ async def create_review(product_id: str, body: ReviewCreate, user: User = Depend
     await recompute_rating(product_id)
     return review
 
+@api_router.delete("/products/{product_id}/reviews/{review_id}")
+async def delete_review(product_id: str, review_id: str, su: User = Depends(require_super_admin)) -> dict:
+    result = await db.reviews.delete_one({"id": review_id, "product_id": product_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Review not found")
+    await recompute_rating(product_id)
+    return {"deleted": 1}
+
 @api_router.post("/admin/products", response_model=Product)
 async def create_product(body: ProductCreate, admin: User = Depends(require_admin)):
     data = body.model_dump()
@@ -1052,6 +1060,39 @@ async def update_order_tracking(order_id: str, body: TrackingUpdate, admin: User
         raise HTTPException(status_code=404, detail="Order not found")
     doc = await db.orders.find_one({"id": order_id}, {"_id": 0})
     return Order(**doc)
+
+
+class BulkDeleteOrders(BaseModel):
+    order_ids: List[str]
+
+
+async def _reverse_and_delete_order(existing: dict) -> None:
+    """Reverse side-effects (stock + loyalty points) then remove the order."""
+    if existing.get("status") != "cancelled":
+        await _apply_cancellation(existing, {}, existing.get("status"))
+    await db.orders.delete_one({"id": existing["id"]})
+
+
+@api_router.delete("/admin/orders/{order_id}")
+async def delete_order(order_id: str, su: User = Depends(require_super_admin)) -> dict:
+    existing = await db.orders.find_one({"id": order_id}, {"_id": 0})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Order not found")
+    await _reverse_and_delete_order(existing)
+    return {"deleted": 1}
+
+
+@api_router.post("/admin/orders/bulk-delete")
+async def bulk_delete_orders(body: BulkDeleteOrders, su: User = Depends(require_super_admin)) -> dict:
+    if not body.order_ids:
+        raise HTTPException(status_code=400, detail="No orders selected")
+    deleted = 0
+    for oid in body.order_ids:
+        existing = await db.orders.find_one({"id": oid}, {"_id": 0})
+        if existing:
+            await _reverse_and_delete_order(existing)
+            deleted += 1
+    return {"deleted": deleted}
 
 
 # ---------- Users (admin) ----------
