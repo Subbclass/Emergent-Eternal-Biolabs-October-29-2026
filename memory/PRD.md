@@ -174,6 +174,16 @@
 - test_iteration5: generator variable renamed (prod) to stop shadowing the loop's p
 - pyflakes + pylint (undefined/used-before-assignment) fully clean
 
+## Role hierarchy: General Admin + block users (2026-07-08, iteration_21 — 100%: 28/28 new + 30/30 regression + full UI matrix)
+- Levels: customer 0 < admin 1 < super admin 2 < GENERAL ADMIN 3 (role_level() in server.py). General = redsaw.digital@gmail.com via GENERAL_ADMIN_EMAILS in backend/.env; general implies super implies admin at session creation
+- Guards via _get_target_user(): actors can only act on levels STRICTLY below; never self; never a General Admin. require_super_admin now accepts general; new require_general_admin
+- PUT /api/admin/users/{id}/super (general only): promote admin→super (sets is_admin too) / demote; /admin toggle demotion now also clears is_super_admin
+- PUT /api/admin/users/{id}/block (admin+): blocked = fully locked out — sessions deleted on block, get_current_user 403 'This account has been blocked.', create_session (Google sign-in) rejected 403; unblock restores. AuthCallback shows blocked toast
+- DELETE /api/admin/users/{id} (super+): general may delete supers; hierarchy rule replaces the old super-target 400
+- UI (AdminUsers.js rewritten): role badges (General black/Star, Super gold/Crown, Admin green, Blocked red chip + row tint), conditional columns (Admin: super+, Super Admin: general only, Block: all admins, Delete: super+), canManage() disables per hierarchy/self
+- Test account: general.tester@example.com / test-general-001 / token general_test_session_token_001 (TEST_GENERAL_SESSION_TOKEN in .env); suite tests/test_iteration21_roles.py
+- NOTE: needs REDEPLOY + GENERAL_ADMIN_EMAILS env var set in production deployment for redsaw to become General Admin live (flag also auto-applies on next login via env)
+
 ## Code review round 3 fixes (2026-07-08, regression-tested — 200+ tests, full suite 232/233 w/ 1 env-skip)
 - Undefined/unused vars: pyflakes+pylint+eslint sweep → only real finding was unused before_count in test_iteration5 (removed); the "6 possibly undefined" were static-analysis false positives on pytest fixture injection (all linters now exit clean)
 - create_order complexity 13→5: extracted _resolve_coupon() + _resolve_rewards() helpers in server.py
