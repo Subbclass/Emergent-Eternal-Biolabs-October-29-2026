@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import api from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 
@@ -20,7 +21,11 @@ export default function AuthCallback() {
         setUser(data);
         window.history.replaceState(null, "", window.location.pathname);
         navigate("/", { replace: true, state: { user: data } });
-      } catch {
+      } catch (e) {
+        const detail = e?.response?.data?.detail;
+        if (detail && detail.toLowerCase().includes("blocked")) {
+          toast.error(detail);
+        }
         window.history.replaceState(null, "", window.location.pathname);
         navigate("/", { replace: true });
       }

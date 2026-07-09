@@ -27,6 +27,7 @@ db = client[os.environ['DB_NAME']]
 
 ADMIN_EMAILS = [e.strip().lower() for e in os.environ.get('ADMIN_EMAILS', '').split(',') if e.strip()]
 SUPER_ADMIN_EMAILS = [e.strip().lower() for e in os.environ.get('SUPER_ADMIN_EMAILS', '').split(',') if e.strip()]
+GENERAL_ADMIN_EMAILS = [e.strip().lower() for e in os.environ.get('GENERAL_ADMIN_EMAILS', '').split(',') if e.strip()]
 AUTH_SESSION_URL = "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data"
 
 # ---------- Object storage ----------
@@ -125,6 +126,8 @@ class User(BaseModel):
     picture: Optional[str] = None
     is_admin: bool = False
     is_super_admin: bool = False
+    is_general_admin: bool = False
+    is_blocked: bool = False
     points: int = 0
 
 class SessionRequest(BaseModel):
@@ -303,8 +306,22 @@ async def get_current_user(request: Request) -> User:
     user_doc = await db.users.find_one({"user_id": session["user_id"]}, {"_id": 0})
     if not user_doc:
         raise HTTPException(status_code=401, detail="User not found")
+    if user_doc.get("is_blocked"):
+        raise HTTPException(status_code=403, detail="This account has been blocked.")
     user_doc.setdefault("is_admin", False)
     return User(**user_doc)
+
+
+def role_level(u: dict) -> int:
+    """0 customer, 1 admin, 2 super admin, 3 general admin."""
+    if u.get("is_general_admin"):
+        return 3
+    if u.get("is_super_admin"):
+        return 2
+    if u.get("is_admin"):
+        return 1
+    return 0
+
 
 async def require_admin(user: User = Depends(get_current_user)) -> User:
     if not user.is_admin:
@@ -312,8 +329,13 @@ async def require_admin(user: User = Depends(get_current_user)) -> User:
     return user
 
 async def require_super_admin(user: User = Depends(get_current_user)) -> User:
-    if not user.is_super_admin:
+    if not (user.is_super_admin or user.is_general_admin):
         raise HTTPException(status_code=403, detail="Super admin access required")
+    return user
+
+async def require_general_admin(user: User = Depends(get_current_user)) -> User:
+    if not user.is_general_admin:
+        raise HTTPException(status_code=403, detail="General admin access required")
     return user
 
 
@@ -327,21 +349,26 @@ async def create_session(body: SessionRequest, response: Response):
     data = resp.json()
     email = data["email"].lower()
     existing = await db.users.find_one({"email": email}, {"_id": 0})
-    is_super = email in SUPER_ADMIN_EMAILS
+    is_general = email in GENERAL_ADMIN_EMAILS
+    is_super = email in SUPER_ADMIN_EMAILS or is_general
     is_admin = email in ADMIN_EMAILS or is_super
     if existing:
+        if existing.get("is_blocked"):
+            raise HTTPException(status_code=403, detail="This account has been blocked. Contact support if you believe this is a mistake.")
         user_id = existing["user_id"]
         is_admin = existing.get("is_admin", False) or is_admin
         is_super = existing.get("is_super_admin", False) or is_super
+        is_general = existing.get("is_general_admin", False) or is_general
         await db.users.update_one({"user_id": user_id}, {"$set": {
             "name": data["name"], "picture": data.get("picture"),
-            "is_admin": is_admin, "is_super_admin": is_super
+            "is_admin": is_admin, "is_super_admin": is_super, "is_general_admin": is_general
         }})
     else:
         user_id = f"user_{uuid.uuid4().hex[:12]}"
         await db.users.insert_one({
             "user_id": user_id, "email": email, "name": data["name"],
             "picture": data.get("picture"), "is_admin": is_admin, "is_super_admin": is_super,
+            "is_general_admin": is_general, "is_blocked": False,
             "points": 0,
             "created_at": datetime.now(timezone.utc).isoformat()
         })
@@ -356,7 +383,8 @@ async def create_session(body: SessionRequest, response: Response):
         secure=True, samesite="none", path="/", max_age=7 * 24 * 3600
     )
     return {"user_id": user_id, "email": email, "name": data["name"],
-            "picture": data.get("picture"), "is_admin": is_admin, "is_super_admin": is_super}
+            "picture": data.get("picture"), "is_admin": is_admin, "is_super_admin": is_super,
+            "is_general_admin": is_general}
 
 @api_router.get("/auth/me", response_model=User)
 async def get_me(user: User = Depends(get_current_user)):
@@ -1030,6 +1058,12 @@ async def update_order_tracking(order_id: str, body: TrackingUpdate, admin: User
 class AdminToggle(BaseModel):
     is_admin: bool
 
+class SuperToggle(BaseModel):
+    is_super_admin: bool
+
+class BlockToggle(BaseModel):
+    is_blocked: bool
+
 @api_router.get("/admin/users")
 async def list_users(admin: User = Depends(require_admin)) -> list:
     users = await db.users.find({}, {"_id": 0}).sort("created_at", -1).to_list(2000)
@@ -1042,34 +1076,60 @@ async def list_users(admin: User = Depends(require_admin)) -> list:
     return [{
         "user_id": u["user_id"], "email": u["email"], "name": u.get("name", ""),
         "picture": u.get("picture"), "is_admin": bool(u.get("is_admin")),
-        "is_super_admin": bool(u.get("is_super_admin")), "points": int(u.get("points") or 0),
+        "is_super_admin": bool(u.get("is_super_admin")),
+        "is_general_admin": bool(u.get("is_general_admin")),
+        "is_blocked": bool(u.get("is_blocked")),
+        "points": int(u.get("points") or 0),
         "created_at": u.get("created_at"),
         "orders_count": stats.get(u["user_id"], {}).get("orders_count", 0),
         "total_spent": round(stats.get(u["user_id"], {}).get("total_spent", 0.0), 2),
     } for u in users]
 
-@api_router.put("/admin/users/{user_id}/admin")
-async def toggle_user_admin(user_id: str, body: AdminToggle, su: User = Depends(require_super_admin)) -> dict:
+
+async def _get_target_user(user_id: str, actor: User, action: str) -> dict:
+    """Fetch a managed user, enforcing self-protection and the role hierarchy."""
     target = await db.users.find_one({"user_id": user_id}, {"_id": 0})
     if not target:
         raise HTTPException(status_code=404, detail="User not found")
-    if target.get("is_super_admin"):
-        raise HTTPException(status_code=400, detail="Cannot change a super admin's permissions")
-    if user_id == su.user_id:
-        raise HTTPException(status_code=400, detail="You cannot change your own permissions")
-    await db.users.update_one({"user_id": user_id}, {"$set": {"is_admin": body.is_admin}})
+    if user_id == actor.user_id:
+        raise HTTPException(status_code=400, detail=f"You cannot {action} your own account")
+    if role_level(target) >= role_level(actor.model_dump()):
+        raise HTTPException(status_code=403, detail=f"You can only {action} users below your admin level")
+    return target
+
+
+@api_router.put("/admin/users/{user_id}/admin")
+async def toggle_user_admin(user_id: str, body: AdminToggle, su: User = Depends(require_super_admin)) -> dict:
+    await _get_target_user(user_id, su, "change permissions for")
+    update = {"is_admin": body.is_admin}
+    if not body.is_admin:
+        update["is_super_admin"] = False
+    await db.users.update_one({"user_id": user_id}, {"$set": update})
     return {"user_id": user_id, "is_admin": body.is_admin}
+
+
+@api_router.put("/admin/users/{user_id}/super")
+async def toggle_user_super(user_id: str, body: SuperToggle, ga: User = Depends(require_general_admin)) -> dict:
+    await _get_target_user(user_id, ga, "change permissions for")
+    update = {"is_super_admin": body.is_super_admin}
+    if body.is_super_admin:
+        update["is_admin"] = True
+    await db.users.update_one({"user_id": user_id}, {"$set": update})
+    return {"user_id": user_id, "is_super_admin": body.is_super_admin}
+
+
+@api_router.put("/admin/users/{user_id}/block")
+async def toggle_user_block(user_id: str, body: BlockToggle, actor: User = Depends(require_admin)) -> dict:
+    await _get_target_user(user_id, actor, "block" if body.is_blocked else "unblock")
+    await db.users.update_one({"user_id": user_id}, {"$set": {"is_blocked": body.is_blocked}})
+    if body.is_blocked:
+        await db.user_sessions.delete_many({"user_id": user_id})
+    return {"user_id": user_id, "is_blocked": body.is_blocked}
 
 
 @api_router.delete("/admin/users/{user_id}")
 async def delete_user(user_id: str, su: User = Depends(require_super_admin)) -> dict:
-    target = await db.users.find_one({"user_id": user_id}, {"_id": 0})
-    if not target:
-        raise HTTPException(status_code=404, detail="User not found")
-    if target.get("is_super_admin"):
-        raise HTTPException(status_code=400, detail="Super admin accounts cannot be deleted")
-    if user_id == su.user_id:
-        raise HTTPException(status_code=400, detail="You cannot delete your own account")
+    target = await _get_target_user(user_id, su, "delete")
     await db.users.delete_one({"user_id": user_id})
     await db.user_sessions.delete_many({"user_id": user_id})
     await db.stock_alerts.delete_many({"email": target.get("email", "").lower()})

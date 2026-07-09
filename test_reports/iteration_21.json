@@ -1,0 +1,43 @@
+{
+  "summary": "Iteration 21 — role hierarchy expansion (General Admin + block/unblock + delete cascades) verified end-to-end. Backend: 28/28 new pytest cases + 30/30 iteration15 regression = 58/58 passing. Frontend: 3 role personas (General, Super, Regular admin) driven via Playwright with real session cookies — all column visibility rules, own-row disabled controls, hierarchy disabled controls, and one full block→badge→unblock UI cycle passed on a throwaway customer.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration21_roles.py",
+    "/app/test_reports/pytest/iteration21.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py role_level() correctly returns 3/2/1/0 and _get_target_user (line 1089-1098) enforces both self-check (400) and the strict-less-than hierarchy (403). Every management endpoint (/admin, /super, /block, DELETE) funnels through it — good single-point-of-truth.",
+    "server.py toggle_user_admin (line 1101-1108) correctly clears is_super_admin when demoting is_admin=false — verified by test_super_demote_clears_super_flag. toggle_user_super (line 1111-1118) auto-sets is_admin=true when promoting to super — correct.",
+    "server.py toggle_user_block (line 1121-1127) wipes ALL sessions for the target on block — verified. get_current_user (line 309-310) returns 403 'This account has been blocked.' after a session is re-seeded — verified by test_admin_blocks_customer_wipes_sessions_and_returns_403.",
+    "server.py delete_user (line 1130-1136) removes user + user_sessions + stock_alerts (matched by email) but preserves orders — verified by test_super_deletes_customer_and_cascades. Correct: order history is auditable.",
+    "AdminUsers.js line 107 canManage() uses `<` (strict less-than) — matches backend rule. Own-row check uses `u.user_id !== me?.user_id` — correct. RoleBadge (line 13-36) uses text-transform:uppercase so the badge text renders as 'GENERAL ADMIN' visually (the string 'General Admin' is in source, CSS uppercases it — testing agent should case-insensitive-match).",
+    "AdminUsers.js conditional columns (lines 164-167) correctly gate Admin+Delete on isSuperPlus and Super Admin on isGeneral, and unconditionally render Block. Regular admin correctly sees only the Block column and the readonly-note.",
+    "AdminUsers.js toggleBlock uses window.confirm — acceptable for admin destructive action; frontend integration test confirmed the confirm() text and post-block red tint (`bg-[#FBEAEA]/40` on TableRow).",
+    "AuthCallback.js — not directly UI-tested this run (blocked-login toast fires on real Google sign-in path only; simulated via seeded session + /auth/me 403 in backend tests).",
+    "Backend note: the block-unblock endpoint (/block) is guarded by require_admin (line 1122), NOT require_super_admin — this correctly lets regular admins block customers, while _get_target_user rejects admin→admin/super/general targets with 403. Matches the acceptance rule."
+  ],
+  "updated_files": [
+    "/app/backend/.env — appended TEST_GENERAL_SESSION_TOKEN=\"general_test_session_token_001\" (no other keys touched, backend not restarted since backend does not consume this variable)",
+    "/app/backend/tests/test_iteration21_roles.py — NEW test module (28 cases, fully type-hinted per suite conventions)",
+    "/app/test_reports/pytest/iteration21.xml — JUnit XML output"
+  ],
+  "success_rate": {
+    "backend": "100% — 28/28 iteration21 + 30/30 iteration15 regression",
+    "frontend": "100% — 3 role personas + block/unblock UI cycle + super admin admin-toggle regression"
+  },
+  "test_credentials": "Loaded from /app/memory/test_credentials.md and /app/backend/.env. All 4 tokens (general/super/admin/buyer) accepted by both API and cookie paths. Session TTLs: buyer/general expire 2026-09-30; super/admin expire 2026-08-05 (still valid, current server date is 2026-07-09).",
+  "seed_data_creation": "1 throwaway customer (test-ui-block-throwaway-001 / ui.block.throwaway@example.com) inserted before frontend tests and DELETED at teardown (verified 0 leftover throwaway rows). Backend tests use per-test throwaway users seeded via _seed_user() and cleaned up in fixture teardowns — verified 0 leftover throwaway rows after the full run. test-buyer-001 points untouched (still 500). No permanent modifications to test-admin-001, test-superadmin-001, test-general-001, or test-buyer-001.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Selectors used and verified: [data-testid=admin-tab-users], [data-testid=admin-users-table], [data-testid=admin-user-row-{email}], [data-testid=admin-toggle-{email}] (Radix Switch — check aria-checked / aria-disabled / data-disabled), [data-testid=super-toggle-{email}] (only rendered for general admin), [data-testid=block-toggle-{email}] (button, is_disabled() works), [data-testid=admin-delete-user-{email}] (button, is_disabled() works, super+ only), [data-testid=blocked-badge-{email}], [data-testid=admin-users-readonly-note] (regular admin only), [data-testid=admin-users-count], [data-testid=admin-user-search-input]. Playwright: page.on('dialog', accept) works for window.confirm; use `force=True` on Radix Switch clicks. RoleBadge text is CSS-uppercased so match 'GENERAL ADMIN' case-insensitively. Cookie injection uses domain=biolabs-preview.preview.emergentagent.com, path=/, httpOnly=True, secure=True, sameSite='None'.",
+  "rca of the issue": "N/A — no bugs found. The role hierarchy implementation is coherent between backend (_get_target_user + require_general_admin/require_super_admin/require_admin) and frontend (roleLevel + canManage + conditional columns). Session invalidation on block is atomic (delete_many on user_sessions), and the get_current_user 403 short-circuit reliably locks out re-seeded sessions. Delete cascades users+sessions+stock_alerts but preserves orders — verified with a seeded order that remained after user deletion."
+}
