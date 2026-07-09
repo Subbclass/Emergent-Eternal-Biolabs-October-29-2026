@@ -650,6 +650,8 @@ def _parse_expiry(value: str) -> datetime:
     try:
         exp = datetime.fromisoformat(value)
     except ValueError:
+        exp = None
+    if not exp:
         raise HTTPException(status_code=400, detail="Invalid expiry date")
     if not exp.tzinfo:
         exp = exp.replace(tzinfo=timezone.utc)

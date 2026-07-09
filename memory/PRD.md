@@ -168,6 +168,12 @@
 - Type hints: every test file now at 100% annotation coverage (params + returns; Iterator[...] for yield fixtures, pymongo Database, requests.Session); server.py 90.8%, emails.py 100%. Round-3 script had missed backend_test.py (glob test_*.py) — fixed
 - Keys blanked for the run then RESTORED; armed guard re-verified (400 Human verification); buyer points 500, no strays
 
+## Code review round 5 fixes (2026-07-08, verified: 56 tests + direct _build/_parse_expiry checks + live 400 curl)
+- server.py _parse_expiry: exp now assigned on all paths (except sets None, truthiness guard raises 400) — analyzer-safe, behavior identical
+- emails.py _build: restructured from if/elif/else to early returns — subject/inner explicitly assigned+returned in every branch; all 3 kinds (placed/verified/shipped) render-verified
+- test_iteration5: generator variable renamed (prod) to stop shadowing the loop's p
+- pyflakes + pylint (undefined/used-before-assignment) fully clean
+
 ## Code review round 3 fixes (2026-07-08, regression-tested — 200+ tests, full suite 232/233 w/ 1 env-skip)
 - Undefined/unused vars: pyflakes+pylint+eslint sweep → only real finding was unused before_count in test_iteration5 (removed); the "6 possibly undefined" were static-analysis false positives on pytest fixture injection (all linters now exit clean)
 - create_order complexity 13→5: extracted _resolve_coupon() + _resolve_rewards() helpers in server.py

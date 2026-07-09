@@ -95,7 +95,7 @@ class TestReviews:
         for p in products:
             if p["id"] in purchased_ids and p["id"] != LAB_PRODUCT_ID:
                 return p, True
-        return next(p for p in products if p["id"] != LAB_PRODUCT_ID), False
+        return next(prod for prod in products if prod["id"] != LAB_PRODUCT_ID), False
 
 
 class TestReviewCreateAndReplace:

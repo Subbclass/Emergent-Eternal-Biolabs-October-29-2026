@@ -104,7 +104,8 @@ def _build(kind: str, order: dict, settings: dict, base_url: str = "") -> tuple[
             + _order_link(base_url, order)
             + _address_block(order)
         )
-    elif kind == "verified":
+        return subject, _wrap(subject, inner)
+    if kind == "verified":
         subject = f"Payment received — order {num} confirmed"
         pts = order.get("points_earned") or 0
         pts_html = (f"<p style='font-size:14px;color:#8A6D2F;margin:12px 0;'>You earned <strong>{pts} reward points</strong> "
@@ -113,16 +114,17 @@ def _build(kind: str, order: dict, settings: dict, base_url: str = "") -> tuple[
             "<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'>We've matched your e-Transfer and your order is <strong>confirmed</strong>. We're preparing it for shipment.</p>"
             + _items_table(order) + pts_html + _order_link(base_url, order) + _address_block(order)
         )
-    else:  # shipped
-        subject = f"Order {num} has shipped"
-        tracking = (order.get("tracking_number") or "").strip()
-        track_html = (f"<div style='background:#F6F1E7;border:1px solid #D4B36A;border-radius:6px;padding:14px 16px;margin:16px 0;'>"
-                      f"<span style='font-size:11px;letter-spacing:2px;color:#6E675F;'>TRACKING NUMBER</span><br>"
-                      f"<strong style='font-size:16px;'>{html.escape(tracking)}</strong></div>") if tracking else ""
-        inner = (
-            "<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'>Your order is on its way.</p>"
-            + track_html + _order_link(base_url, order, "Track Your Order") + _items_table(order) + _address_block(order)
-        )
+        return subject, _wrap(subject, inner)
+    # shipped
+    subject = f"Order {num} has shipped"
+    tracking = (order.get("tracking_number") or "").strip()
+    track_html = (f"<div style='background:#F6F1E7;border:1px solid #D4B36A;border-radius:6px;padding:14px 16px;margin:16px 0;'>"
+                  f"<span style='font-size:11px;letter-spacing:2px;color:#6E675F;'>TRACKING NUMBER</span><br>"
+                  f"<strong style='font-size:16px;'>{html.escape(tracking)}</strong></div>") if tracking else ""
+    inner = (
+        "<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'>Your order is on its way.</p>"
+        + track_html + _order_link(base_url, order, "Track Your Order") + _items_table(order) + _address_block(order)
+    )
     return subject, _wrap(subject, inner)
 
 
