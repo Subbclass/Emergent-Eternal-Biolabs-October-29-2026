@@ -3,7 +3,7 @@ import os
 import pytest
 import requests
 
-BASE_URL = os.environ.get("REACT_APP_BACKEND_URL", "https://peptide-checkout-12.preview.emergentagent.com").rstrip("/")
+BASE_URL = os.environ.get("REACT_APP_BACKEND_URL", "https://reconstitute-calc.preview.emergentagent.com").rstrip("/")
 ADMIN_TOKEN = os.environ.get("TEST_ADMIN_SESSION_TOKEN", "admin_test_session_token_001")
 BUYER_TOKEN = os.environ.get("TEST_BUYER_SESSION_TOKEN", "buyer_test_session_token_001")
 

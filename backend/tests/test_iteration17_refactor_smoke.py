@@ -18,7 +18,7 @@ import requests
 from pymongo import MongoClient
 from pymongo.database import Database
 
-BASE_URL = os.environ.get("REACT_APP_BACKEND_URL", "https://peptide-checkout-12.preview.emergentagent.com").rstrip("/")
+BASE_URL = os.environ.get("REACT_APP_BACKEND_URL", "https://reconstitute-calc.preview.emergentagent.com").rstrip("/")
 API = f"{BASE_URL}/api"
 
 ADMIN_TOKEN = os.environ.get("TEST_ADMIN_SESSION_TOKEN", "admin_test_session_token_001")

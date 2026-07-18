@@ -1,54 +1,54 @@
-<analysis>**original_problem_statement**: Online Store for Peptides (Eternal Biolabs). The application requires an e-transfer payment checkout with instructions, Google Auth login/signup, and an Admin panel to manage products. Features include a peptide catalog, admin dashboard, Cloudflare Turnstile, Reconstitution calculator, User Reviews, Mobile-first UI, volume discounts, loyalty rewards program, email notifications, and a comprehensive coupon/discount system.
-
-**PRODUCT REQUIREMENTS**:
-- Peptide catalog with product-level volume discounts and categories.
-- Admin dashboard to manage inventory, products, tracking, e-transfer payments, user permissions, and user status (blocking/deleting).
-- 3-Tier Admin RBAC: Admin, Super Admin, and General Admin.
-- High-trust elements: Structured Certificates of Analysis (COA) per product, Reconstitution calculator, User Reviews & Ratings.
-- Cloudflare Turnstile integration for bot protection.
-- Resend email notifications for order lifecycle (placed, verified, shipped) with deep links for tracking.
-- Coupon Code System (fixed/percent discounts, max uses, expiration, analytics).
+<analysis>**original_problem_statement**: Online Store for Peptides (Eternal Biolabs). The application requires Google Auth login/signup, an Admin panel with 3-tier RBAC (General Admin, Super Admin, Admin) to manage products/users/orders, a peptide catalog, Cloudflare Turnstile, Reconstitution calculator, User Reviews, Mobile-first UI, volume discounts, loyalty rewards program, email notifications, and a comprehensive coupon/discount system.
+**PRODUCT REQUIREMENTS (NEW)**: 
+1. Implement standard Email/Password (JWT) authentication for account setup alongside existing Google Auth.
+2. Relocate Lab Results to a standalone page accessed via the header, linked to products. Separate Lab Results upload interface in the Admin panel.
+3. Integrate Stripe payment services at checkout alongside the existing E-transfer option.
+4. Move the Peptide Calculator to a standalone page/heading, removed from product pages. Default calculator values to 0.
+5. Restrict e-transfer configuration visibility in the Admin panel to Super Admin and General Admin roles only.
 
 **User's preferred language**: English (INSTRUCT next agent to respond in English only)
 
-**what currently exists?**: 
-A fully functional, deeply tested React + FastAPI + MongoDB e-commerce platform. E2E features are complete: Checkout with Turnstile, Google Auth, Resend Emails, Admin Panel (Stats, Labels, Users, Orders, Settings, Coupons), Rewards/Loyalty system, Volume discounts, and Notify Me stock alerts. Recent additions include a robust Coupon system, PDF label upload/replace via UI, and a 3-tier Admin hierarchy (General Admin > Super Admin > Admin) allowing secure user blocking and cascading deletions. The codebase boasts strict linting, type hinting, and a massive regression suite (~200+ passing tests).
+**what currently exists?**: A fully functional, deeply tested React + FastAPI + MongoDB e-commerce platform. E2E features are complete: Checkout with Turnstile, Google Auth, Resend Emails, Admin Panel (Stats, Labels, Users, Orders, Settings, Coupons), Rewards/Loyalty system, Volume discounts, and Notify Me stock alerts. Recently added the ability to batch/single delete order transactions (which correctly reverses stock and loyalty points) and delete product reviews. The codebase boasts strict linting, type hinting, and a massive regression suite (240+ passing tests).
 
 **Last working item**: 
-- **Last item agent was working**: Implementing the General Admin role hierarchy, giving  top-tier permissions to block/unblock users and permanently delete users based on RBAC rules.
-- **Status**: NONE (Feature completed, tested, and fully verified by the testing agent).
-- **Agent Testing Done**: Y
-- **Which testing method agent to use?**: NA (Testing agent was just successfully used).
+- **Last item agent was working**: Gathering requirements for the 5 newly requested features (Stripe, Email/Password Auth, Lab Results page, Calculator standalone, E-transfer permissions). The agent called  to get clarifications but the user asked if they should fork first. The agent advised forking and instructed the user to answer the clarification questions in the new fork.
+- **Status**: NOT STARTED
+- **Agent Testing Done**: N
+- **Which testing method agent to use?**: both (Backend tests/curl, Frontend screenshots, and  must be used after implementing these major features).
 - **User Testing Done**: N
 
 **All Pending/In progress Issue list**: 
-None. The last working iteration (Iteration 21) achieved a 100% pass rate on all 58 backend tests and frontend persona validations. All Code Review findings from the user have been strictly fixed.
+None. Codebase is clean, and all 240+ backend tests pass perfectly.
 
 **In progress Task List**: 
-None currently.
+None.
 
 **Upcoming and Future Tasks**
+    Upcoming Tasks:
+    - Task 1: JWT Email/Password Authentication (P0) - Implement standard email/password signup and login. *CRITICAL: You MUST use the  tool before writing any auth code.*
+    - Task 2: Stripe Payment Integration (P0) - Add Stripe to checkout. *CRITICAL: You MUST use the  tool for Stripe.*
+    - Task 3: Standalone Lab Results Page & Admin UI (P0) - Create a dedicated page for lab results (header link), linking to specific products. Create a separate admin section for lab file uploads.
+    - Task 4: Standalone Peptide Calculator (P1) - Move the Reconstitution Calculator from individual product pages to a standalone page with a header link. Default values to 0.
+    - Task 5: Admin Permission Restrictions for E-transfer (P1) - Ensure ONLY Super Admins and General Admins can view/edit e-transfer settings in the Admin Panel.
     Future Tasks:
-    - Task 1: Bundles feature (Currently hidden behind a  boolean toggle in the Settings. To be enabled/built out post-launch). (P2)
-    - Task 2: Admin Activity / Audit Log feed (Suggested to track deletions, blocks, and promotions). (P2)
-    - Task 3: Post-deploy smoke testing script (Suggested by agent for production sanity checking). (P2)
+    - Task 6: Bundles feature (Currently hidden behind a  boolean toggle in the Settings. To be enabled/built out post-launch). (P2)
+    - Task 7: Admin Activity / Audit Log feed. (P2)
+    - Task 8: Refactor  into smaller FastAPI routers (P2).
 
 **Completed work in this session**
-- Coupon system implementation (percent/fixed, expiry, usage limits, Admin CRUD UI, Checkout integration) (DONE)
-- Code Review fixes: Resolved cyclic complexities (e.g., ), eliminated undefined variable risks, fixed  vs  comparisons globally, and achieved 100% type hint coverage on test files (DONE)
-- User Deletion capability for high-level admins (DONE)
-- Label PDF file upload/replace feature in AdminLabels UI (DONE)
-- Removed Made with Emergent watermark (DONE)
-- General Admin Role (3-tier RBAC) & User Blocking functionality (DONE)
+- Order transaction deletion capability (single & bulk) added for Super/General admins. Deletions automatically restore product stock and reverse awarded loyalty points. (DONE)
+- Product review deletion capability added to UI and backend. (DONE)
+- Wiped all test transaction data, test users, and test reviews to prepare for production launch. (DONE)
+- Fixed test suite flakiness that relied on hardcoded seed data; added a . (DONE)
 
 **Earlier issues found/mentioned but not fixed**
 None.
 
 **Known issue recurrence from previous fork**
   - Issue recurrence in previous fork: Parallel  conflicts on . 
-  - Recurrence count: 2
+  - Recurrence count: 3
   - Status: RESOLVED
-  Note: Next agent MUST edit  (which is >1300 lines) sequentially or combined into a single tool call. Parallel writes to this monolith will corrupt the file.
+  Note: Next agent MUST edit  (which is >1400 lines) sequentially or combined into a single tool call. Parallel writes to this monolith will corrupt the file.
 
 **Code Architecture**
 
@@ -56,68 +56,60 @@ None.
 **Key Technical Concepts**
 Frontend: React, TailwindCSS, Shadcn UI
 Backend: FastAPI, Motor (Async MongoDB), Pytest
-Integrations: Cloudflare Turnstile, Emergent Object Storage, Emergent-managed Google Auth, Resend.
+Integrations: Cloudflare Turnstile, Emergent Object Storage, Emergent-managed Google Auth, Resend. (Stripe & JWT auth to be added).
 
 **key DB schema**
   - : {user_id, email, name, picture, is_admin, is_super_admin, is_general_admin, is_blocked, points}
-  - : {id, code, discount_type, discount_value, max_uses, uses_count, expires_at, created_by, stats}
-  - : {id, order_number, user_id, items, total, status, tracking_number, coupon_code, discount_amount, ...}
+  - : {id, order_number, user_id, items, total, status, tracking_number, coupon_code, discount_amount, points_earned...}
+  - : {id, product_id, user_id, user_name, rating, comment}
 
 **changes in tech stack**
-  - None this session, built strictly upon existing tools.
+  - None yet, but upcoming integration of Stripe and JWT Auth.
 
 **All files of reference** 
-  - : Heavily updated with new RBAC models and coupon logic.
-  - : New file for coupon management.
-  - : Updated to handle blocking/deleting and the new General Admin tier.
-  - : Updated to handle file uploads/overwrites.
-  - : Updated to accommodate coupon code entry.
-  - : Latest test report.
+  - : Contains new order & review deletion endpoints.
+  - : Contains UI for batch & single order deletion.
+  - : Contains review deletion UI.
+  - : New tests for order deletion.
+  - : New conftest file added to manage shared testing fixtures.
   - : Master feature record.
 
 **Areas that need refactoring**: 
-  - . The file is stable and extremely well-tested but sits at over 1300 lines. Breaking it down into routers (e.g., , ) would be a great future technical debt task if required.
+  - . Sits at over 1400 lines. Breaking it down into routers (, , ) is highly recommended as a future technical debt task before adding too many more massive features.
 
 **key api endpoints**
   - 
-  - 
-  - 
-  - 
+  -  (bulk array payload)
   - 
 
 **Critical Info for New Agent** 
-- **PRODUCTION DEPLOYMENT ALERT**: The application is live at . You only have access to the PREVIEW environment. If issues arise, confirm which environment the user is observing. You can only fix code here in preview for them to redeploy.
+- **PRODUCTION DEPLOYMENT ALERT**: The application is live at . You only have access to the PREVIEW environment. Do not push changes or mock test data that breaks the prod structure.
+- **Integration Rule Enforcement**: You *must* call  before implementing Task 1 (Email/Password Auth) and Task 2 (Stripe). DO NOT attempt to write your own auth logic or Stripe SDK logic from memory.
 - The user  is explicitly mapped as the sole .
-- When editing , use sequential .
-- Tests are strict:  and  are expected to pass cleanly. Do not introduce raw undefined variable logic or / comparisons.
+- The user is expected to provide answers to clarification questions regarding the 5 new features in their very first prompt to you. Read their prompt carefully to guide your implementation.
 
 **documents and test reports created in this job** 
   - 
-  - 
-  - 
-  - 
 
 **Last 10 User Messages and any pending HUMAN messages** 
- - User: General Admin Role mapping rules, block behavior, and confirmation of powers (Hierarchy confirmed). (Completed)
- - User: Please add another level of admin, called General Admin... ability to block users. (Completed)
- - User: Code Review findings (Round 5) - Undefined variables, strict tests. (Completed)
- - User: would like to add a feature to over-write the labels files, upload and replace feature. and remove the made with emergent watermark. (Completed)
- - User: please add a way to delete existing users from the user list. (Completed)
- - User: Code Review findings (Round 4) - Flaky tests, low type-hint coverage. (Completed)
- - User: Code Review findings (Round 3) - Undefined variables,  vs , cyclic complexity in . (Completed)
- - User: I want to build a fully suited out coupon code system in the backend. (Completed)
+ - User: is the general admin level assigned to redsaw.digital@gmail.com? (Completed - Confirmed)
+ - User: Provided list of 5 new major feature requests (Email Auth, Lab Results page, Stripe, Standalone Calculator, E-transfer admin scope). (Pending)
+ - Agent: Used  to clarify edge cases on the 5 features.
+ - User: Asked if they should fork before starting this massive 5-feature batch. (Completed)
+ - Agent: Consulted  and advised the user to fork. Instructed the user to paste their answers to the 5 clarification questions in the new fork. (User response pending in next message).
 
 **Project Health Check:**
-Healthy.
+Healthy. No broken or mocked flows.
 
 **3rd Party Integrations** 
  - Emergent-managed Google Auth — uses Emergent internal
  - Emergent Object Storage — uses Emergent internal
  - Cloudflare Turnstile (CAPTCHA) — requires User API Key (Provided)
  - Resend (Emails) — requires User API Key (Provided)
+ - Stripe (Payments) — To be implemented (Test key in environment)
 
 **Testing status**
-  - Testing agent used after significant changes: YES (Iteration 21)
+  - Testing agent used after significant changes: NO (Self-tested via massive Pytest suite execution + screenshot flow validations).
   - Troubleshoot agent used after agent stuck in loop: NO
   - Test files created: , 
   - Known regressions: None
@@ -128,4 +120,4 @@ Check  and  files.
 - Super Admins: , 
 
 **What agent forgot to execute**
-Nothing. All features and Code Review fixes requested by the user were successfully implemented and thoroughly verified via the . The environment is ready for the next user request.</analysis>
+Nothing. The agent successfully cleared all testing data, implemented the new deletion endpoints, and logically paused to recommend a fork before starting a massive 5-feature batch on a production-ready application.</analysis>

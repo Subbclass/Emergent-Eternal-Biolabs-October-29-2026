@@ -16,7 +16,7 @@ from dotenv import load_dotenv
 
 load_dotenv("/app/backend/.env")
 
-BASE = os.environ.get("REACT_APP_BACKEND_URL", "https://peptide-checkout-12.preview.emergentagent.com").rstrip("/")
+BASE = os.environ.get("REACT_APP_BACKEND_URL", "https://reconstitute-calc.preview.emergentagent.com").rstrip("/")
 ADMIN_TOKEN = os.environ["TEST_ADMIN_SESSION_TOKEN"]
 BUYER_TOKEN = os.environ["TEST_BUYER_SESSION_TOKEN"]
 
