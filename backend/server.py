@@ -286,6 +286,7 @@ class Order(BaseModel):
     status: str = "pending"
     created_at: str
     verified_at: Optional[str] = None
+    completed_at: Optional[str] = None
     tracking_number: Optional[str] = None
     shipping_address: Optional[ShippingAddress] = None
 

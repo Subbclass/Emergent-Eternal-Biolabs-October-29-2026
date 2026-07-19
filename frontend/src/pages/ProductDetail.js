@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useParams, Link } from "react-router-dom";
-import { ArrowLeft, Minus, Plus, ShoppingBag, BadgeCheck, FlaskConical, ShieldCheck, FileText, Download, Calculator, ArrowRight } from "lucide-react";
+import { ArrowLeft, Minus, Plus, ShoppingBag, BadgeCheck, FlaskConical, FileText, Calculator, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
 import api from "../lib/api";
 import { useCart } from "../context/CartContext";
@@ -9,15 +9,6 @@ import { Seo } from "../components/Seo";
 import { NotifyMe } from "../components/NotifyMe";
 import { ProductReviews } from "../components/ProductReviews";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
-
-function CoaRow({ label, value }) {
-  return (
-    <div className="flex justify-between gap-4 py-2 border-b border-[#DDD7CF] last:border-0">
-      <span className="text-xs tracking-[0.1em] uppercase text-[#6E675F]">{label}</span>
-      <span className="text-sm font-semibold text-[#1A1A1A] text-right">{value}</span>
-    </div>
-  );
-}
 
 export default function ProductDetail() {
   const { id } = useParams();
@@ -47,7 +38,6 @@ export default function ProductDetail() {
   }
 
   const hasLab = !!product.lab_result_url;
-  const hasCoa = product.purity || product.lot_number || product.coa_lab || product.coa_file_url;
 
   return (
     <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 py-12">
@@ -179,27 +169,6 @@ export default function ProductDetail() {
           >
             <Calculator className="w-4 h-4" /> Reconstitution Calculator <ArrowRight className="w-3.5 h-3.5" />
           </Link>
-
-          {/* COA quick panel */}
-          {hasCoa && (
-            <div className="mt-8 border border-[#DDD7CF] rounded-lg bg-white p-5" data-testid="coa-panel">
-              <div className="flex items-center gap-2 mb-3">
-                <ShieldCheck className="w-4 h-4 text-[#2D6A4F]" />
-                <span className="text-xs tracking-[0.15em] uppercase font-semibold text-[#1A1A1A]">Certificate of Analysis</span>
-              </div>
-              {product.purity && <CoaRow label="Purity (HPLC)" value={<span data-testid="coa-purity" className="text-[#2D6A4F]">{product.purity}</span>} />}
-              <CoaRow label="Identity" value="Mass Spec Confirmed" />
-              {product.lot_number && <CoaRow label="Lot Number" value={<span data-testid="coa-lot">{product.lot_number}</span>} />}
-              {product.coa_test_date && <CoaRow label="Test Date" value={product.coa_test_date} />}
-              {product.coa_lab && <CoaRow label="Tested By" value={product.coa_lab} />}
-              {product.coa_file_url && (
-                <a href={product.coa_file_url} target="_blank" rel="noopener noreferrer" data-testid="download-coa-link"
-                  className="mt-4 w-full inline-flex items-center justify-center gap-2 bg-[#EFEBE6] text-[#1A1A1A] text-xs tracking-[0.15em] uppercase font-semibold px-6 py-3 rounded-full hover:bg-[#DDD7CF] transition-colors">
-                  <Download className="w-4 h-4" /> Download Full COA
-                </a>
-              )}
-            </div>
-          )}
         </div>
       </div>
 

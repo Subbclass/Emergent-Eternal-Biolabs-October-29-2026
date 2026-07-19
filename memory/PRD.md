@@ -253,3 +253,20 @@ Test order for tracking flows: id test-track-order-001 / SP-TRACK1 (buyer test-b
 - User chose option (b): keep code dormant, hide from customers.
 - New setting `card_payments_enabled` (default **False**, also set False in DB). Guards: POST /api/orders rejects payment_method=card with 400; POST /api/payments/checkout 400 when disabled. Checkout hides PaymentMethodPicker entirely when off (e-Transfer only). AdminSettings "Card Payments (Stripe)" card now has an Enable/Disable Switch (settings-card-payments-toggle); fee inputs disabled while off.
 - To re-enable: Admin → Settings → Card Payments toggle ON, save. All Stripe code/keys remain in place and e2e-tested.
+
+### 2026-07-19 (batch 2) — 6 features + 1 bug fix (ALL TESTED, iteration_24: 100% pass)
+1. **Bundles** — separate /bundles page + header/mobile nav link + homepage banner (all behind bundles_visible=true). Admin "Bundles" tab: CRUD, 2+ products, fixed-price OR percent-off pricing, active toggle, image upload. Cart line `bundle:<id>` (no volume discounts); order verification decrements stock per component; deletion restores. Demo "Recovery Stack" bundle live.
+2. **Admin Audit Log** — db.admin_logs via log_admin_action() on products/stock/lab-results/settings/site-mode/coupons/orders (status/tracking/delete)/users (roles/block/delete)/bundles. GET /api/admin/logs (super/general only, paginated). Admin "Activity" tab visible only to super/general.
+3. **Saved Carts** — GET/PUT /api/cart; CartContext merges server+local on login, debounced push (800ms), cart follows account across devices.
+4. **Review Reminders** — status→completed sets completed_at; hourly asyncio loop emails one-time review invite 7 days after (review_reminder_sent_at guard). Live-verified via Resend. base_url from CORS_ORIGINS.
+5. **Syringe Visual** — SVG U-100 1mL syringe on calculator fills to draw units; >100 units shows red multi-draw warning.
+6. **AI Tracking Scan** — POST /api/admin/orders/extract-tracking (gpt-5.4 vision via EMERGENT_LLM_KEY); "Scan from label photo" button (camera capture) in admin tracking/ship dialog prefills the input. Verified exact extraction.
+7. **BUG FIX (user-reported)** — product long descriptions no longer collapsed: rendered with whitespace-pre-line, newlines round-trip verified e2e.
+8. **COA panel removed** from product detail pages per user (purity/lot/COA data still shown on Lab Results page + admin).
+- Also: Order model now exposes completed_at; demo bundle copy corrected.
+- Testing: iteration_24 — backend 16/16, frontend 12/12. New pytest file: tests/test_iteration24_batch2.py.
+
+### Backlog
+- P2: server.py router split (now ~2065 lines — recommended before next large feature).
+- P2: stricter saved-cart item shape validation.
+- Stripe remains DORMANT behind settings.card_payments_enabled toggle.
