@@ -1,0 +1,40 @@
+{
+  "summary": "Iteration-24 (Batch-2) full verification. Backend: 16/16 pytest cases green (bundle CRUD/validation/pricing math, saved-cart PUT/GET/401, admin logs 200/403, order status->completed persists completed_at idempotently, bundle order end-to-end with per-component stock decrement + points earn, bulk-delete restores stock, AI tracking OCR real-image extraction 7023 2104 5566 8912, non-image rejected 400, product long_description round-trip preserves \\n exactly). Frontend: Bundles page + savings badge + Add Stack, header/mobile nav Bundles link, homepage bundles banner, /bundles cart line at $193.60 with NO volume discount, admin Activity tab visible for general admin (38 entries including our test bundle/order actions) and HIDDEN for regular admin, admin Bundles tab CRUD, scan-label file input -> gpt-5.4 OCR -> tracking-number-input prefilled with 7023 2104 5566 8912, product long-description (whitespace-pre-line) renders 5 newlines exactly as entered, computed style=pre-line, syringe visual at 10mg/2mL/500mcg says 'Draw to the 10 unit mark' + 10mg/1mL/15000mcg (150 units) shows red 'Dose exceeds one 1 mL syringe (150 units) — split across multiple draws', checkout shows e-Transfer only (no card / no picker), saved cart merge across sessions works (local prod2 + server prod1 -> merged, no duplicates). Turnstile toggled OFF for order-flow tests then RESTORED and re-verified (POST /api/orders w/o token -> 400 'Human verification failed').",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET/PUT /api/admin/orders/{id}/status", "issue": "Order Pydantic response model does NOT include 'completed_at' (nor 'notes', 'review_reminder_sent_at') — the field IS persisted correctly in Mongo (confirmed) and the scheduler queries it fine, but API consumers/UI can't see the timestamp from an order response. Add `completed_at: Optional[str] = None` (and ideally the other review-reminder fields) to the `Order` model at server.py:266."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Recovery Stack demo bundle", "issues": ["Description says 'BPC-157 and TB-500' but the two components are actually Retatrutide 10mg + 20mg — user-facing copy mismatch on the /bundles card (data content owned by main agent — recreate/edit as needed)."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration24_batch2.py",
+    "/app/test_reports/pytest/iteration24.xml"
+  ],
+  "action_items": [
+    "Add `completed_at: Optional[str] = None` (and ideally `notes`, `review_reminder_sent_at`) to the `Order` Pydantic model at /app/backend/server.py:266 so the API surfaces the timestamp already stored in Mongo. Persistence + scheduler are fine — this is purely a response-shape gap.",
+    "OPTIONAL: fix Recovery Stack demo bundle description ('BPC-157 and TB-500…') to actually match its Retatrutide components — or swap components — so /bundles copy matches the card."
+  ],
+  "critical_code_review_comments": [
+    "server.py is 2063 lines — well over the 700-line guideline; a bundles/router split (bundles, saved-cart, extract-tracking, admin-logs are all self-contained) would reduce risk and improve testability.",
+    "Bundle order flow correctly bypasses volume discounts in build_order_items (bundle line always has discount_percent=0.0) and adjust_inventory correctly expands bundle:<id> into component stock deltas × outer qty — verified end-to-end.",
+    "Saved-cart PUT is idempotent + trims payload to 100 items — good. Consider also validating item shape more strictly (currently only product_id is checked).",
+    "extract-tracking correctly rejects non-image content-type/ext with 400; the 60-char + no-newline sanity check on OCR output is good defensive coding."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration24_batch2.py (new — 16 tests)"
+  ],
+  "success_rate": {"backend": "100% (16/16)", "frontend": "100% (all 12 UI checks verified: bundles page, banner, mobile nav, admin activity visibility both roles, admin bundles CRUD tab, description whitespace, scan-label OCR, saved-cart merge, bundle add-to-cart pricing, syringe visual + over-capacity, e-transfer-only checkout)"},
+  "test_credentials": "password.tester@example.com / TestPass123! (used for saved-cart + bundle-cart tests); general_test_session_token_001 (general admin — Activity tab, bundles CRUD, scan-label); admin_test_session_token_001 (regular admin — verified Activity hidden + /api/admin/logs 403).",
+  "seed_data_creation": "None left behind. Cleanup performed: TEST_UI_LB and TEST_LinebreakProduct products deleted; TEST_percent_bundle, TEST_fixed_bundle, TEST_BundleOrder bundles deleted; test bundle order bulk-deleted (component stock restored, points clawed back). Recovery Stack demo bundle preserved. buyer.tester saved-cart cleared to empty at teardown.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "TURNSTILE_SECRET_KEY and REACT_APP_TURNSTILE_SITE_KEY were toggled OFF for automation and RESTORED — verified curl returns 400 'Human verification failed'. If you re-run TestBundleOrderFlow, disable Turnstile again (both env keys) + restart both services, and note the 60s ORDER_COOLDOWN per user (pytest was designed to run in a single pass; splitting the classes may hit cool-down 429 as we did during one run — just sleep 60s and retry). Main-agent action item is a small Pydantic-model addition (completed_at Optional field). The demo 'Recovery Stack' bundle's marketing text still says BPC-157/TB-500 but its components are Retatrutide 10mg + 20mg — cosmetic, but confusing for QA screenshots.",
+  "rca of the issue": "N/A — no functional bugs. One minor response-model omission (completed_at not surfaced by Order response) was found; persistence and scheduler use the field correctly."
+}

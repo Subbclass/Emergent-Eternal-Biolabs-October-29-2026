@@ -168,8 +168,53 @@ def send_stock_alert_email(to: str, product: dict, base_url: str = "") -> None:
     asyncio.create_task(_send())
 
 
+def send_review_reminder_email(order: dict, base_url: str = "") -> None:
+    """Post-delivery review invitation. No-op when RESEND_API_KEY is not configured."""
+    api_key = os.environ.get("RESEND_API_KEY", "").strip()
+    if not api_key:
+        logger.info(f"RESEND_API_KEY not set — skipping review reminder for {order.get('order_number')}")
+        return
+    to = order.get("email")
+    if not to:
+        return
+    sender = os.environ.get("SENDER_EMAIL", "").strip() or "onboarding@resend.dev"
+    resend.api_key = api_key
+    num = order.get("order_number", "")
+    subject = f"How's your research going? Review your order {num}"
+    products = [i for i in order.get("items", []) if not str(i.get("product_id", "")).startswith("bundle:")]
+    rows = ""
+    for i in products:
+        name = f"{i.get('name', '')} {i.get('dosage', '') or ''}".strip()
+        link = f"{base_url}/product/{i['product_id']}" if base_url else ""
+        btn = (f"<a href='{link}' style='color:#8C7B6B;font-weight:bold;text-decoration:none;font-size:13px;'>Leave a review →</a>"
+               if link else "")
+        rows += (f"<tr><td style='padding:8px 0;border-bottom:1px solid #EFEBE6;font-size:14px;'>{html.escape(name)}</td>"
+                 f"<td align='right' style='padding:8px 0;border-bottom:1px solid #EFEBE6;'>{btn}</td></tr>")
+    table = f"<table role='presentation' width='100%' cellpadding='0' cellspacing='0' style='margin:16px 0;'>{rows}</table>" if rows else ""
+    inner = (
+        "<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'>It's been about a week since your order was delivered — "
+        "we'd love to hear how it's working out. A quick rating helps other researchers choose with confidence.</p>"
+        + table
+        + "<p style='font-size:12px;color:#6E675F;line-height:1.6;'>Sign in with the account you ordered with to post your review. "
+          "This is a one-time reminder — you won't receive another email about this order.</p>"
+    )
+    params = {"from": f"Eternal Biolabs <{sender}>", "to": [to], "subject": subject, "html": _wrap(subject, inner)}
+
+    async def _send() -> None:
+        for attempt in (1, 2):
+            try:
+                result = await asyncio.to_thread(resend.Emails.send, params)
+                logger.info(f"Sent review reminder for {num} to {to} (id={result.get('id')})")
+                return
+            except Exception as e:
+                logger.error(f"Review reminder failed for {num} (attempt {attempt}): {e}")
+                if attempt == 1:
+                    await asyncio.sleep(5)
+
+    asyncio.create_task(_send())
+
+
 def send_order_email(kind: str, order: dict, settings: dict, base_url: str = "") -> None:
-    """Fire-and-forget transactional email. No-op when RESEND_API_KEY is not configured."""
     api_key = os.environ.get("RESEND_API_KEY", "").strip()
     if not api_key:
         logger.info(f"RESEND_API_KEY not set — skipping '{kind}' email for {order.get('order_number')}")

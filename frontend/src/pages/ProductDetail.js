@@ -47,7 +47,6 @@ export default function ProductDetail() {
   }
 
   const hasLab = !!product.lab_result_url;
-  const paragraphs = (product.long_description || product.description || "").split(/\n\n+/).filter(Boolean);
   const hasCoa = product.purity || product.lot_number || product.coa_lab || product.coa_file_url;
 
   return (
@@ -213,20 +212,8 @@ export default function ProductDetail() {
           </TabsList>
 
           <TabsContent value="details">
-            <div className="space-y-5" data-testid="long-description">
-              {paragraphs.map((para, i) => {
-                const lines = para.split("\n");
-                const isHeading = lines.length > 1 && lines[0].length < 40;
-                const key = `${i}-${lines[0].slice(0, 30)}`;
-                return isHeading ? (
-                  <div key={key}>
-                    <h3 className="font-display text-sm uppercase tracking-wide text-[#1A1A1A] mb-2">{lines[0]}</h3>
-                    <p className="text-base leading-relaxed text-[#6E675F]">{lines.slice(1).join(" ")}</p>
-                  </div>
-                ) : (
-                  <p key={key} className="text-base leading-relaxed text-[#6E675F]">{para}</p>
-                );
-              })}
+            <div className="space-y-5 whitespace-pre-line text-base leading-relaxed text-[#6E675F]" data-testid="long-description">
+              {product.long_description || product.description || ""}
             </div>
           </TabsContent>
 

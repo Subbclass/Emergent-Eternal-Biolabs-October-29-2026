@@ -1,6 +1,6 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, Truck, XCircle, PackageCheck, Pencil, Printer, Search, Trash2 } from "lucide-react";
+import { CheckCircle2, Truck, XCircle, PackageCheck, Pencil, Printer, Search, Trash2, Camera } from "lucide-react";
 import api from "../../lib/api";
 import { useAuth } from "../../context/AuthContext";
 import { Checkbox } from "../../components/ui/checkbox";
@@ -25,6 +25,8 @@ export const AdminOrders = () => {
   const [dialogOrder, setDialogOrder] = useState(null);
   const [trackingInput, setTrackingInput] = useState("");
   const [savingTracking, setSavingTracking] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const scanFileRef = useRef(null);
   const [printPromptOrder, setPrintPromptOrder] = useState(null);
   const [shipFrom, setShipFrom] = useState("");
   const [search, setSearch] = useState("");
@@ -117,6 +119,24 @@ export const AdminOrders = () => {
       setPrintPromptOrder(data);
     } catch {
       toast.error("Failed to update order");
+    }
+  };
+
+  const handleScanPhoto = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setScanning(true);
+    const fd = new FormData();
+    fd.append("file", file);
+    try {
+      const { data } = await api.post("/admin/orders/extract-tracking", fd, { headers: { "Content-Type": "multipart/form-data" } });
+      setTrackingInput(data.tracking_number);
+      toast.success("Tracking number read from photo — confirm and save");
+    } catch (err) {
+      toast.error(err.response?.data?.detail || "Could not read the photo — try again or type it manually.");
+    } finally {
+      setScanning(false);
     }
   };
 
@@ -395,6 +415,28 @@ export const AdminOrders = () => {
               placeholder="e.g. 1234 5678 9012 CA"
               className="mt-1"
             />
+            <input
+              ref={scanFileRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className="hidden"
+              data-testid="scan-label-file-input"
+              onChange={handleScanPhoto}
+            />
+            <Button
+              variant="outline"
+              data-testid="scan-label-button"
+              disabled={scanning}
+              onClick={() => scanFileRef.current?.click()}
+              className="mt-3 w-full border-[#8C7B6B] text-[#8C7B6B] hover:bg-[#8C7B6B] hover:text-white"
+            >
+              <Camera className="w-4 h-4 mr-2" />
+              {scanning ? "Reading photo…" : "Scan from label photo"}
+            </Button>
+            <p className="text-xs text-[#6E675F] mt-2">
+              Snap a photo of the shipping label and the tracking number is filled in automatically.
+            </p>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOrder(null)} data-testid="tracking-dialog-cancel">Cancel</Button>

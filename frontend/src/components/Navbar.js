@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "react-router-dom";
-import { ShoppingBag, Package, Shield, LogOut, ChevronDown, Menu, Store, FlaskConical, Calculator } from "lucide-react";
+import { ShoppingBag, Package, Shield, LogOut, ChevronDown, Menu, Store, FlaskConical, Calculator, Boxes } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import {
@@ -15,8 +15,12 @@ const NAV_LINKS = [
 
 export const Navbar = () => {
   const { user, logout } = useAuth();
-  const { count } = useCart();
+  const { count, bundlesVisible } = useCart();
   const navigate = useNavigate();
+
+  const navLinks = bundlesVisible
+    ? [NAV_LINKS[0], { to: "/bundles", label: "Bundles", testid: "nav-bundles-link", icon: Boxes }, ...NAV_LINKS.slice(1)]
+    : NAV_LINKS;
 
   return (
     <header className="sticky top-0 z-40 backdrop-blur-xl bg-[#F7F5F2]/80 border-b border-[#DDD7CF]/50">
@@ -30,7 +34,7 @@ export const Navbar = () => {
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-48">
-              {NAV_LINKS.map(({ to, label, testid, icon: Icon }) => (
+              {navLinks.map(({ to, label, testid, icon: Icon }) => (
                 <DropdownMenuItem key={to} data-testid={`mobile-${testid}`} onClick={() => navigate(to)}>
                   <Icon className="w-4 h-4 mr-2" /> {label}
                 </DropdownMenuItem>
@@ -53,7 +57,7 @@ export const Navbar = () => {
 
         <nav className="flex items-center gap-1 sm:gap-2">
           <div className="hidden md:flex items-center">
-            {NAV_LINKS.map(({ to, label, testid }) => (
+            {navLinks.map(({ to, label, testid }) => (
               <Link
                 key={to}
                 to={to}

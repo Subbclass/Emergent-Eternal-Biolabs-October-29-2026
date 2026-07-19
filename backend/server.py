@@ -13,7 +13,8 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 from typing import List, Optional
 from datetime import datetime, timezone, timedelta
-from emails import send_order_email, send_stock_alert_email
+from emails import send_order_email, send_stock_alert_email, send_review_reminder_email
+import base64
 import bcrypt
 import stripe
 
@@ -662,6 +663,7 @@ async def create_product(body: ProductCreate, admin: User = Depends(require_admi
     data["in_stock"] = data.get("stock_quantity", 0) > 0
     product = Product(**data)
     await db.products.insert_one(product.model_dump())
+    await log_admin_action(admin, "Created product", f"{product.name} {product.dosage}".strip())
     return product
 
 @api_router.put("/admin/products/{product_id}", response_model=Product)
@@ -675,6 +677,7 @@ async def update_product(product_id: str, body: ProductCreate, request: Request,
     doc = await db.products.find_one({"id": product_id}, {"_id": 0})
     if data["in_stock"] and not prev.get("in_stock"):
         await notify_stock_alerts(product_id, _base_url_from(request))
+    await log_admin_action(admin, "Updated product", f"{data.get('name', '')} {data.get('dosage', '')}".strip())
     return Product(**doc)
 
 @api_router.put("/admin/products/{product_id}/stock", response_model=Product)
@@ -695,14 +698,18 @@ async def adjust_stock(product_id: str, body: StockAdjust, request: Request, adm
     doc = await db.products.find_one({"id": product_id}, {"_id": 0})
     if new_qty > 0 and not was_in_stock:
         await notify_stock_alerts(product_id, _base_url_from(request))
+    await log_admin_action(admin, "Adjusted stock", f"{doc.get('name', '')} {doc.get('dosage', '')}".strip(),
+                           f"{current} → {new_qty} units")
     return Product(**doc)
 
 @api_router.delete("/admin/products/{product_id}")
 async def delete_product(product_id: str, admin: User = Depends(require_admin)):
+    doc = await db.products.find_one({"id": product_id}, {"_id": 0, "name": 1, "dosage": 1})
     result = await db.products.delete_one({"id": product_id})
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Product not found")
     await db.stock_alerts.delete_many({"product_id": product_id})
+    await log_admin_action(admin, "Deleted product", f"{(doc or {}).get('name', product_id)} {(doc or {}).get('dosage', '')}".strip())
     return {"message": "Deleted"}
 
 
@@ -746,14 +753,17 @@ async def upload_lab_result(product_id: str, file: UploadFile = File(...), admin
         upsert=True)
     url = f"/api/files/{path}?v={int(_time.time())}"
     await db.products.update_one({"id": product_id}, {"$set": {"lab_result_url": url}})
+    await log_admin_action(admin, "Uploaded lab result", f"{prod.get('name', product_id)} {prod.get('dosage', '')}".strip())
     return {"lab_result_url": url}
 
 
 @api_router.delete("/admin/products/{product_id}/lab-result")
 async def remove_lab_result(product_id: str, admin: User = Depends(require_admin)) -> dict:
+    prod = await db.products.find_one({"id": product_id}, {"_id": 0, "name": 1, "dosage": 1})
     result = await db.products.update_one({"id": product_id}, {"$set": {"lab_result_url": None}})
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Product not found")
+    await log_admin_action(admin, "Removed lab result", f"{(prod or {}).get('name', product_id)} {(prod or {}).get('dosage', '')}".strip())
     return {"removed": True}
 
 
@@ -831,6 +841,7 @@ async def get_site_mode() -> dict:
 async def set_site_mode(body: SiteModeUpdate, admin: User = Depends(require_admin)):
     await db.settings.update_one({"key": "store_settings"},
                                  {"$set": {"under_construction": body.under_construction}}, upsert=True)
+    await log_admin_action(admin, "Changed site mode", details="Under construction ON" if body.under_construction else "Store LIVE")
     return {"under_construction": body.under_construction}
 
 @api_router.get("/settings", response_model=StoreSettings)
@@ -850,6 +861,9 @@ async def update_settings(body: StoreSettings, admin: User = Depends(require_adm
             if getattr(body, field) != getattr(current_model, field):
                 raise HTTPException(status_code=403, detail="Only a super admin can change e-transfer settings.")
     await db.settings.update_one({"key": "store_settings"}, {"$set": body.model_dump()}, upsert=True)
+    changed = [k for k, v in body.model_dump().items() if current.get(k) != v]
+    if changed:
+        await log_admin_action(admin, "Updated store settings", details=", ".join(changed[:12]))
     return body
 
 
@@ -965,6 +979,8 @@ async def create_coupon(body: CouponCreate, admin: User = Depends(require_admin)
         expires_at=_parse_expiry(body.expires_at).isoformat() if body.expires_at else None,
         uses_count=0, created_at=datetime.now(timezone.utc).isoformat(), created_by=admin.email)
     await db.coupons.insert_one(coupon.model_dump())
+    desc = f"{body.discount_value}% off" if body.discount_type == "percent" else f"${body.discount_value} off"
+    await log_admin_action(admin, "Created coupon", code, desc)
     return coupon
 
 
@@ -1012,9 +1028,134 @@ async def list_coupons(admin: User = Depends(require_admin)) -> dict:
 
 @api_router.delete("/admin/coupons/{coupon_id}")
 async def delete_coupon(coupon_id: str, admin: User = Depends(require_admin)) -> dict:
-    result = await db.coupons.delete_one({"id": coupon_id})
-    if result.deleted_count == 0:
+    existing = await db.coupons.find_one({"id": coupon_id}, {"_id": 0})
+    if not existing:
         raise HTTPException(status_code=404, detail="Coupon not found")
+    await db.coupons.delete_one({"id": coupon_id})
+    await log_admin_action(admin, "Deleted coupon", existing.get("code", coupon_id))
+    return {"deleted": True}
+
+
+# ---------- Admin activity log ----------
+async def log_admin_action(admin: User, action: str, target: str = "", details: str = "") -> None:
+    try:
+        await db.admin_logs.insert_one({
+            "id": str(uuid.uuid4()),
+            "admin_email": admin.email, "admin_name": admin.name or admin.email,
+            "action": action, "target": target, "details": details,
+            "created_at": datetime.now(timezone.utc).isoformat()})
+    except Exception as e:
+        logger.error(f"Audit log write failed: {e}")
+
+
+@api_router.get("/admin/logs")
+async def list_admin_logs(limit: int = 100, skip: int = 0, su: User = Depends(require_super_admin)) -> dict:
+    limit = max(1, min(limit, 200))
+    total = await db.admin_logs.count_documents({})
+    docs = await db.admin_logs.find({}, {"_id": 0}).sort("created_at", -1).skip(max(0, skip)).to_list(limit)
+    return {"logs": docs, "total": total}
+
+
+# ---------- Bundles ----------
+class BundleComponent(BaseModel):
+    product_id: str
+    quantity: int = 1
+
+class BundleCreate(BaseModel):
+    name: str
+    description: str = ""
+    image_url: Optional[str] = None
+    components: List[BundleComponent]
+    pricing_mode: str = "fixed"
+    fixed_price: float = 0.0
+    percent_off: float = 0.0
+    is_active: bool = True
+
+class Bundle(BundleCreate):
+    id: str
+    created_at: str
+
+
+def _validate_bundle(body: BundleCreate) -> None:
+    if not body.name.strip():
+        raise HTTPException(status_code=400, detail="Bundle name is required")
+    if len(body.components) < 2:
+        raise HTTPException(status_code=400, detail="A bundle needs at least 2 products")
+    if body.pricing_mode not in ("fixed", "percent"):
+        raise HTTPException(status_code=400, detail="Pricing mode must be 'fixed' or 'percent'")
+    if body.pricing_mode == "fixed" and body.fixed_price <= 0:
+        raise HTTPException(status_code=400, detail="Fixed price must be greater than 0")
+    if body.pricing_mode == "percent" and not (0 < body.percent_off < 100):
+        raise HTTPException(status_code=400, detail="Percent off must be between 0 and 100")
+
+
+async def _bundle_view(doc: dict) -> dict:
+    """Enrich a bundle with live component details and computed pricing."""
+    comps, total, available = [], 0.0, True
+    for c in doc.get("components", []):
+        p = await db.products.find_one({"id": c["product_id"]},
+                                       {"_id": 0, "id": 1, "name": 1, "dosage": 1, "image_url": 1,
+                                        "price": 1, "in_stock": 1, "stock_quantity": 1})
+        if not p:
+            available = False
+            continue
+        qty = max(1, int(c.get("quantity", 1)))
+        comps.append({**p, "quantity": qty})
+        total += p["price"] * qty
+        if not p.get("in_stock") or p.get("stock_quantity", 0) < qty:
+            available = False
+    total = round(total, 2)
+    if doc.get("pricing_mode") == "percent":
+        price = round(total * (1 - float(doc.get("percent_off", 0)) / 100), 2)
+    else:
+        price = round(float(doc.get("fixed_price", 0)), 2)
+    savings = round(max(0.0, total - price), 2)
+    return {**doc, "components_detail": comps, "components_total": total,
+            "bundle_price": price, "savings": savings, "available": available}
+
+
+@api_router.get("/bundles")
+async def list_bundles() -> list:
+    docs = await db.bundles.find({"is_active": True}, {"_id": 0}).sort("created_at", -1).to_list(100)
+    return [await _bundle_view(d) for d in docs]
+
+
+@api_router.get("/admin/bundles")
+async def admin_list_bundles(admin: User = Depends(require_admin)) -> list:
+    docs = await db.bundles.find({}, {"_id": 0}).sort("created_at", -1).to_list(200)
+    return [await _bundle_view(d) for d in docs]
+
+
+@api_router.post("/admin/bundles")
+async def create_bundle(body: BundleCreate, admin: User = Depends(require_admin)) -> dict:
+    _validate_bundle(body)
+    for c in body.components:
+        if not await db.products.find_one({"id": c.product_id}, {"_id": 0, "id": 1}):
+            raise HTTPException(status_code=400, detail=f"Product {c.product_id} not found")
+    bundle = Bundle(**body.model_dump(), id=str(uuid.uuid4()), created_at=datetime.now(timezone.utc).isoformat())
+    await db.bundles.insert_one(bundle.model_dump())
+    await log_admin_action(admin, "Created bundle", body.name.strip())
+    return await _bundle_view(bundle.model_dump())
+
+
+@api_router.put("/admin/bundles/{bundle_id}")
+async def update_bundle(bundle_id: str, body: BundleCreate, admin: User = Depends(require_admin)) -> dict:
+    _validate_bundle(body)
+    if not await db.bundles.find_one({"id": bundle_id}, {"_id": 0, "id": 1}):
+        raise HTTPException(status_code=404, detail="Bundle not found")
+    await db.bundles.update_one({"id": bundle_id}, {"$set": body.model_dump()})
+    doc = await db.bundles.find_one({"id": bundle_id}, {"_id": 0})
+    await log_admin_action(admin, "Updated bundle", body.name.strip())
+    return await _bundle_view(doc)
+
+
+@api_router.delete("/admin/bundles/{bundle_id}")
+async def delete_bundle(bundle_id: str, admin: User = Depends(require_admin)) -> dict:
+    existing = await db.bundles.find_one({"id": bundle_id}, {"_id": 0})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Bundle not found")
+    await db.bundles.delete_one({"id": bundle_id})
+    await log_admin_action(admin, "Deleted bundle", existing.get("name", bundle_id))
     return {"deleted": True}
 
 
@@ -1059,10 +1200,19 @@ async def build_order_items(items_in: List[OrderItemIn]) -> tuple[List[OrderItem
     default_tiers = sdoc.get("volume_discounts") or []
     items, subtotal, discount_total = [], 0.0, 0.0
     for it in items_in:
+        qty = max(1, it.quantity)
+        if it.product_id.startswith("bundle:"):
+            bdoc = await db.bundles.find_one({"id": it.product_id[7:], "is_active": True}, {"_id": 0})
+            if not bdoc:
+                raise HTTPException(status_code=400, detail="One of the bundles in your cart is no longer available")
+            view = await _bundle_view(bdoc)
+            items.append(OrderItem(product_id=it.product_id, name=bdoc["name"], dosage="Bundle",
+                                   price=view["bundle_price"], quantity=qty, discount_percent=0.0))
+            subtotal += view["bundle_price"] * qty
+            continue
         doc = await db.products.find_one({"id": it.product_id}, {"_id": 0})
         if not doc:
             raise HTTPException(status_code=400, detail=f"Product {it.product_id} not found")
-        qty = max(1, it.quantity)
         tiers = doc.get("volume_tiers") or default_tiers
         pct = tier_percent(tiers, qty)
         line_total = doc["price"] * qty
@@ -1199,16 +1349,29 @@ async def admin_orders(status: Optional[str] = None, q: Optional[str] = None, so
     docs = await db.orders.find(query, {"_id": 0}).sort(key, direction).to_list(500)
     return [Order(**d) for d in docs]
 
+async def _adjust_product_stock(product_id: str, delta: int) -> None:
+    prod = await db.products.find_one({"id": product_id}, {"_id": 0})
+    if not prod:
+        return
+    new_qty = max(0, prod.get("stock_quantity", 0) + delta)
+    await db.products.update_one({"id": product_id},
+                                 {"$set": {"stock_quantity": new_qty, "in_stock": new_qty > 0}})
+    if delta > 0 and new_qty > 0 and not prod.get("in_stock"):
+        await notify_stock_alerts(product_id)
+
+
 async def adjust_inventory(order_items: list, direction: int) -> None:
-    """direction=-1 decrements stock (order verified), +1 restores it (paid order cancelled)."""
+    """direction=-1 decrements stock (order verified), +1 restores it (paid order cancelled).
+    Bundle line items expand to their component products."""
     for item in order_items:
-        prod = await db.products.find_one({"id": item["product_id"]}, {"_id": 0})
-        if prod:
-            new_qty = max(0, prod.get("stock_quantity", 0) + direction * item.get("quantity", 0))
-            await db.products.update_one({"id": item["product_id"]},
-                                         {"$set": {"stock_quantity": new_qty, "in_stock": new_qty > 0}})
-            if direction > 0 and new_qty > 0 and not prod.get("in_stock"):
-                await notify_stock_alerts(item["product_id"])
+        qty = item.get("quantity", 0)
+        pid = str(item.get("product_id", ""))
+        if pid.startswith("bundle:"):
+            bdoc = await db.bundles.find_one({"id": pid[7:]}, {"_id": 0, "components": 1})
+            for c in (bdoc or {}).get("components", []):
+                await _adjust_product_stock(c["product_id"], direction * max(1, int(c.get("quantity", 1))) * qty)
+            continue
+        await _adjust_product_stock(pid, direction * qty)
 
 
 async def _apply_verification(existing: dict, update: dict) -> None:
@@ -1262,12 +1425,16 @@ async def update_order_status(order_id: str, body: StatusUpdate, request: Reques
         raise HTTPException(status_code=404, detail="Order not found")
     prev = existing.get("status")
     update = {"status": body.status}
+    if body.status == "completed" and prev != "completed":
+        update["completed_at"] = datetime.now(timezone.utc).isoformat()
     if isinstance(body.tracking_number, str):
         update["tracking_number"] = body.tracking_number.strip()
     await _apply_status_transition(existing, update, body.status, prev)
     await db.orders.update_one({"id": order_id}, {"$set": update})
     doc = await db.orders.find_one({"id": order_id}, {"_id": 0})
     await _send_status_email(doc, body.status, prev, _base_url_from(request))
+    if body.status != prev:
+        await log_admin_action(admin, "Updated order status", existing.get("order_number", order_id), f"{prev} → {body.status}")
     return Order(**doc)
 
 @api_router.put("/admin/orders/{order_id}/tracking", response_model=Order)
@@ -1276,6 +1443,7 @@ async def update_order_tracking(order_id: str, body: TrackingUpdate, admin: User
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Order not found")
     doc = await db.orders.find_one({"id": order_id}, {"_id": 0})
+    await log_admin_action(admin, "Updated tracking", doc.get("order_number", order_id), body.tracking_number.strip())
     return Order(**doc)
 
 
@@ -1296,6 +1464,7 @@ async def delete_order(order_id: str, su: User = Depends(require_super_admin)) -
     if not existing:
         raise HTTPException(status_code=404, detail="Order not found")
     await _reverse_and_delete_order(existing)
+    await log_admin_action(su, "Deleted order", existing.get("order_number", order_id))
     return {"deleted": 1}
 
 
@@ -1304,11 +1473,15 @@ async def bulk_delete_orders(body: BulkDeleteOrders, su: User = Depends(require_
     if not body.order_ids:
         raise HTTPException(status_code=400, detail="No orders selected")
     deleted = 0
+    numbers = []
     for oid in body.order_ids:
         existing = await db.orders.find_one({"id": oid}, {"_id": 0})
         if existing:
             await _reverse_and_delete_order(existing)
+            numbers.append(existing.get("order_number", oid))
             deleted += 1
+    if deleted:
+        await log_admin_action(su, "Bulk-deleted orders", f"{deleted} order(s)", ", ".join(numbers[:20]))
     return {"deleted": deleted}
 
 
@@ -1434,6 +1607,61 @@ async def stripe_webhook(request: Request) -> dict:
     return {"status": "ok"}
 
 
+# ---------- Saved carts ----------
+class CartSyncIn(BaseModel):
+    items: List[dict]
+
+
+@api_router.get("/cart")
+async def get_saved_cart(user: User = Depends(get_current_user)) -> dict:
+    doc = await db.carts.find_one({"user_id": user.user_id}, {"_id": 0})
+    return {"items": (doc or {}).get("items", [])}
+
+
+@api_router.put("/cart")
+async def save_cart(body: CartSyncIn, user: User = Depends(get_current_user)) -> dict:
+    items = [i for i in body.items if isinstance(i, dict) and i.get("product_id")][:100]
+    await db.carts.update_one(
+        {"user_id": user.user_id},
+        {"$set": {"items": items, "updated_at": datetime.now(timezone.utc).isoformat()}},
+        upsert=True)
+    return {"saved": len(items)}
+
+
+# ---------- Tracking number extraction (AI photo scan) ----------
+TRACKING_IMG_EXTS = {"jpg", "jpeg", "png", "webp"}
+
+
+@api_router.post("/admin/orders/extract-tracking")
+async def extract_tracking_number(file: UploadFile = File(...), admin: User = Depends(require_admin)) -> dict:
+    ext = file.filename.split(".")[-1].lower() if "." in (file.filename or "") else ""
+    ctype = (file.content_type or "").lower()
+    if ext not in TRACKING_IMG_EXTS and not ctype.startswith("image/"):
+        raise HTTPException(status_code=400, detail="Please upload a photo (JPG, PNG or WEBP)")
+    data = await file.read()
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Photo too large (max 10MB)")
+    from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent
+    chat = LlmChat(
+        api_key=os.environ.get("EMERGENT_LLM_KEY", ""),
+        session_id=f"tracking-ocr-{uuid.uuid4().hex[:8]}",
+        system_message="You read shipping label photos and extract the carrier tracking number exactly as printed.",
+    ).with_model("openai", "gpt-5.4")
+    msg = UserMessage(
+        text=("Extract the tracking number from this shipping label photo. Reply with ONLY the tracking number, "
+              "keeping its exact characters and spacing. If no tracking number is visible, reply exactly NONE."),
+        file_contents=[ImageContent(image_base64=base64.b64encode(data).decode())])
+    try:
+        resp = await chat.send_message(msg)
+    except Exception as e:
+        logger.error(f"Tracking OCR failed: {e}")
+        raise HTTPException(status_code=502, detail="Could not read the photo — try again or type the number manually.")
+    text = str(resp or "").strip().strip('"').strip()
+    if not text or text.upper() == "NONE" or len(text) > 60 or "\n" in text:
+        raise HTTPException(status_code=422, detail="No tracking number found in the photo — try a clearer shot.")
+    return {"tracking_number": text}
+
+
 # ---------- Users (admin) ----------
 class AdminToggle(BaseModel):
     is_admin: bool
@@ -1480,30 +1708,33 @@ async def _get_target_user(user_id: str, actor: User, action: str) -> dict:
 
 @api_router.put("/admin/users/{user_id}/admin")
 async def toggle_user_admin(user_id: str, body: AdminToggle, su: User = Depends(require_super_admin)) -> dict:
-    await _get_target_user(user_id, su, "change permissions for")
+    target = await _get_target_user(user_id, su, "change permissions for")
     update = {"is_admin": body.is_admin}
     if not body.is_admin:
         update["is_super_admin"] = False
     await db.users.update_one({"user_id": user_id}, {"$set": update})
+    await log_admin_action(su, "Granted admin role" if body.is_admin else "Revoked admin role", target.get("email", user_id))
     return {"user_id": user_id, "is_admin": body.is_admin}
 
 
 @api_router.put("/admin/users/{user_id}/super")
 async def toggle_user_super(user_id: str, body: SuperToggle, ga: User = Depends(require_general_admin)) -> dict:
-    await _get_target_user(user_id, ga, "change permissions for")
+    target = await _get_target_user(user_id, ga, "change permissions for")
     update = {"is_super_admin": body.is_super_admin}
     if body.is_super_admin:
         update["is_admin"] = True
     await db.users.update_one({"user_id": user_id}, {"$set": update})
+    await log_admin_action(ga, "Granted super admin role" if body.is_super_admin else "Revoked super admin role", target.get("email", user_id))
     return {"user_id": user_id, "is_super_admin": body.is_super_admin}
 
 
 @api_router.put("/admin/users/{user_id}/block")
 async def toggle_user_block(user_id: str, body: BlockToggle, actor: User = Depends(require_admin)) -> dict:
-    await _get_target_user(user_id, actor, "block" if body.is_blocked else "unblock")
+    target = await _get_target_user(user_id, actor, "block" if body.is_blocked else "unblock")
     await db.users.update_one({"user_id": user_id}, {"$set": {"is_blocked": body.is_blocked}})
     if body.is_blocked:
         await db.user_sessions.delete_many({"user_id": user_id})
+    await log_admin_action(actor, "Blocked user" if body.is_blocked else "Unblocked user", target.get("email", user_id))
     return {"user_id": user_id, "is_blocked": body.is_blocked}
 
 
@@ -1513,6 +1744,7 @@ async def delete_user(user_id: str, su: User = Depends(require_super_admin)) -> 
     await db.users.delete_one({"user_id": user_id})
     await db.user_sessions.delete_many({"user_id": user_id})
     await db.stock_alerts.delete_many({"email": target.get("email", "").lower()})
+    await log_admin_action(su, "Deleted user", target.get("email", user_id))
     return {"deleted": True, "user_id": user_id}
 
 
@@ -1744,6 +1976,39 @@ BEST_SELLERS = {
     ("GHK-Cu", "50mg"), ("MOTS-c", "10mg"), ("NAD+", "500mg"), ("Glutathione", "1500mg"),
 }
 
+# ---------- Review reminders ----------
+REVIEW_REMINDER_DELAY_DAYS = 7
+
+
+async def _review_reminder_pass(base_url: str) -> int:
+    """Send one-time review invites for orders completed (delivered) 7+ days ago."""
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=REVIEW_REMINDER_DELAY_DAYS)).isoformat()
+    docs = await db.orders.find(
+        {"status": "completed", "completed_at": {"$lte": cutoff}, "review_reminder_sent_at": None},
+        {"_id": 0}).to_list(50)
+    sent = 0
+    for doc in docs:
+        res = await db.orders.update_one(
+            {"id": doc["id"], "review_reminder_sent_at": None},
+            {"$set": {"review_reminder_sent_at": datetime.now(timezone.utc).isoformat()}})
+        if res.modified_count:
+            send_review_reminder_email(doc, base_url)
+            sent += 1
+    return sent
+
+
+async def _review_reminder_loop() -> None:
+    base_url = (os.environ.get("CORS_ORIGINS", "").split(",")[0] or "").strip().rstrip("/")
+    while True:
+        try:
+            n = await _review_reminder_pass(base_url)
+            if n:
+                logger.info(f"Sent {n} review reminder(s)")
+        except Exception as e:
+            logger.error(f"Review reminder loop error: {e}")
+        await asyncio.sleep(3600)
+
+
 @app.on_event("startup")
 async def seed_data() -> None:
     try:
@@ -1755,8 +2020,11 @@ async def seed_data() -> None:
         await db.users.create_index("email", unique=True)
         await db.login_attempts.create_index("identifier")
         await db.payment_transactions.create_index("session_id")
+        await db.admin_logs.create_index([("created_at", -1)])
+        await db.carts.create_index("user_id")
     except Exception as e:
         logger.error(f"Index creation failed: {e}")
+    asyncio.create_task(_review_reminder_loop())
     if await db.products.count_documents({}) == 0:
         docs = []
         for i, (name, cat, dosage, price, desc) in enumerate(SEED_PRODUCTS):

@@ -14,6 +14,8 @@ import { AdminLabResults } from "./AdminLabResults";
 import { AdminUsers } from "./AdminUsers";
 import { AdminStats } from "./AdminStats";
 import { AdminCoupons } from "./AdminCoupons";
+import { AdminBundles } from "./AdminBundles";
+import { AdminActivity } from "./AdminActivity";
 import { Seo } from "../../components/Seo";
 
 function SiteModeToggle() {
@@ -99,18 +101,26 @@ export default function AdminPage() {
           <TabsTrigger value="products" data-testid="admin-tab-products">Products</TabsTrigger>
           <TabsTrigger value="users" data-testid="admin-tab-users">Users</TabsTrigger>
           <TabsTrigger value="coupons" data-testid="admin-tab-coupons">Coupons</TabsTrigger>
+          <TabsTrigger value="bundles" data-testid="admin-tab-bundles">Bundles</TabsTrigger>
           <TabsTrigger value="labresults" data-testid="admin-tab-labresults">Lab Results</TabsTrigger>
           <TabsTrigger value="labels" data-testid="admin-tab-labels">Labels</TabsTrigger>
           <TabsTrigger value="settings" data-testid="admin-tab-settings">Settings</TabsTrigger>
+          {user.is_super_admin && (
+            <TabsTrigger value="activity" data-testid="admin-tab-activity">Activity</TabsTrigger>
+          )}
         </TabsList>
         <TabsContent value="orders"><AdminOrders /></TabsContent>
         <TabsContent value="stats"><AdminStats /></TabsContent>
         <TabsContent value="products"><AdminProducts /></TabsContent>
         <TabsContent value="users"><AdminUsers /></TabsContent>
         <TabsContent value="coupons"><AdminCoupons /></TabsContent>
+        <TabsContent value="bundles"><AdminBundles /></TabsContent>
         <TabsContent value="labresults"><AdminLabResults /></TabsContent>
         <TabsContent value="labels"><AdminLabels /></TabsContent>
         <TabsContent value="settings"><AdminSettings /></TabsContent>
+        {user.is_super_admin && (
+          <TabsContent value="activity"><AdminActivity /></TabsContent>
+        )}
       </Tabs>
     </div>
   );

@@ -3,6 +3,61 @@ import { Calculator } from "lucide-react";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 
+const SyringeVisual = ({ units }) => {
+  const capped = Math.max(0, Math.min(units, 100));
+  const over = units > 100;
+  const x0 = 46;
+  const barrelW = 300;
+  const fillW = (capped / 100) * barrelW;
+  const ticks = [];
+  for (let u = 0; u <= 100; u += 5) {
+    const x = x0 + (u / 100) * barrelW;
+    const major = u % 10 === 0;
+    ticks.push(
+      <g key={u}>
+        <line x1={x} y1={30} x2={x} y2={major ? 44 : 38} stroke="#8C7B6B" strokeWidth={major ? 1.4 : 0.8} />
+        {major && u > 0 && (
+          <text x={x} y={56} textAnchor="middle" fontSize="9" fill="#6E675F" fontWeight="600">{u}</text>
+        )}
+      </g>
+    );
+  }
+  return (
+    <div className="mt-6" data-testid="syringe-visual">
+      <svg viewBox="0 0 420 96" className="w-full" role="img" aria-label={`Syringe drawn to ${capped.toFixed(0)} units`}>
+        {/* needle */}
+        <line x1={4} y1={47} x2={x0 - 14} y2={47} stroke="#6E675F" strokeWidth={2.5} strokeLinecap="round" />
+        {/* hub */}
+        <rect x={x0 - 14} y={38} width={14} height={18} rx={3} fill="#DDD7CF" stroke="#8C7B6B" strokeWidth={1} />
+        {/* barrel */}
+        <rect x={x0} y={28} width={barrelW} height={38} rx={6} fill="#FFFFFF" stroke="#8C7B6B" strokeWidth={1.5} />
+        {/* liquid fill */}
+        {fillW > 0 && (
+          <rect x={x0} y={29.5} width={fillW} height={35} rx={5} fill={over ? "#C0392B" : "#8C7B6B"} opacity={0.35} style={{ transition: "width 300ms ease" }} />
+        )}
+        {/* ticks */}
+        {ticks}
+        {/* plunger head at draw mark */}
+        <rect x={x0 + fillW - 2} y={26} width={4} height={42} rx={2} fill={over ? "#C0392B" : "#5F544A"} />
+        {/* plunger rod + thumb rest */}
+        <line x1={x0 + fillW + 2} y1={47} x2={x0 + barrelW + 44} y2={47} stroke="#B4AAA0" strokeWidth={4} strokeLinecap="round" />
+        <rect x={x0 + barrelW + 44} y={33} width={7} height={28} rx={3} fill="#B4AAA0" />
+        {/* flanges */}
+        <rect x={x0 + barrelW - 2} y={20} width={5} height={54} rx={2} fill="#DDD7CF" stroke="#8C7B6B" strokeWidth={0.8} />
+        {/* IU label */}
+        <text x={x0 + 6} y={90} fontSize="9" fill="#6E675F" fontWeight="600" letterSpacing="1">U-100 · 1 mL INSULIN SYRINGE</text>
+      </svg>
+      {units > 0 && (
+        <p className={`text-sm mt-2 text-center font-semibold ${over ? "text-red-700" : "text-[#1A1A1A]"}`} data-testid="syringe-draw-label">
+          {over
+            ? `Dose exceeds one 1 mL syringe (${units.toFixed(0)} units) — split across multiple draws`
+            : `Draw to the ${capped.toFixed(0)} unit mark`}
+        </p>
+      )}
+    </div>
+  );
+};
+
 export const ReconstitutionCalculator = () => {
   const [peptideMg, setPeptideMg] = useState(0);
   const [waterMl, setWaterMl] = useState(0);
@@ -46,6 +101,9 @@ export const ReconstitutionCalculator = () => {
         <Stat label="Syringe Units" value={`${drawUnits.toFixed(0)} IU`} testid="calc-draw-units" highlight />
         <Stat label="Doses / Vial" value={`${dosesPerVial}`} testid="calc-doses" />
       </div>
+
+      <SyringeVisual units={drawUnits} />
+
       <p className="text-[10px] text-[#6E675F] mt-4">
         Units are for a U-100 insulin syringe (1 mL = 100 units). For research calculation only — not dosing guidance for human use.
       </p>

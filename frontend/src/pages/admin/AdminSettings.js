@@ -201,7 +201,7 @@ export const AdminSettings = () => {
             checked={!!form.bundles_visible}
             onCheckedChange={(v) => setForm((f) => ({ ...f, bundles_visible: v }))}
           />
-          <Label htmlFor="s-bundles">Show "Bundles — Coming Soon" section on the homepage</Label>
+          <Label htmlFor="s-bundles">Show the Bundles page (header link + homepage banner)</Label>
         </div>
       </div>
 

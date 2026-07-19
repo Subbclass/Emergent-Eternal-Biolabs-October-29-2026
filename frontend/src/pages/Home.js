@@ -232,23 +232,25 @@ export default function Home() {
       )}
 
       {!searching && category === "All" && bundlesVisible && (
-        <section className="max-w-7xl mx-auto px-6 lg:px-8 pb-12 sm:pb-16" data-testid="bundles-coming-soon">
-          <div className="relative overflow-hidden rounded-lg border border-[#DDD7CF] bg-white px-6 py-7 sm:px-10 flex items-center gap-5 sm:gap-8">
+        <section className="max-w-7xl mx-auto px-6 lg:px-8 pb-12 sm:pb-16" data-testid="bundles-banner">
+          <Link
+            to="/bundles"
+            data-testid="bundles-banner-link"
+            className="relative overflow-hidden rounded-lg border border-[#DDD7CF] bg-white px-6 py-7 sm:px-10 flex items-center gap-5 sm:gap-8 group hover:border-[#8C7B6B] transition-colors"
+          >
             <div className="w-12 h-12 rounded-full bg-[#F6F1E7] border border-[#D4B36A]/40 flex items-center justify-center shrink-0">
               <Boxes className="w-6 h-6 text-[#8C7B6B]" />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-3 flex-wrap">
-                <h2 className="font-display text-base sm:text-xl uppercase tracking-wide text-[#1A1A1A]">Bundles</h2>
-                <span className="inline-flex items-center bg-[#D4B36A]/15 text-[#8A6D2F] text-[10px] tracking-[0.15em] uppercase font-bold px-2.5 py-1 rounded-full border border-[#D4B36A]/40" data-testid="bundles-coming-soon-badge">
-                  Coming Soon
-                </span>
-              </div>
+              <h2 className="font-display text-base sm:text-xl uppercase tracking-wide text-[#1A1A1A]">Bundles</h2>
               <p className="text-sm text-[#6E675F] mt-1.5">
                 Curated peptide stacks for recovery, longevity and performance — at exclusive bundle pricing.
               </p>
             </div>
-          </div>
+            <span className="ml-auto hidden sm:inline-flex items-center gap-2 text-xs tracking-[0.2em] uppercase font-semibold text-[#8C7B6B] group-hover:translate-x-1 transition-transform">
+              Shop Stacks <ArrowRight className="w-4 h-4" />
+            </span>
+          </Link>
         </section>
       )}
 

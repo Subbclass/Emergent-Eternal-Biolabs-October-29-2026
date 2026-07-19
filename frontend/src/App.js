@@ -21,6 +21,7 @@ import UnderConstruction from "./pages/UnderConstruction";
 import AuthPage from "./pages/AuthPage";
 import LabResults from "./pages/LabResults";
 import CalculatorPage from "./pages/CalculatorPage";
+import Bundles from "./pages/Bundles";
 
 function AppRouter() {
   const location = useLocation();
@@ -66,6 +67,7 @@ function AppRouter() {
           <Route path="/login" element={<AuthPage />} />
           <Route path="/lab-results" element={<LabResults />} />
           <Route path="/calculator" element={<CalculatorPage />} />
+          <Route path="/bundles" element={<Bundles />} />
         </Routes>
       </main>
       <Footer />

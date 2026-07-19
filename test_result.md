@@ -212,3 +212,85 @@ test_plan:
 agent_communication:
   - agent: "main"
     message: "5-feature batch implemented. Backend curl-tested (auth, settings guard, lab-results GET, stripe session create). Turnstile is ACTIVE - to place orders via automation, temporarily blank TURNSTILE_SECRET_KEY in backend/.env + REACT_APP_TURNSTILE_SITE_KEY in frontend/.env, restart, then RESTORE both (secret=0x4AAAAAADuKqrFwE3MoDlaazP88JeKHhOA, site=0x4AAAAAADuKqrcf3Xy5GHPH) and restart after. Stripe test card 4242 4242 4242 4242, any future expiry/CVC. RESEND_API_KEY is live - real emails only deliver externally; do not spam."
+
+user_problem_statement (batch 2, 2026-07-19): 1) Bundles feature (separate /bundles page + header link, admin CRUD with fixed-price OR percent-off pricing, bundle add-to-cart, stock expansion to components), 2) Admin audit log (super/general admins only), 3) Saved carts (server-synced per account, merges on login), 4) Review reminder emails (7 days after order marked completed), 5) Syringe visual on calculator, 6) AI tracking-number scan from label photo (gpt-5.4 vision via Emergent key), 7) BUG FIX: product description formatting was being collapsed on render — now preserved exactly (whitespace-pre-line).
+
+backend:
+  - task: "Bundles CRUD + public list + order/stock integration (bundle: prefix items)"
+    implemented: true
+    working: true
+    file: "backend/server.py"
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Curl-verified: create percent (340->306), update fixed 199.99, 1-component 400, public list, delete. Order integration (build_order_items + adjust_inventory expansion) NOT yet e2e tested — needs order placement test."
+  - task: "Admin audit log (log_admin_action on products/orders/settings/coupons/users/bundles/lab-results, GET /api/admin/logs super-only)"
+    implemented: true
+    working: true
+    file: "backend/server.py"
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Curl-verified: general admin 200 w/ entries, regular admin 403."
+  - task: "Saved cart endpoints GET/PUT /api/cart"
+    implemented: true
+    working: true
+    file: "backend/server.py"
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Curl-verified: save 2 items, get 2, unauth 401."
+  - task: "Review reminder scheduler (hourly pass, 7d after completed_at, one-time via review_reminder_sent_at)"
+    implemented: true
+    working: true
+    file: "backend/server.py + backend/emails.py"
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Live-verified: seeded completed order 8d old, restart triggered pass, Resend delivered (id logged). completed_at now set on status->completed."
+  - task: "AI tracking extraction POST /api/admin/orders/extract-tracking (gpt-5.4 vision, EMERGENT_LLM_KEY)"
+    implemented: true
+    working: true
+    file: "backend/server.py"
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Curl-verified with generated label photo: extracted '7023 2104 5566 8912' exactly."
+
+frontend:
+  - task: "/bundles page + nav Bundles link (bundles_visible toggle) + homepage banner + add-stack-to-cart"
+    implemented: true
+    working: "NA"
+    file: "frontend/src/pages/Bundles.js, Navbar.js, Home.js, CartContext.js"
+  - task: "AdminBundles tab (create/edit/delete, component picker, pricing modes, preview)"
+    implemented: true
+    working: "NA"
+    file: "frontend/src/pages/admin/AdminBundles.js"
+  - task: "AdminActivity tab (super/general only)"
+    implemented: true
+    working: "NA"
+    file: "frontend/src/pages/admin/AdminActivity.js"
+  - task: "Saved cart sync in CartContext (merge on login, debounced push)"
+    implemented: true
+    working: "NA"
+    file: "frontend/src/context/CartContext.js"
+  - task: "Syringe visual (SVG U-100, fills to draw units, >100 warning)"
+    implemented: true
+    working: true
+    file: "frontend/src/components/ReconstitutionCalculator.js"
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Screenshot-verified at 10 units."
+  - task: "Scan-label button in AdminOrders tracking dialog (camera capture -> OCR -> prefill)"
+    implemented: true
+    working: "NA"
+    file: "frontend/src/pages/admin/AdminOrders.js"
+  - task: "BUG FIX: product long description renders with whitespace-pre-line (formatting preserved)"
+    implemented: true
+    working: "NA"
+    file: "frontend/src/pages/ProductDetail.js"
+
+agent_communication:
+  - agent: "main"
+    message: "Batch 2 implemented on top of batch 1 (auth/stripe-dormant/lab-results/calculator). Card payments are currently DISABLED via settings.card_payments_enabled=false — do NOT test card checkout, e-transfer only. A demo 'Recovery Stack' bundle exists. Turnstile ACTIVE — same toggle/restore convention as before. Description formatting bug fix MUST be verified per user report: enter multi-line text with blank lines in admin product long description, save, verify product page Details tab shows exact line breaks."

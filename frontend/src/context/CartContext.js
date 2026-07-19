@@ -1,9 +1,11 @@
-import { createContext, useContext, useState, useEffect, useCallback, useMemo } from "react";
+import { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from "react";
 import api from "../lib/api";
+import { useAuth } from "./AuthContext";
 
 const CartContext = createContext(null);
 
 export const lineDiscountPercent = (item, defaultTiers) => {
+  if (item.is_bundle || String(item.product_id || "").startsWith("bundle:")) return 0;
   const tiers = item.volume_tiers?.length ? item.volume_tiers : defaultTiers || [];
   const applicable = tiers.filter((t) => item.quantity >= t.min_qty);
   if (!applicable.length) return 0;
@@ -11,6 +13,7 @@ export const lineDiscountPercent = (item, defaultTiers) => {
 };
 
 export function CartProvider({ children }) {
+  const { user } = useAuth();
   const [items, setItems] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem("cart") || "[]");
@@ -20,6 +23,9 @@ export function CartProvider({ children }) {
   });
   const [tiers, setTiers] = useState([]);
   const [shipCfg, setShipCfg] = useState({ threshold: 300, fee: 20 });
+  const [bundlesVisible, setBundlesVisible] = useState(false);
+  const syncedUserRef = useRef(null);
+  const hydratedRef = useRef(false);
 
   useEffect(() => {
     localStorage.setItem("cart", JSON.stringify(items));
@@ -28,12 +34,44 @@ export function CartProvider({ children }) {
   useEffect(() => {
     api.get("/settings").then(({ data }) => {
       setTiers(data.volume_discounts || []);
+      setBundlesVisible(!!data.bundles_visible);
       setShipCfg({
         threshold: data.free_shipping_threshold ?? 300,
         fee: data.shipping_fee ?? 20,
       });
     }).catch(() => {});
   }, []);
+
+  // Saved cart: pull + merge the server cart once per signed-in user
+  useEffect(() => {
+    if (!user) {
+      syncedUserRef.current = null;
+      hydratedRef.current = false;
+      return;
+    }
+    if (syncedUserRef.current === user.user_id) return;
+    syncedUserRef.current = user.user_id;
+    api.get("/cart").then(({ data }) => {
+      const server = Array.isArray(data.items) ? data.items : [];
+      setItems((prev) => {
+        const merged = [...prev];
+        for (const s of server) {
+          if (s?.product_id && !merged.find((i) => i.product_id === s.product_id)) merged.push(s);
+        }
+        return merged;
+      });
+      hydratedRef.current = true;
+    }).catch(() => { hydratedRef.current = true; });
+  }, [user]);
+
+  // Saved cart: push changes (debounced) so the cart follows the account
+  useEffect(() => {
+    if (!user || !hydratedRef.current) return;
+    const t = setTimeout(() => {
+      api.put("/cart", { items }).catch(() => {});
+    }, 800);
+    return () => clearTimeout(t);
+  }, [items, user]);
 
   const addItem = useCallback((product, quantity = 1) => {
     setItems((prev) => {
@@ -47,6 +85,22 @@ export function CartProvider({ children }) {
         product_id: product.id, name: product.name, dosage: product.dosage,
         price: product.price, image_url: product.image_url, quantity,
         volume_tiers: product.volume_tiers || [],
+      }];
+    });
+  }, []);
+
+  const addBundle = useCallback((bundle, quantity = 1) => {
+    setItems((prev) => {
+      const pid = `bundle:${bundle.id}`;
+      const existing = prev.find((i) => i.product_id === pid);
+      if (existing) {
+        return prev.map((i) => (i.product_id === pid ? { ...i, quantity: i.quantity + quantity } : i));
+      }
+      return [...prev, {
+        product_id: pid, name: bundle.name, dosage: "Bundle",
+        price: bundle.bundle_price,
+        image_url: bundle.image_url || bundle.components_detail?.[0]?.image_url,
+        quantity, volume_tiers: [], is_bundle: true,
       }];
     });
   }, []);
@@ -85,8 +139,8 @@ export function CartProvider({ children }) {
   }, [tiers, items, subtotal, shipCfg]);
 
   const value = useMemo(
-    () => ({ items, addItem, updateQuantity, removeItem, clearCart, subtotal, count, tiers, ...pricing }),
-    [items, addItem, updateQuantity, removeItem, clearCart, subtotal, count, tiers, pricing]
+    () => ({ items, addItem, addBundle, updateQuantity, removeItem, clearCart, subtotal, count, tiers, bundlesVisible, ...pricing }),
+    [items, addItem, addBundle, updateQuantity, removeItem, clearCart, subtotal, count, tiers, bundlesVisible, pricing]
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

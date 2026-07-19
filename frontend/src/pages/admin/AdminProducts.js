@@ -24,7 +24,7 @@ const uploadFile = async (file) => {
   return `${BACKEND_URL}${data.url_path}`;
 };
 
-function ImageUploader({ value, onChange, testid, label }) {
+export function ImageUploader({ value, onChange, testid, label }) {
   const inputRef = useRef(null);
   const [uploading, setUploading] = useState(false);
 
