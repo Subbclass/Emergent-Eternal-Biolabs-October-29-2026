@@ -34,6 +34,18 @@ export function AuthProvider({ children }) {
     window.location.href = `https://auth.emergentagent.com/?redirect=${encodeURIComponent(redirectUrl)}`;
   }, []);
 
+  const loginWithPassword = useCallback(async (email, password) => {
+    const { data } = await api.post("/auth/login", { email, password });
+    setUser(data);
+    return data;
+  }, []);
+
+  const register = useCallback(async (name, email, password) => {
+    const { data } = await api.post("/auth/register", { name, email, password });
+    setUser(data);
+    return data;
+  }, []);
+
   const logout = useCallback(async () => {
     try {
       await api.post("/auth/logout");
@@ -43,8 +55,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, setUser, loading, login, logout }),
-    [user, loading, login, logout]
+    () => ({ user, setUser, loading, login, loginWithPassword, register, logout }),
+    [user, loading, login, loginWithPassword, register, logout]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

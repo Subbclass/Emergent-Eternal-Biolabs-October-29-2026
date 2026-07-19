@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Mail, ShieldCheck, ArrowRight, Gift, Ticket, X } from "lucide-react";
+import { Mail, ShieldCheck, ArrowRight, Gift, Ticket, X, CreditCard } from "lucide-react";
 import { Turnstile } from "@marsidev/react-turnstile";
 import { toast } from "sonner";
 import api from "../lib/api";
@@ -21,8 +21,37 @@ const loadSavedAddress = () => {
   }
 };
 
+function PaymentMethodPicker({ value, onChange, feePercent, feeFixed }) {
+  const options = [
+    { id: "etransfer", label: "Interac e-Transfer", note: "No fees · verified manually", Icon: Mail },
+    { id: "card", label: "Credit Card", note: `Instant · +${feePercent}% + $${feeFixed.toFixed(2)} processing fee`, Icon: CreditCard },
+  ];
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-8" data-testid="payment-method-picker">
+      {options.map(({ id, label, note, Icon }) => (
+        <button
+          key={id}
+          type="button"
+          data-testid={`payment-method-${id}`}
+          onClick={() => onChange(id)}
+          className={`text-left border-2 rounded-lg p-4 transition-colors ${
+            value === id ? "border-[#8C7B6B] bg-white" : "border-[#DDD7CF] bg-white/60 hover:border-[#8C7B6B]/50"
+          }`}
+        >
+          <span className="flex items-center gap-2.5">
+            <Icon className={`w-5 h-5 ${value === id ? "text-[#8C7B6B]" : "text-[#6E675F]"}`} />
+            <span className="text-sm font-semibold text-[#1A1A1A]">{label}</span>
+            <span className={`ml-auto w-4 h-4 rounded-full border-2 ${value === id ? "border-[#8C7B6B] bg-[#8C7B6B]" : "border-[#DDD7CF]"}`} />
+          </span>
+          <span className="block text-xs text-[#6E675F] mt-1.5">{note}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export default function Checkout() {
-  const { user, loading: authLoading, login } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { items, subtotal, discountAmount, merchTotal, shipping, total, clearCart } = useCart();
   const [settings, setSettings] = useState(null);
   const [placing, setPlacing] = useState(false);
@@ -33,6 +62,7 @@ export default function Checkout() {
   const [couponInput, setCouponInput] = useState("");
   const [coupon, setCoupon] = useState(null);
   const [applyingCoupon, setApplyingCoupon] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState("etransfer");
   const mountedAt = useRef(Date.now());
   const navigate = useNavigate();
 
@@ -55,6 +85,10 @@ export default function Checkout() {
   const rewardsValue = rewardsAvailable ? +Math.min(user.points / redeemRate, afterCoupon).toFixed(2) : 0;
   const rewardsApplied = redeem && rewardsValue > 0 ? rewardsValue : 0;
   const payTotal = +(total - couponDiscount - rewardsApplied).toFixed(2);
+  const feePercent = settings?.card_fee_percent ?? 2.9;
+  const feeFixed = settings?.card_fee_fixed ?? 0.3;
+  const cardFee = paymentMethod === "card" ? +((payTotal * feePercent) / 100 + feeFixed).toFixed(2) : 0;
+  const grandTotal = +(payTotal + cardFee).toFixed(2);
 
   const applyCoupon = async () => {
     const code = couponInput.trim();
@@ -90,12 +124,27 @@ export default function Checkout() {
         shipping_address: shippingAddress,
         redeem_points: redeem,
         coupon_code: coupon?.code || null,
+        payment_method: paymentMethod,
         turnstile_token: captchaToken,
         elapsed_ms: Date.now() - mountedAt.current,
         company: honeypot,
       });
       localStorage.setItem("shipping_address", JSON.stringify(shippingAddress));
       clearCart();
+      if (paymentMethod === "card") {
+        try {
+          const { data: pay } = await api.post("/payments/checkout", {
+            order_id: data.id,
+            origin_url: window.location.origin,
+          });
+          window.location.href = pay.checkout_url;
+          return;
+        } catch {
+          toast.error("Could not start the card payment — you can retry from your order page.");
+          navigate(`/order/${data.id}`);
+          return;
+        }
+      }
       navigate(`/order/${data.id}`);
     } catch (e) {
       toast.error(e.response?.data?.detail || "Failed to place order");
@@ -118,14 +167,14 @@ export default function Checkout() {
         <ShieldCheck className="w-12 h-12 text-[#8C7B6B] mx-auto mb-6" />
         <h1 className="font-display text-xl sm:text-2xl uppercase tracking-wide text-[#1A1A1A]">Sign in to checkout</h1>
         <p className="text-base text-[#6E675F] mt-4">
-          Your account email is used to verify your e-Transfer payment, so we need to know who you are.
+          Your account email is tied to your order and payment, so we need to know who you are.
         </p>
         <button
           data-testid="checkout-signin-button"
-          onClick={login}
+          onClick={() => navigate("/login?next=/checkout")}
           className="mt-8 bg-[#8C7B6B] text-[#1A1A1A] text-xs tracking-[0.15em] uppercase font-semibold px-10 py-4 rounded-full hover:bg-[#75665A] transition-colors"
         >
-          Sign In with Google
+          Sign In / Create Account
         </button>
       </div>
     );
@@ -150,28 +199,49 @@ export default function Checkout() {
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-12">
         <div className="lg:col-span-3">
           <ShippingAddressForm address={address} onChange={setAddress} />
-          <div className="border-2 border-[#8C7B6B] rounded-lg p-8 bg-white" data-testid="checkout-etransfer-instructions">
-            <div className="flex items-center gap-3 mb-6">
-              <Mail className="w-6 h-6 text-[#8C7B6B]" />
-              <h2 className="font-display text-lg sm:text-xl uppercase tracking-wide text-[#1A1A1A]">Payment by Interac e-Transfer</h2>
+
+          <PaymentMethodPicker value={paymentMethod} onChange={setPaymentMethod} feePercent={feePercent} feeFixed={feeFixed} />
+
+          {paymentMethod === "etransfer" ? (
+            <div className="border-2 border-[#8C7B6B] rounded-lg p-8 bg-white" data-testid="checkout-etransfer-instructions">
+              <div className="flex items-center gap-3 mb-6">
+                <Mail className="w-6 h-6 text-[#8C7B6B]" />
+                <h2 className="font-display text-lg sm:text-xl uppercase tracking-wide text-[#1A1A1A]">Payment by Interac e-Transfer</h2>
+              </div>
+              <EtransferSteps
+                testidPrefix="checkout"
+                steps={settings?.etransfer_steps || []}
+                values={{
+                  AMOUNT: { text: `$${payTotal.toFixed(2)} CAD`, testid: "checkout-amount", className: "text-[#8C7B6B]" },
+                  ETRANSFER_EMAIL: { text: settings?.etransfer_email || "…", testid: "checkout-etransfer-email" },
+                  RECIPIENT_NAME: { text: settings?.etransfer_name || "", testid: "checkout-etransfer-name" },
+                  YOUR_EMAIL: { text: user.email, testid: "checkout-user-email" },
+                  ORDER_NUMBER: { text: "(shown after you place the order)", plain: true },
+                }}
+              />
+              {settings?.instructions && (
+                <p className="text-sm text-[#6E675F] mt-6 pt-6 border-t border-[#DDD7CF]" data-testid="checkout-custom-instructions">
+                  {settings.instructions}
+                </p>
+              )}
             </div>
-            <EtransferSteps
-              testidPrefix="checkout"
-              steps={settings?.etransfer_steps || []}
-              values={{
-                AMOUNT: { text: `$${payTotal.toFixed(2)} CAD`, testid: "checkout-amount", className: "text-[#8C7B6B]" },
-                ETRANSFER_EMAIL: { text: settings?.etransfer_email || "…", testid: "checkout-etransfer-email" },
-                RECIPIENT_NAME: { text: settings?.etransfer_name || "", testid: "checkout-etransfer-name" },
-                YOUR_EMAIL: { text: user.email, testid: "checkout-user-email" },
-                ORDER_NUMBER: { text: "(shown after you place the order)", plain: true },
-              }}
-            />
-            {settings?.instructions && (
-              <p className="text-sm text-[#6E675F] mt-6 pt-6 border-t border-[#DDD7CF]" data-testid="checkout-custom-instructions">
-                {settings.instructions}
+          ) : (
+            <div className="border-2 border-[#8C7B6B] rounded-lg p-8 bg-white" data-testid="checkout-card-info">
+              <div className="flex items-center gap-3 mb-5">
+                <CreditCard className="w-6 h-6 text-[#8C7B6B]" />
+                <h2 className="font-display text-lg sm:text-xl uppercase tracking-wide text-[#1A1A1A]">Pay by Credit Card</h2>
+              </div>
+              <p className="text-sm text-[#6E675F] leading-relaxed">
+                After placing your order you'll be redirected to <strong className="text-[#1A1A1A]">Stripe's secure checkout</strong> to
+                enter your card details. Your order is confirmed automatically the moment payment succeeds — no waiting for manual verification.
               </p>
-            )}
-          </div>
+              <p className="text-sm text-[#6E675F] leading-relaxed mt-4" data-testid="checkout-card-fee-note">
+                A card processing fee of <strong className="text-[#1A1A1A]">{feePercent}% + ${feeFixed.toFixed(2)}</strong> is
+                added to card payments{cardFee > 0 ? <> (<strong className="text-[#1A1A1A]">${cardFee.toFixed(2)}</strong> on this order)</> : null}.
+                Prefer no fee? Choose Interac e-Transfer.
+              </p>
+            </div>
+          )}
         </div>
 
         <div className="lg:col-span-2">
@@ -271,9 +341,15 @@ export default function Checkout() {
                   <span className="text-[#2D6A4F] font-medium" data-testid="checkout-shipping-amount">FREE</span>
                 )}
               </div>
+              {cardFee > 0 && (
+                <div className="flex justify-between text-sm" data-testid="checkout-card-fee-row">
+                  <span className="text-[#6E675F]">Card processing fee</span>
+                  <span className="text-[#1A1A1A]" data-testid="checkout-card-fee-amount">${cardFee.toFixed(2)}</span>
+                </div>
+              )}
               <div className="flex justify-between items-center pt-2 border-t border-[#DDD7CF]">
                 <span className="text-sm font-semibold text-[#1A1A1A]">Total</span>
-                <span className="text-2xl font-medium text-[#1A1A1A]" data-testid="checkout-total">${payTotal.toFixed(2)} CAD</span>
+                <span className="text-2xl font-medium text-[#1A1A1A]" data-testid="checkout-total">${grandTotal.toFixed(2)} CAD</span>
               </div>
             </div>
 
@@ -307,10 +383,13 @@ export default function Checkout() {
               disabled={placing || (TURNSTILE_SITE_KEY && !captchaToken)}
               className="w-full mt-6 inline-flex items-center justify-center gap-2 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-8 py-4 rounded-full hover:bg-[#75665A] transition-colors disabled:opacity-60"
             >
-              {placing ? "Placing Order…" : <>Place Order <ArrowRight className="w-4 h-4" /></>}
+              {placing ? "Placing Order…" : paymentMethod === "card" ? <>Place Order & Pay by Card <ArrowRight className="w-4 h-4" /></> : <>Place Order <ArrowRight className="w-4 h-4" /></>}
             </button>
             <p className="text-xs text-[#6E675F] mt-4 text-center flex items-center justify-center gap-1">
-              <ShieldCheck className="w-3.5 h-3.5" /> Protected checkout · order stays pending until your e-Transfer is received.
+              <ShieldCheck className="w-3.5 h-3.5" />
+              {paymentMethod === "card"
+                ? "Protected checkout · payment handled securely by Stripe."
+                : "Protected checkout · order stays pending until your e-Transfer is received."}
             </p>
           </div>
         </div>

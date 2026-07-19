@@ -101,3 +101,114 @@
 #====================================================================================================
 # Testing Data - Main Agent and testing sub agent both should log testing data below this section
 #====================================================================================================
+user_problem_statement: 5-feature batch (2026-07 fork): 1) Email/password JWT-style auth alongside Google (same email = same account, no email verification), 2) Stripe card payments at checkout (auto-verify on payment, card fee 2.9%+$0.30 added to total, admin-configurable), 3) Standalone Lab Results page (header link) + separate admin Lab Results upload tab (removed from product pages), 4) Standalone Peptide Calculator page (header link, defaults 0, removed from product pages, small link on product page), 5) E-transfer settings restricted to Super/General admins only.
+
+backend:
+  - task: "Email/password auth (register/login/lockout/account linking)"
+    implemented: true
+    working: true
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Curl-verified: register 200 + cookie session, /me 200, dup register 400, wrong pw 401, google-only account 400 w/ hint, login 200. Sessions reuse user_sessions collection."
+  - task: "Stripe card payments (checkout session, status poll, webhook, auto-verify fulfillment)"
+    implemented: true
+    working: true
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Curl-verified session creation (real Stripe sandbox URL returned), status poll pending, foreign-order 403. Full payment e2e (test card 4242) needs browser testing. Order flow: payment_method=card -> status awaiting_payment -> paid -> auto 'verified' (stock decrement + points + verified email)."
+  - task: "Lab results endpoints (GET /api/lab-results, POST/DELETE /api/admin/products/{id}/lab-result)"
+    implemented: true
+    working: true
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "GET verified (1 product w/ lab result). Admin upload/delete need multipart testing."
+  - task: "E-transfer settings restricted to super/general admin (PUT /api/admin/settings)"
+    implemented: true
+    working: true
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Curl-verified: regular admin changing etransfer_name -> 403; unchanged save 200; general admin save 200."
+
+frontend:
+  - task: "Auth page /login (tabs signin/signup + Google button, ?next= redirect)"
+    implemented: true
+    working: "NA"
+    file: "frontend/src/pages/AuthPage.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+  - task: "Checkout payment method picker + card fee row + Stripe redirect"
+    implemented: true
+    working: "NA"
+    file: "frontend/src/pages/Checkout.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+  - task: "OrderConfirmation payment polling / Pay Now retry / card fee row"
+    implemented: true
+    working: "NA"
+    file: "frontend/src/pages/OrderConfirmation.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+  - task: "Standalone Lab Results page + Navbar links + mobile menu"
+    implemented: true
+    working: "NA"
+    file: "frontend/src/pages/LabResults.js"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+  - task: "Standalone Calculator page (defaults 0) + product page link, calculator tab removed"
+    implemented: true
+    working: "NA"
+    file: "frontend/src/pages/CalculatorPage.js"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+  - task: "Admin Lab Results tab (upload/replace/remove per product)"
+    implemented: true
+    working: "NA"
+    file: "frontend/src/pages/admin/AdminLabResults.js"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+  - task: "AdminSettings: e-transfer card hidden for non-super admins + Card Payments fee card"
+    implemented: true
+    working: "NA"
+    file: "frontend/src/pages/admin/AdminSettings.js"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+
+test_plan:
+  current_focus:
+    - "Stripe card payment full e2e with test card 4242"
+    - "Auth page signin/signup flows"
+    - "Admin lab results upload"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+  - agent: "main"
+    message: "5-feature batch implemented. Backend curl-tested (auth, settings guard, lab-results GET, stripe session create). Turnstile is ACTIVE - to place orders via automation, temporarily blank TURNSTILE_SECRET_KEY in backend/.env + REACT_APP_TURNSTILE_SITE_KEY in frontend/.env, restart, then RESTORE both (secret=0x4AAAAAADuKqrFwE3MoDlaazP88JeKHhOA, site=0x4AAAAAADuKqrcf3Xy5GHPH) and restart after. Stripe test card 4242 4242 4242 4242, any future expiry/CVC. RESEND_API_KEY is live - real emails only deliver externally; do not spam."

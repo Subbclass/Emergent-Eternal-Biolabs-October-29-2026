@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2, Lock } from "lucide-react";
 import api from "../../lib/api";
 import { Input } from "../../components/ui/input";
 import { Textarea } from "../../components/ui/textarea";
@@ -39,6 +39,8 @@ export const AdminSettings = () => {
       rewards_enabled: !!form.rewards_enabled,
       rewards_earn_rate: parseFloat(form.rewards_earn_rate) || 0,
       rewards_redeem_rate: parseFloat(form.rewards_redeem_rate) || 0,
+      card_fee_percent: parseFloat(form.card_fee_percent) || 0,
+      card_fee_fixed: parseFloat(form.card_fee_fixed) || 0,
       bundles_visible: !!form.bundles_visible,
       etransfer_steps: form.etransfer_steps.map((s) => s.text.trim()).filter(Boolean),
       volume_discounts: form.volume_discounts
@@ -85,59 +87,63 @@ export const AdminSettings = () => {
 
   return (
     <div className="max-w-2xl space-y-8">
-      <div className="border border-[#DDD7CF] rounded-lg bg-white p-8" data-testid="admin-settings-form">
-        <h2 className="font-display text-lg uppercase tracking-wide text-[#1A1A1A] mb-2">E-Transfer Payment Settings</h2>
-        <p className="text-sm text-[#6E675F] mb-8">These details are shown to customers on the checkout and order confirmation pages.</p>
+      {user?.is_super_admin ? (
+        <div className="border border-[#DDD7CF] rounded-lg bg-white p-8" data-testid="admin-settings-form">
+          <h2 className="font-display text-lg uppercase tracking-wide text-[#1A1A1A] mb-2">E-Transfer Payment Settings</h2>
+          <p className="text-sm text-[#6E675F] mb-8">These details are shown to customers on the checkout and order confirmation pages.</p>
 
-        <div className="space-y-6">
-          <div>
-            <Label htmlFor="s-email">E-Transfer Email (where customers send money)</Label>
-            <Input id="s-email" data-testid="settings-etransfer-email" value={form.etransfer_email} onChange={set("etransfer_email")} disabled={!user?.is_super_admin} className="mt-1 disabled:opacity-60" />
-            {!user?.is_super_admin && (
-              <p className="text-xs text-[#8C7B6B] mt-1.5" data-testid="etransfer-email-locked-hint">
-                Locked — only a super admin can change the payout email.
+          <div className="space-y-6">
+            <div>
+              <Label htmlFor="s-email">E-Transfer Email (where customers send money)</Label>
+              <Input id="s-email" data-testid="settings-etransfer-email" value={form.etransfer_email} onChange={set("etransfer_email")} className="mt-1" />
+            </div>
+            <div>
+              <Label htmlFor="s-name">Recipient Name</Label>
+              <Input id="s-name" data-testid="settings-etransfer-name" value={form.etransfer_name} onChange={set("etransfer_name")} className="mt-1" />
+            </div>
+            <div>
+              <Label htmlFor="s-instructions">Payment Instructions</Label>
+              <Textarea id="s-instructions" data-testid="settings-instructions" value={form.instructions} onChange={set("instructions")} className="mt-1" rows={5} />
+            </div>
+
+            <div data-testid="admin-etransfer-steps">
+              <Label>Checkout Payment Steps</Label>
+              <p className="text-xs text-[#6E675F] mt-1 mb-3">
+                Shown as numbered steps on checkout and order confirmation. Placeholders are filled automatically:
+                {" "}<code className="bg-[#EFEBE6] px-1 rounded">{"{AMOUNT}"}</code>
+                {" "}<code className="bg-[#EFEBE6] px-1 rounded">{"{ETRANSFER_EMAIL}"}</code>
+                {" "}<code className="bg-[#EFEBE6] px-1 rounded">{"{RECIPIENT_NAME}"}</code>
+                {" "}<code className="bg-[#EFEBE6] px-1 rounded">{"{YOUR_EMAIL}"}</code>
+                {" "}<code className="bg-[#EFEBE6] px-1 rounded">{"{ORDER_NUMBER}"}</code>
               </p>
-            )}
-          </div>
-          <div>
-            <Label htmlFor="s-name">Recipient Name</Label>
-            <Input id="s-name" data-testid="settings-etransfer-name" value={form.etransfer_name} onChange={set("etransfer_name")} className="mt-1" />
-          </div>
-          <div>
-            <Label htmlFor="s-instructions">Payment Instructions</Label>
-            <Textarea id="s-instructions" data-testid="settings-instructions" value={form.instructions} onChange={set("instructions")} className="mt-1" rows={5} />
-          </div>
-
-          <div data-testid="admin-etransfer-steps">
-            <Label>Checkout Payment Steps</Label>
-            <p className="text-xs text-[#6E675F] mt-1 mb-3">
-              Shown as numbered steps on checkout and order confirmation. Placeholders are filled automatically:
-              {" "}<code className="bg-[#EFEBE6] px-1 rounded">{"{AMOUNT}"}</code>
-              {" "}<code className="bg-[#EFEBE6] px-1 rounded">{"{ETRANSFER_EMAIL}"}</code>
-              {" "}<code className="bg-[#EFEBE6] px-1 rounded">{"{RECIPIENT_NAME}"}</code>
-              {" "}<code className="bg-[#EFEBE6] px-1 rounded">{"{YOUR_EMAIL}"}</code>
-              {" "}<code className="bg-[#EFEBE6] px-1 rounded">{"{ORDER_NUMBER}"}</code>
-            </p>
-            <div className="space-y-2">
-              {form.etransfer_steps.map((s, i) => (
-                <div key={s._key} className="flex gap-2 items-start" data-testid={`etransfer-step-row-${i}`}>
-                  <span className="shrink-0 w-7 h-7 mt-1 rounded-full bg-[#EFEBE6] text-[#6E675F] text-xs font-bold flex items-center justify-center">{i + 1}</span>
-                  <Textarea rows={2} value={s.text} onChange={(e) => setStep(i, e.target.value)} data-testid={`etransfer-step-input-${i}`} className="flex-1" />
-                  <Button size="icon" variant="outline" onClick={() => removeStep(i)} data-testid={`etransfer-step-remove-${i}`} className="text-red-700 border-red-200 hover:bg-red-50 mt-1">
-                    <Trash2 className="w-4 h-4" />
-                  </Button>
-                </div>
-              ))}
-              {form.etransfer_steps.length === 0 && (
-                <p className="text-sm text-[#6E675F]">No steps — the default 3 steps will be shown.</p>
-              )}
-              <Button variant="outline" onClick={addStep} data-testid="add-etransfer-step-button" className="mt-1">
-                <Plus className="w-4 h-4 mr-1" /> Add Step
-              </Button>
+              <div className="space-y-2">
+                {form.etransfer_steps.map((s, i) => (
+                  <div key={s._key} className="flex gap-2 items-start" data-testid={`etransfer-step-row-${i}`}>
+                    <span className="shrink-0 w-7 h-7 mt-1 rounded-full bg-[#EFEBE6] text-[#6E675F] text-xs font-bold flex items-center justify-center">{i + 1}</span>
+                    <Textarea rows={2} value={s.text} onChange={(e) => setStep(i, e.target.value)} data-testid={`etransfer-step-input-${i}`} className="flex-1" />
+                    <Button size="icon" variant="outline" onClick={() => removeStep(i)} data-testid={`etransfer-step-remove-${i}`} className="text-red-700 border-red-200 hover:bg-red-50 mt-1">
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  </div>
+                ))}
+                {form.etransfer_steps.length === 0 && (
+                  <p className="text-sm text-[#6E675F]">No steps — the default 3 steps will be shown.</p>
+                )}
+                <Button variant="outline" onClick={addStep} data-testid="add-etransfer-step-button" className="mt-1">
+                  <Plus className="w-4 h-4 mr-1" /> Add Step
+                </Button>
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      ) : (
+        <div className="border border-[#DDD7CF] rounded-lg bg-[#EFEBE6]/60 p-6 flex items-start gap-3" data-testid="etransfer-settings-restricted">
+          <Lock className="w-5 h-5 text-[#8C7B6B] shrink-0 mt-0.5" />
+          <p className="text-sm text-[#6E675F]">
+            <strong className="text-[#1A1A1A]">E-Transfer payment settings</strong> are restricted to Super Admins and the General Admin.
+          </p>
+        </div>
+      )}
 
       <div className="border border-[#DDD7CF] rounded-lg bg-white p-8" data-testid="admin-shipping-settings">
         <h2 className="font-display text-lg uppercase tracking-wide text-[#1A1A1A] mb-2">Shipping</h2>
@@ -196,6 +202,24 @@ export const AdminSettings = () => {
           />
           <Label htmlFor="s-bundles">Show "Bundles — Coming Soon" section on the homepage</Label>
         </div>
+      </div>
+
+      <div className="border border-[#DDD7CF] rounded-lg bg-white p-8" data-testid="admin-card-fee-settings">
+        <h2 className="font-display text-lg uppercase tracking-wide text-[#1A1A1A] mb-2">Card Payments (Stripe)</h2>
+        <p className="text-sm text-[#6E675F] mb-6">A card processing fee is added on top of the order total when customers pay by credit card. E-transfer orders are never charged this fee.</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+          <div>
+            <Label htmlFor="s-cardpct">Fee Percent (%)</Label>
+            <Input id="s-cardpct" type="number" min="0" step="0.1" data-testid="settings-card-fee-percent" value={form.card_fee_percent ?? 2.9} onChange={set("card_fee_percent")} className="mt-1" />
+          </div>
+          <div>
+            <Label htmlFor="s-cardfixed">Fixed Fee (CAD)</Label>
+            <Input id="s-cardfixed" type="number" min="0" step="0.05" data-testid="settings-card-fee-fixed" value={form.card_fee_fixed ?? 0.3} onChange={set("card_fee_fixed")} className="mt-1" />
+          </div>
+        </div>
+        <p className="text-xs text-[#6E675F] mt-4" data-testid="card-fee-example">
+          Example: a $100 card order is charged ${(100 + 100 * (parseFloat(form.card_fee_percent) || 0) / 100 + (parseFloat(form.card_fee_fixed) || 0)).toFixed(2)} total.
+        </p>
       </div>
 
       <div className="border border-[#DDD7CF] rounded-lg bg-white p-8" data-testid="admin-rewards-settings">

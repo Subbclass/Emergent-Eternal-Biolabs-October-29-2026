@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Package, Truck, Gift } from "lucide-react";
 import api from "../lib/api";
 import { useAuth } from "../context/AuthContext";
@@ -7,7 +7,8 @@ import { StatusBadge } from "../components/StatusBadge";
 import { Seo } from "../components/Seo";
 
 export default function MyOrders() {
-  const { user, loading: authLoading, login } = useAuth();
+  const { user, loading: authLoading } = useAuth();
+  const navigate = useNavigate();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [rewards, setRewards] = useState(null);
@@ -35,8 +36,8 @@ export default function MyOrders() {
     return (
       <div className="relative z-10 max-w-md mx-auto px-6 py-32 text-center">
         <h1 className="font-display text-xl sm:text-2xl uppercase tracking-wide text-[#1A1A1A]">Sign in to view your orders</h1>
-        <button data-testid="orders-signin-button" onClick={login} className="mt-8 bg-[#8C7B6B] text-[#1A1A1A] text-xs tracking-[0.15em] uppercase font-semibold px-10 py-4 rounded-full hover:bg-[#75665A] transition-colors">
-          Sign In with Google
+        <button data-testid="orders-signin-button" onClick={() => navigate("/login?next=/my-orders")} className="mt-8 bg-[#8C7B6B] text-[#1A1A1A] text-xs tracking-[0.15em] uppercase font-semibold px-10 py-4 rounded-full hover:bg-[#75665A] transition-colors">
+          Sign In
         </button>
       </div>
     );

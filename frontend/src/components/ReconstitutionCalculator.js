@@ -1,21 +1,12 @@
-import { useState, useMemo } from "react";
+import { useState } from "react";
 import { Calculator } from "lucide-react";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 
-// Parses a leading number out of a dosage string like "10mg", "5000IU", "1500mg"
-const parseAmount = (dosage) => {
-  const m = (dosage || "").match(/([\d.]+)\s*(mg|mcg|iu|ml)?/i);
-  if (!m) return { value: 5, unit: "mg" };
-  const unit = (m[2] || "mg").toLowerCase();
-  return { value: parseFloat(m[1]) || 5, unit: unit === "iu" ? "mg" : unit };
-};
-
-export const ReconstitutionCalculator = ({ dosage }) => {
-  const seed = useMemo(() => parseAmount(dosage), [dosage]);
-  const [peptideMg, setPeptideMg] = useState(seed.value);
-  const [waterMl, setWaterMl] = useState(2);
-  const [doseMcg, setDoseMcg] = useState(250);
+export const ReconstitutionCalculator = () => {
+  const [peptideMg, setPeptideMg] = useState(0);
+  const [waterMl, setWaterMl] = useState(0);
+  const [doseMcg, setDoseMcg] = useState(0);
 
   const totalMcg = (parseFloat(peptideMg) || 0) * 1000;
   const water = parseFloat(waterMl) || 0;

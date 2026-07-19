@@ -1,6 +1,7 @@
-import { useState, useEffect } from "react";
-import { useParams, Link } from "react-router-dom";
-import { CheckCircle2, Mail, Clock, Truck, MapPin } from "lucide-react";
+import { useState, useEffect, useCallback } from "react";
+import { useParams, useSearchParams, Link, useNavigate } from "react-router-dom";
+import { CheckCircle2, Mail, Clock, Truck, MapPin, CreditCard, AlertTriangle } from "lucide-react";
+import { toast } from "sonner";
 import api from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { StatusBadge } from "../components/StatusBadge";
@@ -8,10 +9,16 @@ import { EtransferSteps } from "../components/EtransferSteps";
 
 export default function OrderConfirmation() {
   const { id } = useParams();
-  const { user, loading: authLoading, login } = useAuth();
+  const [searchParams] = useSearchParams();
+  const sessionId = searchParams.get("session_id");
+  const canceled = searchParams.get("canceled");
+  const { user, loading: authLoading } = useAuth();
+  const navigate = useNavigate();
   const [order, setOrder] = useState(null);
   const [settings, setSettings] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [confirming, setConfirming] = useState(!!sessionId);
+  const [payingNow, setPayingNow] = useState(false);
 
   useEffect(() => {
     if (!user) return;
@@ -20,6 +27,44 @@ export default function OrderConfirmation() {
       .catch(() => {})
       .finally(() => setLoading(false));
   }, [id, user]);
+
+  // Poll Stripe payment status when returning from the hosted checkout
+  useEffect(() => {
+    if (!sessionId || !user) return;
+    let stopped = false;
+    let tries = 0;
+    const tick = async () => {
+      if (stopped) return;
+      tries += 1;
+      try {
+        const { data } = await api.get(`/payments/status/${sessionId}`);
+        if (data.payment_status === "paid") {
+          const { data: o } = await api.get(`/orders/${id}`);
+          if (!stopped) { setOrder(o); setConfirming(false); }
+          return;
+        }
+        if (["failed", "expired"].includes(data.payment_status)) {
+          if (!stopped) setConfirming(false);
+          return;
+        }
+      } catch { /* transient — keep polling */ }
+      if (tries < 15) setTimeout(tick, 2500);
+      else if (!stopped) setConfirming(false);
+    };
+    tick();
+    return () => { stopped = true; };
+  }, [sessionId, user, id]);
+
+  const payNow = useCallback(async () => {
+    setPayingNow(true);
+    try {
+      const { data } = await api.post("/payments/checkout", { order_id: id, origin_url: window.location.origin });
+      window.location.href = data.checkout_url;
+    } catch (e) {
+      toast.error(e.response?.data?.detail || "Could not start the card payment. Please try again.");
+      setPayingNow(false);
+    }
+  }, [id]);
 
   if (authLoading || (user && loading)) {
     return (
@@ -32,9 +77,9 @@ export default function OrderConfirmation() {
     return (
       <div className="relative z-10 max-w-md mx-auto px-6 py-32 text-center">
         <h1 className="font-display text-xl sm:text-2xl uppercase tracking-wide text-[#1A1A1A]">Sign in to view your order</h1>
-        <p className="text-sm text-[#6E675F] mt-3">Use the Google account you placed the order with.</p>
-        <button data-testid="order-signin-button" onClick={login} className="mt-8 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-10 py-4 rounded-full hover:bg-[#75665A] transition-colors">
-          Sign In with Google
+        <p className="text-sm text-[#6E675F] mt-3">Use the account you placed the order with.</p>
+        <button data-testid="order-signin-button" onClick={() => navigate(`/login?next=/order/${id}`)} className="mt-8 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-10 py-4 rounded-full hover:bg-[#75665A] transition-colors">
+          Sign In
         </button>
       </div>
     );
@@ -43,12 +88,15 @@ export default function OrderConfirmation() {
     return <p className="relative z-10 text-center text-[#6E675F] py-40">Order not found.</p>;
   }
 
+  const isCard = order.payment_method === "card";
+  const awaitingCard = order.status === "awaiting_payment";
+
   return (
     <div className="relative z-10 max-w-3xl mx-auto px-6 lg:px-8 py-16">
       <div className="text-center mb-12">
         <CheckCircle2 className="w-14 h-14 text-[#8C7B6B] mx-auto mb-5" />
         <h1 className="font-display text-lg uppercase tracking-wide sm:text-3xl uppercase tracking-wide text-[#1A1A1A]" data-testid="order-confirmation-heading">
-          Order Placed
+          {isCard && order.status === "verified" ? "Payment Received" : "Order Placed"}
         </h1>
         <p className="text-base text-[#6E675F] mt-3">
           Order <strong className="text-[#1A1A1A]" data-testid="order-number">{order.order_number}</strong>
@@ -56,7 +104,49 @@ export default function OrderConfirmation() {
         <div className="mt-4 flex justify-center"><StatusBadge status={order.status} /></div>
       </div>
 
-      {order.status === "pending" && (
+      {awaitingCard && confirming && (
+        <div className="border-2 border-[#8C7B6B] rounded-lg p-8 bg-white mb-10 text-center" data-testid="payment-confirming-box">
+          <div className="w-8 h-8 border-2 border-[#8C7B6B] border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+          <h2 className="font-display text-lg uppercase tracking-wide text-[#1A1A1A]">Confirming Your Payment…</h2>
+          <p className="text-sm text-[#6E675F] mt-2">This usually takes a few seconds. Please don't close this page.</p>
+        </div>
+      )}
+
+      {awaitingCard && !confirming && (
+        <div className="border-2 border-amber-400 rounded-lg p-8 bg-white mb-10" data-testid="awaiting-payment-box">
+          <div className="flex items-center gap-3 mb-4">
+            {canceled ? <AlertTriangle className="w-6 h-6 text-amber-600" /> : <CreditCard className="w-6 h-6 text-[#8C7B6B]" />}
+            <h2 className="font-display text-lg uppercase tracking-wide text-[#1A1A1A]">
+              {canceled ? "Payment Not Completed" : "Complete Your Card Payment"}
+            </h2>
+          </div>
+          <p className="text-sm text-[#6E675F] leading-relaxed">
+            {canceled
+              ? "Your card payment was cancelled — no charge was made. Your order is saved, and you can pay whenever you're ready."
+              : "Your order is saved but not paid yet. Complete the card payment to confirm it."}
+          </p>
+          <button
+            data-testid="pay-now-button"
+            onClick={payNow}
+            disabled={payingNow}
+            className="mt-6 inline-flex items-center gap-2 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-8 py-3.5 rounded-full hover:bg-[#75665A] transition-colors disabled:opacity-60"
+          >
+            <CreditCard className="w-4 h-4" /> {payingNow ? "Redirecting…" : `Pay $${order.total.toFixed(2)} by Card`}
+          </button>
+        </div>
+      )}
+
+      {isCard && order.status === "verified" && (
+        <div className="border-2 border-emerald-300 rounded-lg p-6 bg-emerald-50/50 mb-10 flex items-start gap-3" data-testid="card-paid-box">
+          <CheckCircle2 className="w-6 h-6 text-emerald-700 shrink-0 mt-0.5" />
+          <p className="text-sm text-[#1A1A1A] leading-relaxed">
+            Your card payment of <strong>${order.total.toFixed(2)} CAD</strong> was received and your order is confirmed.
+            We're preparing it for shipment — you'll get an email with tracking once it ships.
+          </p>
+        </div>
+      )}
+
+      {order.status === "pending" && !isCard && (
         <div className="border-2 border-[#8C7B6B] rounded-lg p-8 bg-white mb-10" data-testid="confirmation-etransfer-instructions">
           <div className="flex items-center gap-3 mb-6">
             <Mail className="w-6 h-6 text-[#8C7B6B]" />
@@ -116,7 +206,7 @@ export default function OrderConfirmation() {
           </div>
         ))}
         <div className="border-t border-[#DDD7CF] mt-4 pt-4 space-y-2">
-          {(order.discount_amount > 0 || order.rewards_discount > 0 || (order.coupon_discount || 0) > 0) && (
+          {(order.discount_amount > 0 || order.rewards_discount > 0 || (order.coupon_discount || 0) > 0 || (order.card_fee || 0) > 0) && (
             <div className="flex justify-between text-sm">
               <span className="text-[#6E675F]">Subtotal</span>
               <span className="text-[#1A1A1A]">${(order.subtotal || order.total).toFixed(2)}</span>
@@ -148,6 +238,12 @@ export default function OrderConfirmation() {
               <span className="text-[#2D6A4F] font-medium" data-testid="confirmation-shipping-amount">FREE</span>
             )}
           </div>
+          {(order.card_fee || 0) > 0 && (
+            <div className="flex justify-between text-sm" data-testid="confirmation-card-fee-row">
+              <span className="text-[#6E675F]">Card processing fee</span>
+              <span className="text-[#1A1A1A]" data-testid="confirmation-card-fee-amount">${order.card_fee.toFixed(2)}</span>
+            </div>
+          )}
           <div className="flex justify-between items-center">
             <span className="text-sm font-semibold text-[#1A1A1A]">Total</span>
             <span className="text-xl font-medium text-[#1A1A1A]">${order.total.toFixed(2)} CAD</span>

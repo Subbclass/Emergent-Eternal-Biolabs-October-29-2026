@@ -1,13 +1,12 @@
 import { useState, useEffect, useCallback } from "react";
 import { useParams, Link } from "react-router-dom";
-import { ArrowLeft, Minus, Plus, ShoppingBag, BadgeCheck, FlaskConical, ShieldCheck, FileText, Download } from "lucide-react";
+import { ArrowLeft, Minus, Plus, ShoppingBag, BadgeCheck, FlaskConical, ShieldCheck, FileText, Download, Calculator, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
 import api from "../lib/api";
 import { useCart } from "../context/CartContext";
 import { StarRating } from "../components/StarRating";
 import { Seo } from "../components/Seo";
 import { NotifyMe } from "../components/NotifyMe";
-import { ReconstitutionCalculator } from "../components/ReconstitutionCalculator";
 import { ProductReviews } from "../components/ProductReviews";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 
@@ -25,7 +24,6 @@ export default function ProductDetail() {
   const [product, setProduct] = useState(null);
   const [qty, setQty] = useState(1);
   const [loading, setLoading] = useState(true);
-  const [showLab, setShowLab] = useState(false);
   const { addItem, tiers } = useCart();
 
   const loadProduct = useCallback(() => {
@@ -49,7 +47,6 @@ export default function ProductDetail() {
   }
 
   const hasLab = !!product.lab_result_url;
-  const activeImage = showLab && hasLab ? product.lab_result_url : product.image_url;
   const paragraphs = (product.long_description || product.description || "").split(/\n\n+/).filter(Boolean);
   const hasCoa = product.purity || product.lot_number || product.coa_lab || product.coa_file_url;
 
@@ -91,19 +88,19 @@ export default function ProductDetail() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-20">
         <div>
           <div className="relative bg-white rounded-lg overflow-hidden aspect-square">
-            <img src={activeImage} alt={showLab ? `${product.name} lab results` : product.name} className={`w-full h-full ${showLab ? "object-contain bg-white" : "object-cover"}`} data-testid="product-detail-image" />
+            <img src={product.image_url} alt={product.name} className="w-full h-full object-cover" data-testid="product-detail-image" />
             <span className="absolute top-4 right-4 inline-flex items-center gap-1 bg-white/90 backdrop-blur text-[#2D6A4F] text-[11px] tracking-[0.12em] uppercase font-semibold px-3 py-1.5 rounded-full border border-[#DDD7CF]" data-testid="product-detail-lab-certified">
               <BadgeCheck className="w-3.5 h-3.5" /> Lab Certified
             </span>
           </div>
           {hasLab ? (
-            <button
-              data-testid="see-lab-results-button"
-              onClick={() => setShowLab((v) => !v)}
+            <Link
+              to="/lab-results"
+              data-testid="see-lab-results-link"
               className="mt-4 w-full inline-flex items-center justify-center gap-2 border border-[#8C7B6B] text-[#8C7B6B] text-xs tracking-[0.15em] uppercase font-semibold px-6 py-3 rounded-full hover:bg-[#8C7B6B] hover:text-white transition-colors duration-300"
             >
-              <FlaskConical className="w-4 h-4" /> {showLab ? "View Product Photo" : "See Lab Results"}
-            </button>
+              <FlaskConical className="w-4 h-4" /> View Lab Results
+            </Link>
           ) : (
             <p className="mt-4 text-center text-xs tracking-[0.15em] uppercase text-[#6E675F]" data-testid="lab-results-pending">
               Lab results available on request
@@ -176,6 +173,14 @@ export default function ProductDetail() {
             </div>
           )}
 
+          <Link
+            to="/calculator"
+            data-testid="calculator-page-link"
+            className="mt-6 inline-flex items-center gap-2 text-xs tracking-[0.15em] uppercase font-semibold text-[#8C7B6B] hover:text-[#75665A] transition-colors"
+          >
+            <Calculator className="w-4 h-4" /> Reconstitution Calculator <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+
           {/* COA quick panel */}
           {hasCoa && (
             <div className="mt-8 border border-[#DDD7CF] rounded-lg bg-white p-5" data-testid="coa-panel">
@@ -199,13 +204,12 @@ export default function ProductDetail() {
         </div>
       </div>
 
-      {/* Detail tabs: description / references / calculator */}
+      {/* Detail tabs: description / references */}
       <div className="mt-16 max-w-4xl">
         <Tabs defaultValue="details">
           <TabsList className="mb-6">
             <TabsTrigger value="details" data-testid="tab-details">Details</TabsTrigger>
             <TabsTrigger value="research" data-testid="tab-research">Research & References</TabsTrigger>
-            <TabsTrigger value="calculator" data-testid="tab-calculator">Reconstitution</TabsTrigger>
           </TabsList>
 
           <TabsContent value="details">
@@ -239,10 +243,6 @@ export default function ProductDetail() {
             ) : (
               <p className="text-sm text-[#6E675F]">References available on request.</p>
             )}
-          </TabsContent>
-
-          <TabsContent value="calculator">
-            <ReconstitutionCalculator dosage={product.dosage} />
           </TabsContent>
         </Tabs>
       </div>

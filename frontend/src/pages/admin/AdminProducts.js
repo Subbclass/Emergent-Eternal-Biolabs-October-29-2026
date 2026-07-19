@@ -353,12 +353,6 @@ export const AdminProducts = () => {
               </div>
             </div>
 
-            <div>
-              <Label>Lab Result Image (shown via "See Lab Results")</Label>
-              <div className="mt-1">
-                <ImageUploader value={form.lab_result_url} onChange={(url) => setForm((f) => ({ ...f, lab_result_url: url }))} testid="product-form-lab-upload" label="Lab result" />
-              </div>
-            </div>
             <div className="border-t border-[#DDD7CF] pt-4" data-testid="product-volume-tiers">
               <p className="text-xs tracking-[0.15em] uppercase font-semibold text-[#8C7B6B] mb-1">Volume Discounts (This Product)</p>
               <p className="text-xs text-[#6E675F] mb-3">Leave empty to use the store-default tiers from Settings. Adding tiers here overrides the default for this product only.</p>

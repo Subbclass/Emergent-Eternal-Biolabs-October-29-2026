@@ -1,5 +1,6 @@
 const STYLES = {
   pending: "bg-[#EAE5DE] text-[#6B5D50] border-[#8C7B6B]",
+  awaiting_payment: "bg-amber-50 text-amber-800 border-amber-300",
   verified: "bg-emerald-50 text-emerald-800 border-emerald-300",
   shipped: "bg-blue-50 text-blue-800 border-blue-300",
   completed: "bg-[#EFEBE6] text-[#1A1A1A] border-[#DDD7CF]",
@@ -8,6 +9,7 @@ const STYLES = {
 
 const LABELS = {
   pending: "Pending Payment",
+  awaiting_payment: "Awaiting Card Payment",
   verified: "Payment Verified",
   shipped: "Shipped",
   completed: "Completed",

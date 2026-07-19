@@ -14,9 +14,14 @@ from pydantic import BaseModel, Field
 from typing import List, Optional
 from datetime import datetime, timezone, timedelta
 from emails import send_order_email, send_stock_alert_email
+import bcrypt
+import stripe
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
+
+stripe.api_key = os.environ.get("STRIPE_SECRET_KEY") or "sk_test_emergent"
+STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -218,6 +223,8 @@ class StoreSettings(BaseModel):
     rewards_enabled: bool = True
     rewards_earn_rate: float = 1.0
     rewards_redeem_rate: float = 100.0
+    card_fee_percent: float = 2.9
+    card_fee_fixed: float = 0.30
 
 class SiteModeUpdate(BaseModel):
     under_construction: bool
@@ -241,6 +248,7 @@ class OrderCreate(BaseModel):
     shipping_address: ShippingAddress
     redeem_points: bool = False
     coupon_code: Optional[str] = None
+    payment_method: str = "etransfer"
     turnstile_token: Optional[str] = None
     elapsed_ms: Optional[int] = None
     company: Optional[str] = ""  # honeypot: must stay empty
@@ -269,6 +277,9 @@ class Order(BaseModel):
     coupon_code: Optional[str] = None
     coupon_discount: float = 0.0
     shipping_fee: float = 0.0
+    payment_method: str = "etransfer"
+    card_fee: float = 0.0
+    stripe_session_id: Optional[str] = None
     total: float
     status: str = "pending"
     created_at: str
@@ -397,6 +408,139 @@ async def logout(request: Request, response: Response):
         await db.user_sessions.delete_one({"session_token": token})
     response.delete_cookie("session_token", path="/", samesite="none", secure=True)
     return {"message": "Logged out"}
+
+
+# ---------- Email/password auth ----------
+PASSWORD_MIN_LEN = 8
+LOGIN_MAX_ATTEMPTS = 5
+LOGIN_LOCKOUT_MINUTES = 15
+
+class RegisterIn(BaseModel):
+    name: str
+    email: str
+    password: str
+
+class LoginIn(BaseModel):
+    email: str
+    password: str
+
+def hash_password(password: str) -> str:
+    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+
+def verify_password(plain: str, hashed: str) -> bool:
+    try:
+        return bcrypt.checkpw(plain.encode("utf-8"), hashed.encode("utf-8"))
+    except ValueError:
+        return False
+
+def _env_role_flags(email: str) -> tuple[bool, bool, bool]:
+    is_general = email in GENERAL_ADMIN_EMAILS
+    is_super = email in SUPER_ADMIN_EMAILS or is_general
+    is_admin = email in ADMIN_EMAILS or is_super
+    return is_admin, is_super, is_general
+
+async def _issue_session(user_id: str, response: Response) -> str:
+    token = secrets.token_urlsafe(32)
+    await db.user_sessions.insert_one({
+        "user_id": user_id, "session_token": token,
+        "expires_at": (datetime.now(timezone.utc) + timedelta(days=7)).isoformat(),
+        "created_at": datetime.now(timezone.utc).isoformat()
+    })
+    response.set_cookie(
+        key="session_token", value=token, httponly=True,
+        secure=True, samesite="none", path="/", max_age=7 * 24 * 3600
+    )
+    return token
+
+def _user_payload(u: dict) -> dict:
+    return {"user_id": u["user_id"], "email": u["email"], "name": u.get("name", ""),
+            "picture": u.get("picture"), "is_admin": bool(u.get("is_admin")),
+            "is_super_admin": bool(u.get("is_super_admin")),
+            "is_general_admin": bool(u.get("is_general_admin")),
+            "points": int(u.get("points") or 0)}
+
+def _client_ip(request: Request) -> str:
+    fwd = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    return fwd or (request.client.host if request.client else "unknown")
+
+async def _check_login_lockout(identifier: str) -> None:
+    doc = await db.login_attempts.find_one({"identifier": identifier}, {"_id": 0})
+    locked_until = (doc or {}).get("locked_until")
+    if not locked_until:
+        return
+    until = datetime.fromisoformat(locked_until)
+    now = datetime.now(timezone.utc)
+    if until > now:
+        mins = int((until - now).total_seconds() // 60) + 1
+        raise HTTPException(status_code=429, detail=f"Too many failed attempts. Try again in {mins} minute(s).")
+
+async def _record_login_failure(identifier: str) -> None:
+    now = datetime.now(timezone.utc)
+    doc = await db.login_attempts.find_one({"identifier": identifier}, {"_id": 0})
+    count = (doc or {}).get("count", 0) + 1
+    update = {"identifier": identifier, "count": count, "updated_at": now.isoformat()}
+    if count >= LOGIN_MAX_ATTEMPTS:
+        update["locked_until"] = (now + timedelta(minutes=LOGIN_LOCKOUT_MINUTES)).isoformat()
+        update["count"] = 0
+    await db.login_attempts.update_one({"identifier": identifier}, {"$set": update}, upsert=True)
+
+@api_router.post("/auth/register")
+async def register_with_password(body: RegisterIn, response: Response) -> dict:
+    email = body.email.strip().lower()
+    name = body.name.strip()
+    if not EMAIL_RE.match(email):
+        raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+    if not name:
+        raise HTTPException(status_code=400, detail="Please enter your name.")
+    if len(body.password) < PASSWORD_MIN_LEN:
+        raise HTTPException(status_code=400, detail=f"Password must be at least {PASSWORD_MIN_LEN} characters.")
+    existing = await db.users.find_one({"email": email}, {"_id": 0})
+    if existing:
+        if existing.get("is_blocked"):
+            raise HTTPException(status_code=403, detail="This account has been blocked. Contact support if you believe this is a mistake.")
+        if existing.get("password_hash"):
+            raise HTTPException(status_code=400, detail="An account with this email already exists. Please sign in.")
+        # Google account with the same email: link by adding a password
+        await db.users.update_one({"user_id": existing["user_id"]},
+                                  {"$set": {"password_hash": hash_password(body.password)}})
+        user = await db.users.find_one({"user_id": existing["user_id"]}, {"_id": 0})
+    else:
+        is_admin, is_super, is_general = _env_role_flags(email)
+        user = {"user_id": f"user_{uuid.uuid4().hex[:12]}", "email": email, "name": name,
+                "picture": None, "is_admin": is_admin, "is_super_admin": is_super,
+                "is_general_admin": is_general, "is_blocked": False, "points": 0,
+                "password_hash": hash_password(body.password),
+                "created_at": datetime.now(timezone.utc).isoformat()}
+        await db.users.insert_one(dict(user))
+    await _issue_session(user["user_id"], response)
+    return _user_payload(user)
+
+@api_router.post("/auth/login")
+async def login_with_password(body: LoginIn, request: Request, response: Response) -> dict:
+    email = body.email.strip().lower()
+    identifier = f"{_client_ip(request)}:{email}"
+    await _check_login_lockout(identifier)
+    user = await db.users.find_one({"email": email}, {"_id": 0})
+    if not user:
+        await _record_login_failure(identifier)
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+    if user.get("is_blocked"):
+        raise HTTPException(status_code=403, detail="This account has been blocked. Contact support if you believe this is a mistake.")
+    if not user.get("password_hash"):
+        raise HTTPException(status_code=400, detail="This account was created with Google sign-in. Use 'Continue with Google', or add a password via Create Account.")
+    if not verify_password(body.password, user["password_hash"]):
+        await _record_login_failure(identifier)
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+    await db.login_attempts.delete_one({"identifier": identifier})
+    is_admin, is_super, is_general = _env_role_flags(email)
+    flags = {"is_admin": bool(user.get("is_admin")) or is_admin,
+             "is_super_admin": bool(user.get("is_super_admin")) or is_super,
+             "is_general_admin": bool(user.get("is_general_admin")) or is_general}
+    if any(flags[k] != bool(user.get(k)) for k in flags):
+        await db.users.update_one({"user_id": user["user_id"]}, {"$set": flags})
+        user.update(flags)
+    await _issue_session(user["user_id"], response)
+    return _user_payload(user)
 
 
 # ---------- Products ----------
@@ -561,6 +705,57 @@ async def delete_product(product_id: str, admin: User = Depends(require_admin)):
     return {"message": "Deleted"}
 
 
+# ---------- Lab results ----------
+LAB_RESULT_EXTS = {"pdf", "png", "jpg", "jpeg", "webp"}
+
+@api_router.get("/lab-results")
+async def list_lab_results() -> list:
+    docs = await db.products.find(
+        {"lab_result_url": {"$nin": [None, ""]}},
+        {"_id": 0, "id": 1, "name": 1, "dosage": 1, "category": 1, "image_url": 1,
+         "lab_result_url": 1, "purity": 1, "lot_number": 1, "coa_test_date": 1, "coa_lab": 1}
+    ).sort("name", 1).to_list(500)
+    return docs
+
+
+@api_router.post("/admin/products/{product_id}/lab-result")
+async def upload_lab_result(product_id: str, file: UploadFile = File(...), admin: User = Depends(require_admin)) -> dict:
+    prod = await db.products.find_one({"id": product_id}, {"_id": 0, "id": 1})
+    if not prod:
+        raise HTTPException(status_code=404, detail="Product not found")
+    ext = file.filename.split(".")[-1].lower() if "." in (file.filename or "") else ""
+    if ext not in LAB_RESULT_EXTS:
+        raise HTTPException(status_code=400, detail="Lab results must be PDF or image files (pdf, png, jpg, webp)")
+    data = await file.read()
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="File too large (max 10MB)")
+    path = f"{APP_NAME}/lab-results/{product_id}.{ext}"
+    content_type = MIME_TYPES.get(ext, "application/octet-stream")
+    try:
+        result = await asyncio.to_thread(put_object, path, data, content_type)
+    except Exception as e:
+        logger.error(f"Lab result upload failed: {e}")
+        raise HTTPException(status_code=502, detail="Upload failed")
+    now = datetime.now(timezone.utc).isoformat()
+    await db.files.update_one(
+        {"storage_path": path},
+        {"$set": {"original_filename": file.filename, "content_type": content_type,
+                  "size": result.get("size", len(data)), "is_deleted": False, "updated_at": now},
+         "$setOnInsert": {"id": str(uuid.uuid4()), "created_at": now}},
+        upsert=True)
+    url = f"/api/files/{path}?v={int(_time.time())}"
+    await db.products.update_one({"id": product_id}, {"$set": {"lab_result_url": url}})
+    return {"lab_result_url": url}
+
+
+@api_router.delete("/admin/products/{product_id}/lab-result")
+async def remove_lab_result(product_id: str, admin: User = Depends(require_admin)) -> dict:
+    result = await db.products.update_one({"id": product_id}, {"$set": {"lab_result_url": None}})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Product not found")
+    return {"removed": True}
+
+
 # ---------- File upload / serving ----------
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
@@ -645,11 +840,14 @@ async def get_settings() -> StoreSettings:
 @api_router.put("/admin/settings", response_model=StoreSettings)
 async def update_settings(body: StoreSettings, admin: User = Depends(require_admin)) -> StoreSettings:
     current = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or DEFAULT_SETTINGS
-    if body.etransfer_email.strip() != current.get("etransfer_email", "").strip() and not admin.is_super_admin:
-        raise HTTPException(status_code=403, detail="Only a super admin can change the e-transfer email.")
     body.etransfer_steps = [s.strip() for s in body.etransfer_steps if s.strip()]
     if not body.etransfer_steps:
         body.etransfer_steps = list(DEFAULT_ETRANSFER_STEPS)
+    if not admin.is_super_admin:
+        current_model = StoreSettings(**{k: v for k, v in current.items() if k != "key"})
+        for field in ("etransfer_email", "etransfer_name", "instructions", "etransfer_steps"):
+            if getattr(body, field) != getattr(current_model, field):
+                raise HTTPException(status_code=403, detail="Only a super admin can change e-transfer settings.")
     await db.settings.update_one({"key": "store_settings"}, {"$set": body.model_dump()}, upsert=True)
     return body
 
@@ -881,6 +1079,13 @@ async def shipping_for(merch_total: float) -> float:
     return 0.0 if merch_total >= threshold else fee
 
 
+async def card_fee_for(pre_fee_total: float) -> float:
+    sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
+    pct = float(sdoc.get("card_fee_percent", 2.9))
+    fixed = float(sdoc.get("card_fee_fixed", 0.30))
+    return round(pre_fee_total * pct / 100 + fixed, 2)
+
+
 POSTAL_RE = re.compile(r"^[A-Za-z]\d[A-Za-z][ -]?\d[A-Za-z]\d$")
 
 def validate_shipping_address(sa: ShippingAddress) -> ShippingAddress:
@@ -921,6 +1126,8 @@ async def _resolve_rewards(user: User, redeem_points: bool, cap: float) -> tuple
 @api_router.post("/orders", response_model=Order)
 async def create_order(body: OrderCreate, request: Request, user: User = Depends(get_current_user)) -> Order:
     await enforce_order_guards(body, request, user)
+    if body.payment_method not in ("etransfer", "card"):
+        raise HTTPException(status_code=400, detail="Invalid payment method")
     shipping_address = validate_shipping_address(body.shipping_address)
     items, subtotal, discount_amount = await build_order_items(body.items)
     merch_total = round(subtotal - discount_amount, 2)
@@ -928,6 +1135,8 @@ async def create_order(body: OrderCreate, request: Request, user: User = Depends
     after_coupon = round(merch_total - coupon_discount, 2)
     rewards_discount, points_used = await _resolve_rewards(user, body.redeem_points, after_coupon)
     shipping = await shipping_for(merch_total)
+    pre_fee_total = round(after_coupon - rewards_discount + shipping, 2)
+    card_fee = await card_fee_for(pre_fee_total) if body.payment_method == "card" else 0.0
     if coupon:
         await claim_coupon_use(coupon)
     order = Order(
@@ -939,7 +1148,9 @@ async def create_order(body: OrderCreate, request: Request, user: User = Depends
         rewards_discount=rewards_discount, rewards_points_used=points_used,
         coupon_code=coupon["code"] if coupon else None, coupon_discount=coupon_discount,
         shipping_fee=shipping,
-        total=round(after_coupon - rewards_discount + shipping, 2), status="pending",
+        payment_method=body.payment_method, card_fee=card_fee,
+        total=round(pre_fee_total + card_fee, 2),
+        status="awaiting_payment" if body.payment_method == "card" else "pending",
         shipping_address=shipping_address,
         created_at=datetime.now(timezone.utc).isoformat()
     )
@@ -947,8 +1158,9 @@ async def create_order(body: OrderCreate, request: Request, user: User = Depends
     if points_used:
         await db.users.update_one({"user_id": user.user_id}, {"$inc": {"points": -points_used}})
     _last_order_at[user.user_id] = _time.time()
-    sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
-    send_order_email("placed", order.model_dump(), sdoc, _base_url_from(request))
+    if body.payment_method == "etransfer":
+        sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
+        send_order_email("placed", order.model_dump(), sdoc, _base_url_from(request))
     return order
 
 @api_router.get("/orders/my", response_model=List[Order])
@@ -1020,7 +1232,7 @@ async def _apply_cancellation(existing: dict, update: dict, prev: str) -> None:
                                   {"$inc": {"points": int(existing["rewards_points_used"])}})
 
 
-VALID_ORDER_STATUSES = ("pending", "verified", "shipped", "completed", "cancelled")
+VALID_ORDER_STATUSES = ("pending", "awaiting_payment", "verified", "shipped", "completed", "cancelled")
 
 
 async def _apply_status_transition(existing: dict, update: dict, new_status: str, prev: str) -> None:
@@ -1093,6 +1305,125 @@ async def bulk_delete_orders(body: BulkDeleteOrders, su: User = Depends(require_
             await _reverse_and_delete_order(existing)
             deleted += 1
     return {"deleted": deleted}
+
+
+# ---------- Card payments (Stripe) ----------
+class PaymentCheckoutIn(BaseModel):
+    order_id: str
+    origin_url: str
+
+
+def _create_stripe_session(order: dict, origin_url: str):
+    amount_cents = int(round(order["total"] * 100))
+    return stripe.checkout.Session.create(
+        line_items=[{"price_data": {
+            "currency": "cad",
+            "product_data": {"name": f"Eternal Biolabs — Order {order['order_number']}"},
+            "unit_amount": amount_cents,
+        }, "quantity": 1}],
+        mode="payment",
+        success_url=f"{origin_url}/order/{order['id']}?session_id={{CHECKOUT_SESSION_ID}}",
+        cancel_url=f"{origin_url}/order/{order['id']}?canceled=1",
+        metadata={"order_id": order["id"], "order_number": order["order_number"], "user_id": order["user_id"]},
+    )
+
+
+@api_router.post("/payments/checkout")
+async def create_payment_checkout(body: PaymentCheckoutIn, user: User = Depends(get_current_user)) -> dict:
+    order = await db.orders.find_one({"id": body.order_id}, {"_id": 0})
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+    if order["user_id"] != user.user_id:
+        raise HTTPException(status_code=403, detail="Access denied")
+    if order.get("status") != "awaiting_payment":
+        raise HTTPException(status_code=400, detail="This order is not awaiting card payment.")
+    try:
+        session = await asyncio.to_thread(_create_stripe_session, order, body.origin_url.rstrip("/"))
+    except Exception as e:
+        logger.error(f"Stripe session create failed for {order['order_number']}: {e}")
+        raise HTTPException(status_code=502, detail="Could not start card payment. Please try again.")
+    now = datetime.now(timezone.utc).isoformat()
+    await db.payment_transactions.insert_one({
+        "session_id": session.id, "order_id": order["id"], "user_id": order["user_id"],
+        "amount": order["total"], "currency": "cad",
+        "status": "initiated", "payment_status": "pending",
+        "created_at": now, "updated_at": now})
+    await db.orders.update_one({"id": order["id"]}, {"$set": {"stripe_session_id": session.id}})
+    return {"checkout_url": session.url, "session_id": session.id}
+
+
+async def _mark_paid(session_id: str, extra: Optional[dict] = None) -> bool:
+    """Idempotent paid-flip on the transaction; only the winning caller gets True."""
+    update = {"status": "completed", "payment_status": "paid",
+              "updated_at": datetime.now(timezone.utc).isoformat()}
+    if extra:
+        update.update(extra)
+    result = await db.payment_transactions.update_one(
+        {"session_id": session_id, "payment_status": {"$ne": "paid"}}, {"$set": update})
+    return result.modified_count > 0
+
+
+async def _fulfill_card_order(session_id: str, base_url: str = "") -> None:
+    """Auto-verify a paid card order: decrement stock, award points, email the customer."""
+    tx = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
+    if not tx:
+        return
+    order = await db.orders.find_one({"id": tx["order_id"]}, {"_id": 0})
+    if not order or order.get("status") != "awaiting_payment":
+        return
+    update = {"status": "verified"}
+    await _apply_verification(order, update)
+    await db.orders.update_one({"id": order["id"]}, {"$set": update})
+    doc = await db.orders.find_one({"id": order["id"]}, {"_id": 0})
+    sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
+    send_order_email("verified", doc, sdoc, base_url)
+    logger.info(f"Card payment fulfilled for order {order['order_number']}")
+
+
+@api_router.get("/payments/status/{session_id}")
+async def payment_status(session_id: str, request: Request) -> dict:
+    tx = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
+    if not tx:
+        raise HTTPException(status_code=404, detail="Transaction not found")
+    if tx.get("payment_status") != "paid":
+        # Webhook fallback: ask Stripe directly while still pending
+        try:
+            s = await asyncio.to_thread(stripe.checkout.Session.retrieve, session_id)
+            if s.payment_status == "paid" or s.status == "complete":
+                if await _mark_paid(session_id, {"stripe_payment_intent_id": s.payment_intent}):
+                    await _fulfill_card_order(session_id, _base_url_from(request))
+                tx = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
+        except Exception as e:
+            logger.warning(f"Stripe status poll failed for {session_id}: {e}")
+    return {"session_id": tx["session_id"], "status": tx["status"],
+            "payment_status": tx["payment_status"], "order_id": tx.get("order_id")}
+
+
+@api_router.post("/stripe/webhook")
+async def stripe_webhook(request: Request) -> dict:
+    payload = await request.body()
+    sig = request.headers.get("stripe-signature", "")
+    try:
+        event = await asyncio.to_thread(stripe.Webhook.construct_event, payload, sig, STRIPE_WEBHOOK_SECRET)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid signature")
+    obj, event_type = event["data"]["object"], event["type"]
+    session_id = obj.get("id")
+    now = datetime.now(timezone.utc).isoformat()
+    if event_type == "checkout.session.completed" and obj.get("payment_status") == "paid":
+        if await _mark_paid(session_id, {"stripe_payment_intent_id": obj.get("payment_intent")}):
+            await _fulfill_card_order(session_id, _base_url_from(request))
+    elif event_type == "checkout.session.async_payment_succeeded":
+        if await _mark_paid(session_id):
+            await _fulfill_card_order(session_id, _base_url_from(request))
+    elif event_type == "checkout.session.async_payment_failed":
+        await db.payment_transactions.update_one({"session_id": session_id},
+            {"$set": {"status": "failed", "payment_status": "failed", "updated_at": now}})
+    elif event_type == "checkout.session.expired":
+        await db.payment_transactions.update_one(
+            {"session_id": session_id, "payment_status": {"$ne": "paid"}},
+            {"$set": {"status": "expired", "payment_status": "expired", "updated_at": now}})
+    return {"status": "ok"}
 
 
 # ---------- Users (admin) ----------
@@ -1394,6 +1725,8 @@ DEFAULT_SETTINGS = {
     "rewards_enabled": True,
     "rewards_earn_rate": 1.0,
     "rewards_redeem_rate": 100.0,
+    "card_fee_percent": 2.9,
+    "card_fee_fixed": 0.30,
 }
 
 BEST_SELLERS = {
@@ -1409,6 +1742,12 @@ async def seed_data() -> None:
         logger.info("Storage initialized")
     except Exception as e:
         logger.error(f"Storage init failed: {e}")
+    try:
+        await db.users.create_index("email", unique=True)
+        await db.login_attempts.create_index("identifier")
+        await db.payment_transactions.create_index("session_id")
+    except Exception as e:
+        logger.error(f"Index creation failed: {e}")
     if await db.products.count_documents({}) == 0:
         docs = []
         for i, (name, cat, dosage, price, desc) in enumerate(SEED_PRODUCTS):

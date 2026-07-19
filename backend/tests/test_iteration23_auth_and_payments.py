@@ -1,0 +1,419 @@
+"""Iteration 23 tests: email/password auth (register/login/lockout/link),
+   card-payment order flow (card_fee + awaiting_payment status + stock guard),
+   Stripe checkout session creation + status poll + auth guards,
+   lab-results public listing, admin settings guard for e-transfer fields.
+
+   All tests are idempotent and clean up their own data via TEST_ prefixes.
+"""
+from __future__ import annotations
+
+import os
+import uuid
+from datetime import datetime, timedelta, timezone
+
+import pymongo
+import pytest
+import requests
+from dotenv import load_dotenv
+
+load_dotenv("/app/backend/.env")
+
+BASE_URL = os.environ["REACT_APP_BACKEND_URL"].rstrip("/") if os.environ.get("REACT_APP_BACKEND_URL") else None
+if not BASE_URL:
+    # Fallback to frontend .env (source of truth for the preview URL)
+    import re
+    with open("/app/frontend/.env") as fh:
+        m = re.search(r"REACT_APP_BACKEND_URL=(\S+)", fh.read())
+    BASE_URL = m.group(1).rstrip("/") if m else ""
+assert BASE_URL, "REACT_APP_BACKEND_URL missing"
+API = f"{BASE_URL}/api"
+
+BUYER_TOKEN = os.environ["TEST_BUYER_SESSION_TOKEN"]
+ADMIN_TOKEN = os.environ["TEST_ADMIN_SESSION_TOKEN"]
+GENERAL_TOKEN = os.environ["TEST_GENERAL_SESSION_TOKEN"]
+PASSWORD_ACCOUNT_EMAIL = "password.tester@example.com"
+PASSWORD_ACCOUNT_PW = "TestPass123!"
+
+
+# ---------- Shared fixtures / helpers ----------
+def _db():
+    return pymongo.MongoClient(os.environ["MONGO_URL"])[os.environ["DB_NAME"]]
+
+
+def _iso(days: int = 0) -> str:
+    return (datetime.now(timezone.utc) + timedelta(days=days)).isoformat()
+
+
+@pytest.fixture(scope="module")
+def db():
+    return _db()
+
+
+@pytest.fixture(scope="module", autouse=True)
+def ensure_password_tester(db):
+    """Guarantee the password.tester account exists with the known password before running."""
+    r = requests.post(f"{API}/auth/login",
+                      json={"email": PASSWORD_ACCOUNT_EMAIL, "password": PASSWORD_ACCOUNT_PW},
+                      timeout=15)
+    if r.status_code == 200:
+        return
+    # Otherwise (re)create by wiping and registering
+    db.users.delete_one({"email": PASSWORD_ACCOUNT_EMAIL})
+    db.login_attempts.delete_many({"identifier": {"$regex": PASSWORD_ACCOUNT_EMAIL}})
+    r = requests.post(f"{API}/auth/register",
+                      json={"name": "Password Tester", "email": PASSWORD_ACCOUNT_EMAIL,
+                            "password": PASSWORD_ACCOUNT_PW}, timeout=15)
+    assert r.status_code == 200, r.text
+
+
+@pytest.fixture
+def clear_lockouts(db):
+    """Wipe login_attempts for the affected identifiers before/after brute-force tests."""
+    yield
+    db.login_attempts.delete_many({})
+
+
+# =====================================================================
+# 1) Email/password auth
+# =====================================================================
+class TestPasswordAuth:
+    def test_login_success_sets_cookie_and_returns_user(self):
+        s = requests.Session()
+        r = s.post(f"{API}/auth/login",
+                   json={"email": PASSWORD_ACCOUNT_EMAIL, "password": PASSWORD_ACCOUNT_PW}, timeout=15)
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["email"] == PASSWORD_ACCOUNT_EMAIL
+        assert "user_id" in body and body["user_id"]
+        assert "session_token" in s.cookies, f"Cookie missing: {dict(s.cookies)}"
+        # Cookie-based /auth/me works
+        me = s.get(f"{API}/auth/me", timeout=15)
+        assert me.status_code == 200
+        assert me.json()["email"] == PASSWORD_ACCOUNT_EMAIL
+
+    def test_login_wrong_password_401(self, clear_lockouts):
+        r = requests.post(f"{API}/auth/login",
+                          json={"email": PASSWORD_ACCOUNT_EMAIL, "password": "WrongPass999!"}, timeout=15)
+        assert r.status_code == 401
+        assert "Invalid" in r.json()["detail"]
+
+    def test_login_google_only_account_returns_400_with_google_hint(self):
+        r = requests.post(f"{API}/auth/login",
+                          json={"email": "buyer.tester@example.com", "password": "AnyPass123!"}, timeout=15)
+        assert r.status_code == 400
+        assert "google" in r.json()["detail"].lower()
+
+    def test_register_duplicate_email_returns_400(self):
+        r = requests.post(f"{API}/auth/register",
+                          json={"name": "Dup", "email": PASSWORD_ACCOUNT_EMAIL,
+                                "password": PASSWORD_ACCOUNT_PW}, timeout=15)
+        assert r.status_code == 400
+        assert "already exists" in r.json()["detail"].lower() or "sign in" in r.json()["detail"].lower()
+
+    def test_register_short_password_returns_400(self):
+        email = f"test_shorty_{uuid.uuid4().hex[:6]}@example.com"
+        r = requests.post(f"{API}/auth/register",
+                          json={"name": "Shorty",
+                                "email": email,
+                                "password": "abc123"}, timeout=15)
+        assert r.status_code == 400
+        assert "8" in r.json()["detail"] or "at least" in r.json()["detail"].lower()
+
+    def test_register_new_account_logs_in(self, db):
+        email = f"test_new_{uuid.uuid4().hex[:8]}@example.com"
+        s = requests.Session()
+        r = s.post(f"{API}/auth/register",
+                   json={"name": "New Tester", "email": email, "password": "GoodPass123!"}, timeout=15)
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["email"] == email
+        assert "session_token" in s.cookies
+        me = s.get(f"{API}/auth/me", timeout=15)
+        assert me.status_code == 200 and me.json()["email"] == email
+        # Cleanup
+        db.users.delete_one({"email": email})
+        db.user_sessions.delete_many({"session_token": s.cookies.get("session_token")})
+
+    def test_register_links_password_to_existing_google_account(self, db):
+        """Google-style user (no password_hash) + POST /auth/register with same email
+           should add password_hash and preserve user_id + points."""
+        email = f"test_link_{uuid.uuid4().hex[:8]}@example.com"
+        uid = f"google_link_{uuid.uuid4().hex[:8]}"
+        db.users.insert_one({
+            "user_id": uid, "email": email, "name": "Google User", "picture": None,
+            "is_admin": False, "is_super_admin": False, "is_general_admin": False,
+            "is_blocked": False, "points": 250, "created_at": _iso(),
+        })
+        try:
+            r = requests.post(f"{API}/auth/register",
+                              json={"name": "Google Linked", "email": email,
+                                    "password": "LinkedPass123!"}, timeout=15)
+            assert r.status_code == 200, r.text
+            body = r.json()
+            assert body["user_id"] == uid, "user_id must be preserved on link"
+            assert body["points"] == 250, "points must be preserved on link"
+            doc = db.users.find_one({"user_id": uid})
+            assert doc.get("password_hash", "").startswith("$2b$"), \
+                f"password_hash not bcrypt: {doc.get('password_hash', '')[:20]}"
+            # Now login with password works
+            r2 = requests.post(f"{API}/auth/login",
+                               json={"email": email, "password": "LinkedPass123!"}, timeout=15)
+            assert r2.status_code == 200
+        finally:
+            db.users.delete_one({"user_id": uid})
+            db.user_sessions.delete_many({"user_id": uid})
+
+    def test_brute_force_lockout_after_five_failures(self, db, clear_lockouts):
+        email = f"TEST_lock_{uuid.uuid4().hex[:8]}@example.com"
+        # Seed a user with a known password
+        r = requests.post(f"{API}/auth/register",
+                          json={"name": "Lock Tester", "email": email,
+                                "password": "GoodPass123!"}, timeout=15)
+        assert r.status_code == 200
+        try:
+            # Wipe any lockout state established by register+login above
+            db.login_attempts.delete_many({"identifier": {"$regex": email.replace(".", r"\.")}})
+            statuses = []
+            for _ in range(5):
+                rr = requests.post(f"{API}/auth/login",
+                                   json={"email": email, "password": "BadPass!"}, timeout=15)
+                statuses.append(rr.status_code)
+            assert all(s == 401 for s in statuses), f"Expected 5x 401s, got {statuses}"
+            r6 = requests.post(f"{API}/auth/login",
+                               json={"email": email, "password": "BadPass!"}, timeout=15)
+            assert r6.status_code == 429, f"Expected lockout 429 on 6th, got {r6.status_code} {r6.text}"
+            assert "minute" in r6.json()["detail"].lower()
+            # Even correct password is now locked out
+            rok = requests.post(f"{API}/auth/login",
+                                json={"email": email, "password": "GoodPass123!"}, timeout=15)
+            assert rok.status_code == 429
+        finally:
+            db.users.delete_one({"email": email})
+            db.login_attempts.delete_many({"identifier": {"$regex": email.replace(".", r"\.")}})
+
+
+# =====================================================================
+# 2) Card payment order flow (fees, status, stock)
+# =====================================================================
+def _first_in_stock_product() -> dict:
+    r = requests.get(f"{API}/products", timeout=15)
+    r.raise_for_status()
+    for p in r.json():
+        if p.get("in_stock") and (p.get("stock_quantity") or 0) > 3:
+            return p
+    pytest.skip("No in-stock product available for order tests")
+
+
+@pytest.fixture(scope="module")
+def buyer_headers():
+    return {"Authorization": f"Bearer {BUYER_TOKEN}"}
+
+
+@pytest.fixture
+def cleanup_orders():
+    created: list[str] = []
+    yield created
+    db = _db()
+    for oid in created:
+        doc = db.orders.find_one({"id": oid})
+        if not doc:
+            continue
+        # If any stock was decremented (verified path), restore it here.
+        if doc.get("status") in ("verified", "shipped", "completed"):
+            for item in doc.get("items", []):
+                db.products.update_one({"id": item["product_id"]},
+                                       {"$inc": {"stock_quantity": item["quantity"]},
+                                        "$set": {"in_stock": True}})
+        # Refund points
+        if doc.get("rewards_points_used"):
+            db.users.update_one({"user_id": doc["user_id"]},
+                                {"$inc": {"points": doc["rewards_points_used"]}})
+        # Reverse points earned on verified orders
+        if doc.get("status") in ("verified", "shipped", "completed") and doc.get("points_earned"):
+            db.users.update_one({"user_id": doc["user_id"]},
+                                {"$inc": {"points": -doc["points_earned"]}})
+        db.orders.delete_one({"id": oid})
+        db.payment_transactions.delete_many({"order_id": oid})
+
+
+def _order_payload(product_id: str, qty: int = 1, method: str = "etransfer") -> dict:
+    return {
+        "items": [{"product_id": product_id, "quantity": qty}],
+        "shipping_address": {"name": "Card Tester", "line1": "1 Test Ave", "line2": "",
+                             "city": "Toronto", "province": "Ontario",
+                             "postal_code": "M5V2T6", "phone": "4165550100",
+                             "country": "Canada"},
+        "payment_method": method,
+        "redeem_points": False,
+        "coupon_code": None,
+        "turnstile_token": "",
+        "elapsed_ms": 90000,
+        "company": "",
+    }
+
+
+class TestCardOrderFlow:
+    def test_card_order_creates_awaiting_payment_with_card_fee(self, buyer_headers, cleanup_orders):
+        prod = _first_in_stock_product()
+        pre_stock = prod["stock_quantity"]
+
+        settings = requests.get(f"{API}/settings", timeout=15).json()
+        pct = settings.get("card_fee_percent", 2.9)
+        fixed = settings.get("card_fee_fixed", 0.30)
+
+        payload = _order_payload(prod["id"], qty=1, method="card")
+        from _helpers import post_order_with_retry
+        r = post_order_with_retry(f"{API}/orders", payload, headers=buyer_headers)
+        assert r.status_code == 200, r.text
+        order = r.json()
+        cleanup_orders.append(order["id"])
+
+        assert order["status"] == "awaiting_payment"
+        assert order["payment_method"] == "card"
+
+        # Recompute expected fee against the order's pre-fee total
+        pre_fee = round(order["subtotal"] - order["discount_amount"]
+                        - order["coupon_discount"] - order["rewards_discount"]
+                        + order["shipping_fee"], 2)
+        expected_fee = round(pre_fee * pct / 100 + fixed, 2)
+        assert abs(order["card_fee"] - expected_fee) < 0.01, \
+            f"card_fee={order['card_fee']} expected {expected_fee}"
+        assert abs(order["total"] - round(pre_fee + expected_fee, 2)) < 0.01
+
+        # Stock is NOT decremented for awaiting_payment
+        after = requests.get(f"{API}/products/{prod['id']}", timeout=15).json()
+        assert after["stock_quantity"] == pre_stock, \
+            f"Stock decremented for awaiting_payment: {pre_stock} -> {after['stock_quantity']}"
+
+    def test_etransfer_order_pending_no_card_fee(self, buyer_headers, cleanup_orders):
+        prod = _first_in_stock_product()
+        from _helpers import post_order_with_retry
+        r = post_order_with_retry(f"{API}/orders", _order_payload(prod["id"], qty=1, method="etransfer"),
+                                  headers=buyer_headers)
+        assert r.status_code == 200, r.text
+        order = r.json()
+        cleanup_orders.append(order["id"])
+        assert order["status"] == "pending"
+        assert order["card_fee"] == 0.0
+        assert order["payment_method"] == "etransfer"
+
+    def test_invalid_payment_method_400(self, buyer_headers):
+        prod = _first_in_stock_product()
+        payload = _order_payload(prod["id"], qty=1, method="crypto")  # invalid
+        from _helpers import post_order_with_retry
+        r = post_order_with_retry(f"{API}/orders", payload, headers=buyer_headers)
+        assert r.status_code == 400
+        assert "payment" in r.json()["detail"].lower()
+
+
+# =====================================================================
+# 3) Stripe checkout session + status endpoint + guards
+# =====================================================================
+class TestStripeCheckout:
+    def test_create_checkout_and_status_pending(self, buyer_headers, cleanup_orders):
+        prod = _first_in_stock_product()
+        from _helpers import post_order_with_retry
+        r = post_order_with_retry(f"{API}/orders", _order_payload(prod["id"], qty=1, method="card"),
+                                  headers=buyer_headers)
+        assert r.status_code == 200
+        order = r.json()
+        cleanup_orders.append(order["id"])
+
+        chk = requests.post(f"{API}/payments/checkout", headers=buyer_headers,
+                            json={"order_id": order["id"],
+                                  "origin_url": BASE_URL}, timeout=20)
+        assert chk.status_code == 200, chk.text
+        body = chk.json()
+        assert "checkout_url" in body and "checkout.stripe.com" in body["checkout_url"]
+        assert body["session_id"].startswith("cs_test_")
+
+        st = requests.get(f"{API}/payments/status/{body['session_id']}", timeout=20)
+        assert st.status_code == 200
+        assert st.json()["payment_status"] == "pending"
+
+    def test_checkout_for_another_users_order_returns_403(self, buyer_headers, cleanup_orders):
+        prod = _first_in_stock_product()
+        from _helpers import post_order_with_retry
+        r = post_order_with_retry(f"{API}/orders", _order_payload(prod["id"], qty=1, method="card"),
+                                  headers=buyer_headers)
+        order = r.json()
+        cleanup_orders.append(order["id"])
+
+        # Attempt with admin user -> not the owner
+        other = {"Authorization": f"Bearer {ADMIN_TOKEN}"}
+        chk = requests.post(f"{API}/payments/checkout", headers=other,
+                            json={"order_id": order["id"], "origin_url": BASE_URL}, timeout=20)
+        assert chk.status_code == 403
+
+    def test_checkout_for_non_awaiting_order_returns_400(self, buyer_headers, cleanup_orders):
+        prod = _first_in_stock_product()
+        from _helpers import post_order_with_retry
+        r = post_order_with_retry(f"{API}/orders", _order_payload(prod["id"], qty=1, method="etransfer"),
+                                  headers=buyer_headers)
+        order = r.json()
+        cleanup_orders.append(order["id"])
+        chk = requests.post(f"{API}/payments/checkout", headers=buyer_headers,
+                            json={"order_id": order["id"], "origin_url": BASE_URL}, timeout=20)
+        assert chk.status_code == 400
+        assert "awaiting" in chk.json()["detail"].lower()
+
+
+# =====================================================================
+# 4) Lab results public GET
+# =====================================================================
+class TestLabResultsPublic:
+    def test_lab_results_list_returns_only_products_with_reports(self):
+        r = requests.get(f"{API}/lab-results", timeout=15)
+        assert r.status_code == 200
+        docs = r.json()
+        assert isinstance(docs, list)
+        for d in docs:
+            assert d.get("lab_result_url"), f"Product {d.get('id')} in list but has no lab_result_url"
+            # No _id leakage
+            assert "_id" not in d
+
+
+# =====================================================================
+# 5) Admin settings guards (e-transfer fields restricted to super/general admin)
+# =====================================================================
+class TestSettingsRestrictedFields:
+    def test_regular_admin_cannot_change_etransfer_fields(self):
+        r = requests.get(f"{API}/settings", timeout=15)
+        assert r.status_code == 200
+        current = r.json()
+        payload = dict(current)
+        payload["etransfer_email"] = "hacked@example.com"  # forbidden change
+        rr = requests.put(f"{API}/admin/settings",
+                          headers={"Authorization": f"Bearer {ADMIN_TOKEN}"},
+                          json=payload, timeout=15)
+        assert rr.status_code == 403
+        assert "super admin" in rr.json()["detail"].lower()
+
+    def test_regular_admin_can_change_non_etransfer_fields(self):
+        r = requests.get(f"{API}/settings", timeout=15)
+        current = r.json()
+        payload = dict(current)
+        # Toggle a non-guarded numeric field (shipping_fee) then reset
+        original_fee = payload["shipping_fee"]
+        payload["shipping_fee"] = original_fee + 0.01
+        rr = requests.put(f"{API}/admin/settings",
+                          headers={"Authorization": f"Bearer {ADMIN_TOKEN}"},
+                          json=payload, timeout=15)
+        assert rr.status_code == 200, rr.text
+        # Restore
+        payload["shipping_fee"] = original_fee
+        rr2 = requests.put(f"{API}/admin/settings",
+                           headers={"Authorization": f"Bearer {ADMIN_TOKEN}"},
+                           json=payload, timeout=15)
+        assert rr2.status_code == 200
+
+    def test_general_admin_can_change_etransfer_fields(self):
+        r = requests.get(f"{API}/settings", timeout=15)
+        current = r.json()
+        payload = dict(current)
+        original_email = payload["etransfer_email"]
+        payload["etransfer_email"] = original_email  # no-op still exercises guard passthrough
+        rr = requests.put(f"{API}/admin/settings",
+                          headers={"Authorization": f"Bearer {GENERAL_TOKEN}"},
+                          json=payload, timeout=15)
+        assert rr.status_code == 200

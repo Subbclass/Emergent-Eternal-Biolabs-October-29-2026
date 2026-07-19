@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "react-router-dom";
-import { ShoppingBag, Package, Shield, LogOut, ChevronDown } from "lucide-react";
+import { ShoppingBag, Package, Shield, LogOut, ChevronDown, Menu, Store, FlaskConical, Calculator } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import {
@@ -7,34 +7,63 @@ import {
   DropdownMenuSeparator, DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 
+const NAV_LINKS = [
+  { to: "/", label: "Shop", testid: "nav-shop-link", icon: Store },
+  { to: "/lab-results", label: "Lab Results", testid: "nav-lab-results-link", icon: FlaskConical },
+  { to: "/calculator", label: "Calculator", testid: "nav-calculator-link", icon: Calculator },
+];
+
 export const Navbar = () => {
-  const { user, login, logout } = useAuth();
+  const { user, logout } = useAuth();
   const { count } = useCart();
   const navigate = useNavigate();
 
   return (
     <header className="sticky top-0 z-40 backdrop-blur-xl bg-[#F7F5F2]/80 border-b border-[#DDD7CF]/50">
-      <div className="max-w-7xl mx-auto px-6 lg:px-8 h-16 flex items-center justify-between">
-        <Link to="/" data-testid="nav-logo" className="flex items-center gap-3 group">
-          <img
-            src="/eb-logo.png"
-            alt="Eternal Biolabs"
-            className="h-9 w-auto transition-transform duration-500 group-hover:scale-105"
-          />
-          <span className="flex flex-col leading-none">
-            <span className="font-display text-sm sm:text-base tracking-[0.25em] text-[#1A1A1A]">ETERNAL</span>
-            <span className="text-[9px] tracking-[0.5em] text-[#8C7B6B] font-semibold mt-1">BIOLABS</span>
-          </span>
-        </Link>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+        <div className="flex items-center gap-1 sm:gap-3 min-w-0">
+          {/* Mobile menu */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button data-testid="nav-mobile-menu" className="md:hidden p-2 hover:bg-[#EAE5DE] rounded-full transition-colors" aria-label="Menu">
+                <Menu className="w-5 h-5 text-[#1A1A1A]" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-48">
+              {NAV_LINKS.map(({ to, label, testid, icon: Icon }) => (
+                <DropdownMenuItem key={to} data-testid={`mobile-${testid}`} onClick={() => navigate(to)}>
+                  <Icon className="w-4 h-4 mr-2" /> {label}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
 
-        <nav className="flex items-center gap-2 sm:gap-4">
-          <Link
-            to="/"
-            data-testid="nav-shop-link"
-            className="hidden sm:block text-xs tracking-[0.2em] uppercase font-semibold text-[#6E675F] hover:text-[#1A1A1A] transition-colors px-3 py-2"
-          >
-            Shop
+          <Link to="/" data-testid="nav-logo" className="flex items-center gap-3 group shrink-0">
+            <img
+              src="/eb-logo.png"
+              alt="Eternal Biolabs"
+              className="h-9 w-auto transition-transform duration-500 group-hover:scale-105"
+            />
+            <span className="flex flex-col leading-none">
+              <span className="font-display text-sm sm:text-base tracking-[0.25em] text-[#1A1A1A]">ETERNAL</span>
+              <span className="text-[9px] tracking-[0.5em] text-[#8C7B6B] font-semibold mt-1">BIOLABS</span>
+            </span>
           </Link>
+        </div>
+
+        <nav className="flex items-center gap-1 sm:gap-2">
+          <div className="hidden md:flex items-center">
+            {NAV_LINKS.map(({ to, label, testid }) => (
+              <Link
+                key={to}
+                to={to}
+                data-testid={testid}
+                className="text-xs tracking-[0.2em] uppercase font-semibold text-[#6E675F] hover:text-[#1A1A1A] transition-colors px-3 py-2"
+              >
+                {label}
+              </Link>
+            ))}
+          </div>
           <Link to="/cart" data-testid="nav-cart-link" className="relative p-2 hover:bg-[#EAE5DE] rounded-full transition-colors">
             <ShoppingBag className="w-5 h-5 text-[#1A1A1A]" />
             {count > 0 && (
@@ -54,8 +83,8 @@ export const Navbar = () => {
                   {user.picture ? (
                     <img src={user.picture} alt={user.name} className="w-7 h-7 rounded-full object-cover" referrerPolicy="no-referrer" />
                   ) : (
-                    <div className="w-7 h-7 rounded-full bg-[#8C7B6B] flex items-center justify-center text-xs font-bold text-[#1A1A1A]">
-                      {user.name?.[0]}
+                    <div className="w-7 h-7 rounded-full bg-[#8C7B6B] flex items-center justify-center text-xs font-bold text-white">
+                      {user.name?.[0]?.toUpperCase()}
                     </div>
                   )}
                   <ChevronDown className="w-4 h-4 text-[#6E675F]" />
@@ -84,8 +113,8 @@ export const Navbar = () => {
           ) : (
             <button
               data-testid="nav-signin-button"
-              onClick={login}
-              className="bg-[#8C7B6B] text-[#1A1A1A] text-xs tracking-[0.15em] uppercase font-semibold px-5 py-2.5 rounded-full hover:bg-[#75665A] hover:-translate-y-0.5 transition-transform duration-300"
+              onClick={() => navigate("/login")}
+              className="bg-[#8C7B6B] text-[#1A1A1A] text-xs tracking-[0.15em] uppercase font-semibold px-4 sm:px-5 py-2.5 rounded-full hover:bg-[#75665A] hover:-translate-y-0.5 transition-transform duration-300 whitespace-nowrap"
             >
               Sign In
             </button>

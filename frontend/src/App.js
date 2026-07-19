@@ -18,6 +18,9 @@ import OrderConfirmation from "./pages/OrderConfirmation";
 import MyOrders from "./pages/MyOrders";
 import AdminPage from "./pages/admin/AdminPage";
 import UnderConstruction from "./pages/UnderConstruction";
+import AuthPage from "./pages/AuthPage";
+import LabResults from "./pages/LabResults";
+import CalculatorPage from "./pages/CalculatorPage";
 
 function AppRouter() {
   const location = useLocation();
@@ -60,6 +63,9 @@ function AppRouter() {
           <Route path="/order/:id" element={<OrderConfirmation />} />
           <Route path="/my-orders" element={<MyOrders />} />
           <Route path="/admin" element={<AdminPage />} />
+          <Route path="/login" element={<AuthPage />} />
+          <Route path="/lab-results" element={<LabResults />} />
+          <Route path="/calculator" element={<CalculatorPage />} />
         </Routes>
       </main>
       <Footer />

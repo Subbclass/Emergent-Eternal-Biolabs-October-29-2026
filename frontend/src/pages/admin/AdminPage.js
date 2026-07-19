@@ -10,6 +10,7 @@ import { AdminOrders } from "./AdminOrders";
 import { AdminProducts } from "./AdminProducts";
 import { AdminSettings } from "./AdminSettings";
 import { AdminLabels } from "./AdminLabels";
+import { AdminLabResults } from "./AdminLabResults";
 import { AdminUsers } from "./AdminUsers";
 import { AdminStats } from "./AdminStats";
 import { AdminCoupons } from "./AdminCoupons";
@@ -98,6 +99,7 @@ export default function AdminPage() {
           <TabsTrigger value="products" data-testid="admin-tab-products">Products</TabsTrigger>
           <TabsTrigger value="users" data-testid="admin-tab-users">Users</TabsTrigger>
           <TabsTrigger value="coupons" data-testid="admin-tab-coupons">Coupons</TabsTrigger>
+          <TabsTrigger value="labresults" data-testid="admin-tab-labresults">Lab Results</TabsTrigger>
           <TabsTrigger value="labels" data-testid="admin-tab-labels">Labels</TabsTrigger>
           <TabsTrigger value="settings" data-testid="admin-tab-settings">Settings</TabsTrigger>
         </TabsList>
@@ -106,6 +108,7 @@ export default function AdminPage() {
         <TabsContent value="products"><AdminProducts /></TabsContent>
         <TabsContent value="users"><AdminUsers /></TabsContent>
         <TabsContent value="coupons"><AdminCoupons /></TabsContent>
+        <TabsContent value="labresults"><AdminLabResults /></TabsContent>
         <TabsContent value="labels"><AdminLabels /></TabsContent>
         <TabsContent value="settings"><AdminSettings /></TabsContent>
       </Tabs>

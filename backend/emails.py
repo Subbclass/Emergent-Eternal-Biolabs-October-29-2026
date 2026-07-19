@@ -46,6 +46,8 @@ def _items_table(order: dict) -> str:
         extras += f"<tr><td colspan='2' style='padding:6px 0;color:#8A6D2F;'>Rewards applied</td><td align='right' style='padding:6px 0;color:#8A6D2F;'>−{_money(order['rewards_discount'])}</td></tr>"
     ship = order.get("shipping_fee", 0)
     extras += f"<tr><td colspan='2' style='padding:6px 0;'>Shipping</td><td align='right' style='padding:6px 0;'>{_money(ship) if ship else 'FREE'}</td></tr>"
+    if order.get("card_fee"):
+        extras += f"<tr><td colspan='2' style='padding:6px 0;'>Card processing fee</td><td align='right' style='padding:6px 0;'>{_money(order['card_fee'])}</td></tr>"
     total = f"<tr><td colspan='2' style='padding:10px 0;font-weight:bold;border-top:1px solid #DDD7CF;'>Total</td><td align='right' style='padding:10px 0;font-weight:bold;border-top:1px solid #DDD7CF;'>{_money(order['total'])}</td></tr>"
     return f"<table role='presentation' width='100%' cellpadding='0' cellspacing='0' style='font-size:14px;margin:16px 0;'>{rows}{extras}{total}</table>"
 
@@ -110,10 +112,11 @@ def _build(kind: str, order: dict, settings: dict, base_url: str = "") -> tuple[
         pts = order.get("points_earned") or 0
         pts_html = (f"<p style='font-size:14px;color:#8A6D2F;margin:12px 0;'>You earned <strong>{pts} reward points</strong> "
                     f"on this order — apply them on your next checkout.</p>") if pts else ""
-        inner = (
-            "<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'>We've matched your e-Transfer and your order is <strong>confirmed</strong>. We're preparing it for shipment.</p>"
-            + _items_table(order) + pts_html + _order_link(base_url, order) + _address_block(order)
-        )
+        if order.get("payment_method") == "card":
+            intro = "<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'>Your card payment was received and your order is <strong>confirmed</strong>. We're preparing it for shipment.</p>"
+        else:
+            intro = "<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'>We've matched your e-Transfer and your order is <strong>confirmed</strong>. We're preparing it for shipment.</p>"
+        inner = intro + _items_table(order) + pts_html + _order_link(base_url, order) + _address_block(order)
         return subject, _wrap(subject, inner)
     # shipped
     subject = f"Order {num} has shipped"

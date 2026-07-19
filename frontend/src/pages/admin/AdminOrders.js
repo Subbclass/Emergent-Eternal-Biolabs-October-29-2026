@@ -16,7 +16,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from "../../components/ui/dialog";
 
-const FILTERS = ["pending", "verified", "shipped", "completed", "cancelled", "all"];
+const FILTERS = ["pending", "awaiting_payment", "verified", "shipped", "completed", "cancelled", "all"];
 
 export const AdminOrders = () => {
   const [orders, setOrders] = useState([]);
@@ -166,7 +166,7 @@ export const AdminOrders = () => {
               filter === f ? "bg-[#1A1A1A] text-white border-[#1A1A1A]" : "text-[#6E675F] border-[#DDD7CF] hover:border-[#8C7B6B]"
             }`}
           >
-            {f}
+            {f.replace(/_/g, " ")}
           </button>
         ))}
       </div>
