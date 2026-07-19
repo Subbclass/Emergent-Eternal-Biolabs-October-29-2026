@@ -20,6 +20,13 @@ const GREETING = {
   text: "Hi! I'm the Eternal Biolabs assistant. Ask me about payments, shipping, rewards or lab results — or leave a message and the team will follow up by email.",
 };
 
+const STARTERS = [
+  "Where's my order?",
+  "How much is shipping?",
+  "How do rewards points work?",
+  "How do I pay by e-Transfer?",
+];
+
 export const ChatWidget = () => {
   const { user } = useAuth();
   const location = useLocation();
@@ -31,6 +38,7 @@ export const ChatWidget = () => {
   const [emailSaved, setEmailSaved] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const scrollRef = useRef(null);
+  const sendingRef = useRef(false);
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
@@ -47,11 +55,26 @@ export const ChatWidget = () => {
       .catch(() => {});
   }, [open, loaded]);
 
-  const send = useCallback(async () => {
-    const text = input.trim();
+  useEffect(() => {
+    if (!open) return;
+    const t = setInterval(() => {
+      if (sendingRef.current) return;
+      api.get(`/support/chat/${getSessionId()}`)
+        .then(({ data }) => {
+          if (!data.messages) return;
+          setMessages((prev) => (data.messages.length > prev.length - 1 ? [GREETING, ...data.messages] : prev));
+        })
+        .catch(() => {});
+    }, 7000);
+    return () => clearInterval(t);
+  }, [open]);
+
+  const send = useCallback(async (overrideText) => {
+    const text = (typeof overrideText === "string" ? overrideText : input).trim();
     if (!text || sending) return;
     setInput("");
     setSending(true);
+    sendingRef.current = true;
     setMessages((prev) => [...prev, { role: "user", text }, { role: "assistant", text: "" }]);
     try {
       const res = await fetch(`${API_BASE}/api/support/chat`, {
@@ -92,6 +115,7 @@ export const ChatWidget = () => {
       });
     } finally {
       setSending(false);
+      sendingRef.current = false;
     }
   }, [input, sending, email, emailSaved]);
 
@@ -117,13 +141,35 @@ export const ChatWidget = () => {
                   className={`max-w-[85%] px-4 py-2.5 text-sm leading-relaxed whitespace-pre-line rounded-2xl ${
                     m.role === "user"
                       ? "bg-[#8C7B6B] text-white rounded-br-md"
-                      : "bg-white border border-[#DDD7CF] text-[#1A1A1A] rounded-bl-md"
+                      : m.role === "admin"
+                        ? "bg-[#1A1A1A] text-white rounded-bl-md"
+                        : "bg-white border border-[#DDD7CF] text-[#1A1A1A] rounded-bl-md"
                   }`}
                 >
+                  {m.role === "admin" && (
+                    <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#C9BBA8] mb-1">
+                      {m.admin_name || "Eternal Biolabs team"}
+                    </p>
+                  )}
                   {m.text || <span className="inline-flex gap-1"><Dot /><Dot d="150ms" /><Dot d="300ms" /></span>}
                 </div>
               </div>
             ))}
+            {messages.length <= 1 && (
+              <div className="flex flex-wrap gap-2 pt-1" data-testid="chat-starters">
+                {STARTERS.map((s) => (
+                  <button
+                    key={s}
+                    data-testid={`chat-starter-${s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`}
+                    onClick={() => send(s)}
+                    disabled={sending}
+                    className="text-xs px-3 py-1.5 rounded-full border border-[#8C7B6B] text-[#8C7B6B] bg-white hover:bg-[#8C7B6B] hover:text-white transition-colors disabled:opacity-50"
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {!user && !emailSaved && (
@@ -150,7 +196,7 @@ export const ChatWidget = () => {
             />
             <button
               data-testid="chat-send-button"
-              onClick={send}
+              onClick={() => send()}
               disabled={sending || !input.trim()}
               aria-label="Send message"
               className="w-10 h-10 shrink-0 rounded-full bg-[#8C7B6B] text-white flex items-center justify-center hover:bg-[#75665A] transition-colors disabled:opacity-50"

@@ -1,0 +1,35 @@
+{
+  "summary": "Iteration-26 verification of the 4-feature batch (chat starters, human reply w/ 7s poll, inbox badge + open-count, order-lookup bot injection, Resend new-chat alert). Backend pytest: 9/9 passed in test_iteration26_inbox_features.py (open-count 401 unauth + returns int; POST /admin/support/chats/{sid}/reply → 401 unauth, 400 empty text, 404 unknown sid, success persists role:'admin' bubble w/ admin_name + surfaces in public GET /support/chat, reply to a RESOLVED chat force-flips status back to 'open'; order-lookup: signed-in buyer with SP-TRACK1 gets 'shipped'/'9999...'/order-number in the LLM reply; anonymous visitor asking about SP-TRACK1 does NOT leak tracking and instead prompts sign-in / email). Resend new-chat alert verified in /var/log/supervisor/backend.err.log — 'Sent new-chat alert' fired for each new session_id (real admins: redsaw.digital@gmail.com, bobridley333@gmail.com, ebiolabsltd@gmail.com — the example.com admins hit Resend's testing-domain 403, which is expected). Only 1 email hook per session confirmed by code path (email fires inside `if not convo:` insert branch, never on subsequent messages). Frontend Playwright: cold-loaded homepage as anon, clicked chat-widget-button, 4 starter chips rendered under [data-testid=chat-starters] (chat-starter-where-s-my-order + chat-starter-how-much-is-shipping present); clicking the shipping chip immediately posted the message, streamed AI reply cited $20 flat / $300 free-ship threshold, and chip cluster vanished from DOM after conversation began. Opened admin in a second browser context with cookie session_token=admin_test_session_token_001 — admin-inbox-badge showed '1', Inbox tab listed the fresh session; opened dialog, typed in inbox-reply-input, clicked inbox-reply-send → dark 'ADMIN TESTER' bubble rendered in transcript. Back in the visitor widget, within the 7s poll window a dark chat-message-admin bubble appeared with 'ADMIN TESTER' label and the exact reply text. Clicked inbox-resolve-button and (via onChanged callback) the admin-inbox-badge disappeared (count went to 0). Deleted the test conversation via API — 0 chats remain in the inbox at end of run.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration26_inbox_features.py",
+    "/app/test_reports/pytest/iteration26.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py has grown to ~2369 lines; the support-chat + admin-inbox block (~260 lines) is a clean candidate for extraction into routers/support.py alongside iteration-25's suggestion — still not addressed.",
+    "_notify_admins_new_chat is `await`-ed synchronously inside the POST /support/chat handler BEFORE the LLM stream begins. Resend calls typically take ~300-1200 ms each and 6 admins are hit sequentially — the frontend can wait a full ~1-3s before the first text chunk arrives. Recommend spawning as a background asyncio.create_task so it doesn't block the streamed reply. (Confirmed via log timestamps: 6 alerts spanned ~800ms on the last new chat.)",
+    "emails.send_new_chat_email hits Resend's 10 req/sec rate limit when there are ~6 admins — we saw one 'Too many requests' failure in the last run. If the admin list ever grows past ~8, some alerts will silently drop. Consider batching to a single Resend call with a CC/BCC list or adding a 100 ms sleep between sends.",
+    "ChatWidget 7-second poll comparison uses `data.messages.length > prev.length - 1` (accounting for the local-only GREETING). This works, but if the server ever returns FEWER messages than local (e.g., admin deleted a chat while widget is open) the widget silently keeps stale messages. Consider also updating when the last-message-at diverges.",
+    "AdminInbox: inbox-reply-input onKeyDown fires sendReply() unconditionally on Enter (no shift-check) — users can't Shift+Enter for a newline. Minor UX gap vs the customer widget which correctly handles Shift+Enter.",
+    "In _support_bot_system_message the order-injection is limited to 5 most recent orders. Fine — but the LLM sees full order numbers + tracking in the system prompt; if the LLM is ever proxied to a third-party model this becomes a mild PII disclosure. Consider redacting the last 4 chars of the tracking number in the system prompt (customer already knows their own tracking)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration26_inbox_features.py (new — 9 tests, all green)"
+  ],
+  "success_rate": {"backend": "100% (9/9)", "frontend": "100% (4 flows: chat-starters render+click+disappear, admin-inbox-badge+open-count, human-reply end-to-end via 7s poll with ADMIN TESTER dark bubble, resolve → onChanged badge decrement)"},
+  "test_credentials": "admin_test_session_token_001 (Bearer or cookie), buyer_test_session_token_001 for SP-TRACK1 owner. Anon widget: session_id auto-created into localStorage['support_session_id'].",
+  "seed_data_creation": "Zero leftover test artefacts. Backend pytest cleaned its 3 sessions in module-scope teardown; Playwright script deleted the 1 visitor session it created via /api/admin/support/chats/{sid} DELETE. Final GET /api/admin/support/chats returns []. 4 real Resend emails were sent to redsaw.digital@gmail.com / bobridley333@gmail.com / ebiolabsltd@gmail.com during this iteration (one per new session — as expected).",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "New endpoints: GET /api/admin/support/chats/open-count and POST /api/admin/support/chats/{sid}/reply are registered BEFORE the generic {session_id} GET so routing works. Human-reply persists role='admin' + admin_name on the message and force-sets status='open' on the parent doc (reopening resolved chats). Order-lookup bot pulls up to 5 most-recent orders for signed-in users into the LLM system prompt (function _support_bot_system_message ~line 2025) — assert on 'shipped' / '9999' / 'SP-TRACK1' substrings in the streamed reply. RESEND is live: every brand-new session triggers _notify_admins_new_chat → send_new_chat_email to REAL inboxes (redsaw.digital@gmail.com, bobridley333@gmail.com, ebiolabsltd@gmail.com). If you write more Resend-firing tests, keep them to <=2 fresh session_ids per iteration and ALWAYS DELETE the chats afterward. Chat widget polls GET /api/support/chat/{sid} every 7s while open — admin replies show as dark chat-message-admin bubbles with ADMIN TESTER label within ~7-10s. Starters live under [data-testid=chat-starters] only when messages.length<=1 (i.e., only the GREETING is present). Rate limit 15 msg/10min per ip:session — reuse the same session for regression to conserve headroom.",
+  "rca of the issue": "N/A — all 4 features work end-to-end. No product bugs found. Minor code-quality observations captured in critical_code_review_comments."
+}

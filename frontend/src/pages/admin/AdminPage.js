@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { toast } from "sonner";
 import { Construction } from "lucide-react";
 import api from "../../lib/api";
@@ -74,6 +74,20 @@ function SiteModeToggle() {
 export default function AdminPage() {
   const { user, loading } = useAuth();
   const navigate = useNavigate();
+  const [inboxCount, setInboxCount] = useState(0);
+
+  const refreshInboxCount = useCallback(() => {
+    api.get("/admin/support/chats/open-count")
+      .then(({ data }) => setInboxCount(data.count))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!user?.is_admin) return;
+    refreshInboxCount();
+    const t = setInterval(refreshInboxCount, 30000);
+    return () => clearInterval(t);
+  }, [user, refreshInboxCount]);
 
   useEffect(() => {
     if (!loading && (!user || !user.is_admin)) navigate("/");
@@ -98,7 +112,17 @@ export default function AdminPage() {
       <Tabs defaultValue="orders">
         <TabsList className="mb-8">
           <TabsTrigger value="orders" data-testid="admin-tab-orders">Orders</TabsTrigger>
-          <TabsTrigger value="inbox" data-testid="admin-tab-inbox">Inbox</TabsTrigger>
+          <TabsTrigger value="inbox" data-testid="admin-tab-inbox">
+            Inbox
+            {inboxCount > 0 && (
+              <span
+                data-testid="admin-inbox-badge"
+                className="ml-1.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#8C7B6B] text-white text-[10px] font-bold"
+              >
+                {inboxCount}
+              </span>
+            )}
+          </TabsTrigger>
           <TabsTrigger value="stats" data-testid="admin-tab-stats">Stats</TabsTrigger>
           <TabsTrigger value="products" data-testid="admin-tab-products">Products</TabsTrigger>
           <TabsTrigger value="users" data-testid="admin-tab-users">Users</TabsTrigger>
@@ -112,7 +136,7 @@ export default function AdminPage() {
           )}
         </TabsList>
         <TabsContent value="orders"><AdminOrders /></TabsContent>
-        <TabsContent value="inbox"><AdminInbox /></TabsContent>
+        <TabsContent value="inbox"><AdminInbox onChanged={refreshInboxCount} /></TabsContent>
         <TabsContent value="stats"><AdminStats /></TabsContent>
         <TabsContent value="products"><AdminProducts /></TabsContent>
         <TabsContent value="users"><AdminUsers /></TabsContent>

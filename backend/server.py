@@ -14,7 +14,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 from typing import List, Optional
 from datetime import datetime, timezone, timedelta
-from emails import send_order_email, send_stock_alert_email, send_review_reminder_email, send_low_stock_email
+from emails import send_order_email, send_stock_alert_email, send_review_reminder_email, send_low_stock_email, send_new_chat_email
 import base64
 import bcrypt
 import stripe
@@ -2022,12 +2022,34 @@ def _support_rate_ok(key: str) -> bool:
     return True
 
 
-async def _support_bot_system_message() -> str:
+async def _support_bot_system_message(user: Optional[User] = None) -> str:
     sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
     ship_fee = float(sdoc.get("shipping_fee", 20.0))
     free_ship = float(sdoc.get("free_shipping_threshold", 300.0))
     earn = float(sdoc.get("rewards_earn_rate", 1.0))
     redeem = float(sdoc.get("rewards_redeem_rate", 100.0))
+    if user:
+        docs = await db.orders.find(
+            {"user_id": user.user_id},
+            {"_id": 0, "order_number": 1, "status": 1, "total": 1, "created_at": 1, "tracking_number": 1},
+        ).sort("created_at", -1).to_list(5)
+        if docs:
+            lines = []
+            for o in docs:
+                placed = (o.get("created_at") or "")[:10]
+                tracking = o.get("tracking_number") or "not yet assigned"
+                lines.append(f"- Order {o['order_number']}: status {o.get('status')}, total ${float(o.get('total', 0)):.2f}, "
+                             f"placed {placed}, tracking: {tracking}")
+            order_context = (
+                f"\nTHIS CUSTOMER IS SIGNED IN as {user.email}. Their most recent orders (newest first):\n"
+                + "\n".join(lines)
+                + "\nYou MAY share these order details (status, tracking, totals) with them when asked.\n"
+            )
+        else:
+            order_context = f"\nTHIS CUSTOMER IS SIGNED IN as {user.email} and has not placed any orders yet.\n"
+    else:
+        order_context = ("\nThis visitor is NOT signed in. If they ask about a specific order's status or tracking, "
+                         "ask them to sign in (My Orders shows everything) or leave their email so the team can look it up.\n")
     return (
         "You are the friendly support assistant for Eternal Biolabs (eternalbiolabs.ca), a Canadian online store "
         "selling research peptides for laboratory research use only.\n"
@@ -2038,18 +2060,30 @@ async def _support_bot_system_message() -> str:
         "- Volume discounts apply automatically when buying multiples of the same product; the Bundles page has curated stacks at extra savings.\n"
         "- Third-party lab results are on the Lab Results page; a reconstitution calculator is on the Calculator page.\n"
         "- Customers can track orders under My Orders after signing in (email/password or Google — same email is the same account).\n"
+        + order_context +
         "RULES:\n"
         "- Be concise (2-4 sentences), warm and professional.\n"
         "- NEVER give medical, dosing, or usage advice — all products are for laboratory research use only; politely decline such questions.\n"
+        "- Transcript lines marked 'Support team (human)' are from real Eternal Biolabs staff — treat them as authoritative.\n"
         "- For order-specific issues, refunds, or anything needing a human: ask for their email if they haven't left one, gather a short description, and reassure them that the Eternal Biolabs team reads every conversation and will follow up by email.\n"
         "- Do not invent policies, prices, or stock information you don't have."
     )
 
 
+async def _notify_admins_new_chat(who: str, preview: str) -> None:
+    admins = await db.users.find({"is_admin": True, "is_blocked": {"$ne": True}}, {"_id": 0, "email": 1}).to_list(50)
+    recipients = [a["email"] for a in admins if a.get("email")]
+    if not recipients:
+        return
+    base_url = (os.environ.get("CORS_ORIGINS", "").split(",")[0] or "").strip().rstrip("/")
+    send_new_chat_email(who, preview, recipients, base_url)
+
+
 def _support_transcript(messages: list, limit: int = 12) -> str:
+    labels = {"user": "Customer", "admin": "Support team (human)"}
     lines = []
     for m in messages[-limit:]:
-        who = "Customer" if m.get("role") == "user" else "Assistant"
+        who = labels.get(m.get("role"), "Assistant")
         lines.append(f"{who}: {m.get('text', '')}")
     return "\n".join(lines)
 
@@ -2071,6 +2105,7 @@ async def support_chat(body: SupportChatIn, request: Request, user: Optional[Use
                  "name": user.name if user else None,
                  "messages": [], "status": "open", "created_at": now, "updated_at": now}
         await db.support_chats.insert_one(dict(convo))
+        await _notify_admins_new_chat(convo.get("name") or convo.get("email") or "an anonymous visitor", message)
     else:
         sets = {}
         if body.email and body.email.strip():
@@ -2092,7 +2127,7 @@ async def support_chat(body: SupportChatIn, request: Request, user: Optional[Use
     chat = LlmChat(
         api_key=os.environ.get("EMERGENT_LLM_KEY", ""),
         session_id=f"support-{session_id}-{uuid.uuid4().hex[:6]}",
-        system_message=await _support_bot_system_message(),
+        system_message=await _support_bot_system_message(user),
     ).with_model("openai", "gpt-5.4-mini")
     prompt = message if not history else (
         f"Conversation so far:\n{_support_transcript(history)}\n\nCustomer's new message: {message}")
@@ -2141,6 +2176,32 @@ async def admin_list_support_chats(status: Optional[str] = None, admin: User = D
                     "last_role": (msgs[-1]["role"] if msgs else ""),
                     "created_at": d.get("created_at"), "updated_at": d.get("updated_at", d.get("created_at"))})
     return out
+
+
+@api_router.get("/admin/support/chats/open-count")
+async def admin_support_open_count(admin: User = Depends(require_admin)) -> dict:
+    return {"count": await db.support_chats.count_documents({"status": "open"})}
+
+
+class SupportReplyIn(BaseModel):
+    text: str
+
+
+@api_router.post("/admin/support/chats/{session_id}/reply")
+async def admin_reply_support_chat(session_id: str, body: SupportReplyIn, admin: User = Depends(require_admin)) -> dict:
+    text = body.text.strip()[:2000]
+    if not text:
+        raise HTTPException(status_code=400, detail="Reply text is required")
+    doc = await db.support_chats.find_one({"session_id": session_id}, {"_id": 0, "email": 1})
+    if doc is None:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    now = datetime.now(timezone.utc).isoformat()
+    msg = {"role": "admin", "text": text, "at": now, "admin_name": admin.name or admin.email}
+    await db.support_chats.update_one(
+        {"session_id": session_id},
+        {"$push": {"messages": msg}, "$set": {"updated_at": now, "status": "open"}})
+    await log_admin_action(admin, "Replied to conversation", doc.get("email") or session_id, text[:80])
+    return msg
 
 
 @api_router.get("/admin/support/chats/{session_id}")

@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
-import { Inbox, CheckCircle2, RotateCcw, Trash2, Mail, User as UserIcon } from "lucide-react";
+import { Inbox, CheckCircle2, RotateCcw, Trash2, Mail, Send, User as UserIcon } from "lucide-react";
 import api from "../../lib/api";
 import { Button } from "../../components/ui/button";
+import { Input } from "../../components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../components/ui/dialog";
 
 const FILTERS = ["open", "resolved", "all"];
@@ -18,15 +19,28 @@ function when(iso) {
   return d.toLocaleDateString("en-CA", { month: "short", day: "numeric" });
 }
 
-export const AdminInbox = () => {
+function previewLabel(role) {
+  if (role === "user") return "Customer: ";
+  if (role === "admin") return "Team: ";
+  return "Bot: ";
+}
+
+export const AdminInbox = ({ onChanged }) => {
   const [filter, setFilter] = useState("open");
   const [chats, setChats] = useState([]);
   const [active, setActive] = useState(null);
+  const [reply, setReply] = useState("");
+  const [replying, setReplying] = useState(false);
 
   const load = useCallback(() => {
     const q = filter === "all" ? "" : `?status=${filter}`;
-    api.get(`/admin/support/chats${q}`).then(({ data }) => setChats(data)).catch(() => {});
-  }, [filter]);
+    api.get(`/admin/support/chats${q}`)
+      .then(({ data }) => {
+        setChats(data);
+        onChanged?.();
+      })
+      .catch(() => {});
+  }, [filter, onChanged]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -34,6 +48,7 @@ export const AdminInbox = () => {
     try {
       const { data } = await api.get(`/admin/support/chats/${sessionId}`);
       setActive(data);
+      setReply("");
     } catch {
       toast.error("Failed to load conversation");
     }
@@ -59,6 +74,22 @@ export const AdminInbox = () => {
       load();
     } catch {
       toast.error("Failed to delete conversation");
+    }
+  };
+
+  const sendReply = async () => {
+    const text = reply.trim();
+    if (!text || replying || !active) return;
+    setReplying(true);
+    try {
+      const { data } = await api.post(`/admin/support/chats/${active.session_id}/reply`, { text });
+      setActive((a) => ({ ...a, messages: [...(a.messages || []), data], status: "open" }));
+      setReply("");
+      load();
+    } catch {
+      toast.error("Failed to send reply");
+    } finally {
+      setReplying(false);
     }
   };
 
@@ -110,7 +141,7 @@ export const AdminInbox = () => {
                 <span className="text-xs text-[#6E675F] ml-auto">{c.message_count} msg · {when(c.updated_at)}</span>
               </div>
               <p className="text-sm text-[#6E675F] mt-2 truncate">
-                <span className="font-semibold text-[#1A1A1A]">{c.last_role === "user" ? "Customer: " : "Bot: "}</span>
+                <span className="font-semibold text-[#1A1A1A]">{previewLabel(c.last_role)}</span>
                 {c.last_message}
               </p>
             </button>
@@ -134,14 +165,42 @@ export const AdminInbox = () => {
                 {(active.messages || []).map((m, i) => (
                   <div key={`${i}-${m.at}`} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
                     <div className={`max-w-[85%] px-4 py-2.5 text-sm leading-relaxed whitespace-pre-line rounded-2xl ${
-                      m.role === "user" ? "bg-[#8C7B6B] text-white rounded-br-md" : "bg-[#EFEBE6] text-[#1A1A1A] rounded-bl-md"
+                      m.role === "user"
+                        ? "bg-[#8C7B6B] text-white rounded-br-md"
+                        : m.role === "admin"
+                          ? "bg-[#1A1A1A] text-white rounded-bl-md"
+                          : "bg-[#EFEBE6] text-[#1A1A1A] rounded-bl-md"
                     }`}>
+                      {m.role === "admin" && (
+                        <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#C9BBA8] mb-1">
+                          {m.admin_name || "Team"}
+                        </p>
+                      )}
                       {m.text}
                     </div>
                   </div>
                 ))}
               </div>
-              <div className="flex gap-2 pt-3 border-t border-[#DDD7CF]">
+              <div className="flex items-center gap-2 pt-3 border-t border-[#DDD7CF]">
+                <Input
+                  data-testid="inbox-reply-input"
+                  value={reply}
+                  onChange={(e) => setReply(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && sendReply()}
+                  placeholder="Reply as the team — the customer sees it in their chat…"
+                  className="flex-1"
+                />
+                <Button
+                  data-testid="inbox-reply-send"
+                  onClick={sendReply}
+                  disabled={replying || !reply.trim()}
+                  className="bg-[#8C7B6B] text-white hover:bg-[#75665A] shrink-0"
+                  aria-label="Send reply"
+                >
+                  <Send className="w-4 h-4" />
+                </Button>
+              </div>
+              <div className="flex gap-2 pt-2">
                 {active.status === "open" ? (
                   <Button data-testid="inbox-resolve-button" onClick={() => setStatus(active.session_id, "resolved")} className="flex-1 bg-[#2D6A4F] hover:bg-[#245741]">
                     <CheckCircle2 className="w-4 h-4 mr-1.5" /> Mark Resolved
