@@ -39,6 +39,7 @@ export const AdminSettings = () => {
       rewards_enabled: !!form.rewards_enabled,
       rewards_earn_rate: parseFloat(form.rewards_earn_rate) || 0,
       rewards_redeem_rate: parseFloat(form.rewards_redeem_rate) || 0,
+      card_payments_enabled: !!form.card_payments_enabled,
       card_fee_percent: parseFloat(form.card_fee_percent) || 0,
       card_fee_fixed: parseFloat(form.card_fee_fixed) || 0,
       bundles_visible: !!form.bundles_visible,
@@ -205,21 +206,37 @@ export const AdminSettings = () => {
       </div>
 
       <div className="border border-[#DDD7CF] rounded-lg bg-white p-8" data-testid="admin-card-fee-settings">
-        <h2 className="font-display text-lg uppercase tracking-wide text-[#1A1A1A] mb-2">Card Payments (Stripe)</h2>
-        <p className="text-sm text-[#6E675F] mb-6">A card processing fee is added on top of the order total when customers pay by credit card. E-transfer orders are never charged this fee.</p>
+        <div className="flex items-center justify-between mb-2">
+          <h2 className="font-display text-lg uppercase tracking-wide text-[#1A1A1A]">Card Payments (Stripe)</h2>
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-[#6E675F]">{form.card_payments_enabled ? "Enabled" : "Disabled"}</span>
+            <Switch
+              checked={!!form.card_payments_enabled}
+              onCheckedChange={(v) => setForm((f) => ({ ...f, card_payments_enabled: v }))}
+              data-testid="settings-card-payments-toggle"
+            />
+          </div>
+        </div>
+        <p className="text-sm text-[#6E675F] mb-6">
+          {form.card_payments_enabled
+            ? "Customers can pay by credit card at checkout. A card processing fee is added on top of the order total for card orders only."
+            : "Card payments are switched off — customers only see Interac e-Transfer at checkout. Flip the toggle to offer credit card payments."}
+        </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
           <div>
             <Label htmlFor="s-cardpct">Fee Percent (%)</Label>
-            <Input id="s-cardpct" type="number" min="0" step="0.1" data-testid="settings-card-fee-percent" value={form.card_fee_percent ?? 2.9} onChange={set("card_fee_percent")} className="mt-1" />
+            <Input id="s-cardpct" type="number" min="0" step="0.1" data-testid="settings-card-fee-percent" value={form.card_fee_percent ?? 2.9} onChange={set("card_fee_percent")} disabled={!form.card_payments_enabled} className="mt-1 disabled:opacity-50" />
           </div>
           <div>
             <Label htmlFor="s-cardfixed">Fixed Fee (CAD)</Label>
-            <Input id="s-cardfixed" type="number" min="0" step="0.05" data-testid="settings-card-fee-fixed" value={form.card_fee_fixed ?? 0.3} onChange={set("card_fee_fixed")} className="mt-1" />
+            <Input id="s-cardfixed" type="number" min="0" step="0.05" data-testid="settings-card-fee-fixed" value={form.card_fee_fixed ?? 0.3} onChange={set("card_fee_fixed")} disabled={!form.card_payments_enabled} className="mt-1 disabled:opacity-50" />
           </div>
         </div>
-        <p className="text-xs text-[#6E675F] mt-4" data-testid="card-fee-example">
-          Example: a $100 card order is charged ${(100 + 100 * (parseFloat(form.card_fee_percent) || 0) / 100 + (parseFloat(form.card_fee_fixed) || 0)).toFixed(2)} total.
-        </p>
+        {form.card_payments_enabled && (
+          <p className="text-xs text-[#6E675F] mt-4" data-testid="card-fee-example">
+            Example: a $100 card order is charged ${(100 + 100 * (parseFloat(form.card_fee_percent) || 0) / 100 + (parseFloat(form.card_fee_fixed) || 0)).toFixed(2)} total.
+          </p>
+        )}
       </div>
 
       <div className="border border-[#DDD7CF] rounded-lg bg-white p-8" data-testid="admin-rewards-settings">

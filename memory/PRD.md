@@ -248,3 +248,8 @@ Test order for tracking flows: id test-track-order-001 / SP-TRACK1 (buyer test-b
 ### Backlog (unchanged priorities)
 - P2: Bundles feature (bundles_visible toggle), Admin audit log, server.py router split (now ~1830 lines — do before next big feature).
 - Optional: loading state on AdminLabResults tab; order cooldown 429 hints.
+
+### 2026-07-19 (later): Stripe switched OFF (dormant toggle, per user)
+- User chose option (b): keep code dormant, hide from customers.
+- New setting `card_payments_enabled` (default **False**, also set False in DB). Guards: POST /api/orders rejects payment_method=card with 400; POST /api/payments/checkout 400 when disabled. Checkout hides PaymentMethodPicker entirely when off (e-Transfer only). AdminSettings "Card Payments (Stripe)" card now has an Enable/Disable Switch (settings-card-payments-toggle); fee inputs disabled while off.
+- To re-enable: Admin → Settings → Card Payments toggle ON, save. All Stripe code/keys remain in place and e2e-tested.

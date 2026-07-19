@@ -223,6 +223,7 @@ class StoreSettings(BaseModel):
     rewards_enabled: bool = True
     rewards_earn_rate: float = 1.0
     rewards_redeem_rate: float = 100.0
+    card_payments_enabled: bool = False
     card_fee_percent: float = 2.9
     card_fee_fixed: float = 0.30
 
@@ -1128,6 +1129,10 @@ async def create_order(body: OrderCreate, request: Request, user: User = Depends
     await enforce_order_guards(body, request, user)
     if body.payment_method not in ("etransfer", "card"):
         raise HTTPException(status_code=400, detail="Invalid payment method")
+    if body.payment_method == "card":
+        sdoc_check = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
+        if not sdoc_check.get("card_payments_enabled", False):
+            raise HTTPException(status_code=400, detail="Card payments are currently unavailable. Please pay by Interac e-Transfer.")
     shipping_address = validate_shipping_address(body.shipping_address)
     items, subtotal, discount_amount = await build_order_items(body.items)
     merch_total = round(subtotal - discount_amount, 2)
@@ -1330,6 +1335,9 @@ def _create_stripe_session(order: dict, origin_url: str):
 
 @api_router.post("/payments/checkout")
 async def create_payment_checkout(body: PaymentCheckoutIn, user: User = Depends(get_current_user)) -> dict:
+    sdoc_check = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
+    if not sdoc_check.get("card_payments_enabled", False):
+        raise HTTPException(status_code=400, detail="Card payments are currently unavailable. Please pay by Interac e-Transfer.")
     order = await db.orders.find_one({"id": body.order_id}, {"_id": 0})
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
@@ -1725,6 +1733,7 @@ DEFAULT_SETTINGS = {
     "rewards_enabled": True,
     "rewards_earn_rate": 1.0,
     "rewards_redeem_rate": 100.0,
+    "card_payments_enabled": False,
     "card_fee_percent": 2.9,
     "card_fee_fixed": 0.30,
 }

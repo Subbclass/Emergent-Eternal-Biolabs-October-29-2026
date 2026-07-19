@@ -200,9 +200,11 @@ export default function Checkout() {
         <div className="lg:col-span-3">
           <ShippingAddressForm address={address} onChange={setAddress} />
 
-          <PaymentMethodPicker value={paymentMethod} onChange={setPaymentMethod} feePercent={feePercent} feeFixed={feeFixed} />
+          {settings?.card_payments_enabled && (
+            <PaymentMethodPicker value={paymentMethod} onChange={setPaymentMethod} feePercent={feePercent} feeFixed={feeFixed} />
+          )}
 
-          {paymentMethod === "etransfer" ? (
+          {paymentMethod === "etransfer" || !settings?.card_payments_enabled ? (
             <div className="border-2 border-[#8C7B6B] rounded-lg p-8 bg-white" data-testid="checkout-etransfer-instructions">
               <div className="flex items-center gap-3 mb-6">
                 <Mail className="w-6 h-6 text-[#8C7B6B]" />
