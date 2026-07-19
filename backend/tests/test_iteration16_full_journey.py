@@ -31,18 +31,55 @@ BUYER_COOKIE = {"session_token": BUYER_TOKEN}
 ADMIN_COOKIE = {"session_token": ADMIN_TOKEN}
 SUPER_COOKIE = {"session_token": SUPER_TOKEN}
 
-TEST_PRODUCT_ID = "8eb1ae6b-9519-4c1a-bc23-40ce14b2b10b"  # Retatrutide 10mg $100
+import uuid
+from datetime import datetime, timezone, timedelta
+from pymongo import MongoClient
+
+_mdb = MongoClient(os.environ["MONGO_URL"])[os.environ["DB_NAME"]]
+
+TEST_PRODUCT_ID = None  # set by _journey_env: dedicated product so parallel suites can't touch its stock
+JOURNEY_UID = None
 QTY = 3
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _journey_env() -> Iterator[None]:
+    """Dedicated product + buyer for the journey — isolates stock/points math from parallel test files."""
+    global TEST_PRODUCT_ID, JOURNEY_UID, BUYER_COOKIE
+    now = datetime.now(timezone.utc)
+    pid = f"test-journey-prod-{uuid.uuid4().hex[:8]}"
+    _mdb.products.insert_one({
+        "id": pid, "name": "TEST Journey Peptide", "dosage": "10mg", "price": 100.0,
+        "category": "test", "image_url": "https://example.com/journey.png",
+        "description": "journey throwaway", "in_stock": True, "stock_quantity": 25,
+        "volume_tiers": [], "featured": False, "rating_avg": 0.0, "rating_count": 0,
+        "created_at": now.isoformat()})
+    uid = f"test-journey-user-{uuid.uuid4().hex[:8]}"
+    token = f"journey_session_{uuid.uuid4().hex[:16]}"
+    _mdb.users.insert_one({
+        "user_id": uid, "email": f"{uid}@example.com", "name": "Journey Buyer",
+        "picture": None, "is_admin": False, "is_super_admin": False, "is_general_admin": False,
+        "is_blocked": False, "points": 500, "created_at": now.isoformat()})
+    _mdb.user_sessions.insert_one({
+        "user_id": uid, "session_token": token,
+        "expires_at": (now + timedelta(days=1)).isoformat(), "created_at": now.isoformat()})
+    TEST_PRODUCT_ID = pid
+    JOURNEY_UID = uid
+    BUYER_COOKIE = {"session_token": token}
+    yield
+    _mdb.orders.delete_many({"user_id": uid})
+    _mdb.user_sessions.delete_many({"user_id": uid})
+    _mdb.users.delete_one({"user_id": uid})
+    _mdb.products.delete_one({"id": pid})
+    BUYER_COOKIE = {"session_token": BUYER_TOKEN}
 
 
 # --- Global fixtures: capture initial state so we can assert restoration later ---
 
 @pytest.fixture(scope="module")
 def initial_state() -> dict:
-    """Reset the buyer to the journey baseline (500 pts) so upstream suites can't skew the math."""
-    from pymongo import MongoClient
-    MongoClient(os.environ["MONGO_URL"])[os.environ["DB_NAME"]].users.update_one(
-        {"email": "buyer.tester@example.com"}, {"$set": {"points": 500}})
+    """Reset the journey buyer to the baseline (500 pts) so upstream suites can't skew the math."""
+    _mdb.users.update_one({"user_id": JOURNEY_UID}, {"$set": {"points": 500}})
     r = requests.get(f"{API}/auth/me", cookies=BUYER_COOKIE, timeout=10)
     assert r.status_code == 200, r.text
     buyer = r.json()
@@ -64,7 +101,8 @@ class TestBrowse:
         r = requests.get(f"{API}/settings", timeout=10)
         assert r.status_code == 200
         s = r.json()
-        assert not s["bundles_visible"]
+        # bundles_visible is an admin-controlled toggle (now enabled in the live store)
+        assert isinstance(s["bundles_visible"], bool)
         assert s["shipping_fee"] == 20.0
         assert s["free_shipping_threshold"] == 300.0
         assert s["rewards_enabled"]

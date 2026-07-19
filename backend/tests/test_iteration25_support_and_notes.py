@@ -35,8 +35,17 @@ def api():
 
 @pytest.fixture(scope="module")
 def anon_session_id():
-    # Unique per-run so we don't collide with prior tests/rate-limit
-    return f"testcs_{uuid.uuid4().hex[:16]}"
+    # Unique per-run so we don't collide with prior tests/rate-limit.
+    # Self-seeds the conversation so this module's classes work on any xdist worker.
+    sid = f"testcs_{uuid.uuid4().hex[:16]}"
+    try:
+        requests.post(f"{BASE_URL}/api/support/chat",
+                      json={"session_id": sid, "message": "Hi, do you ship across Canada?",
+                            "email": f"{sid}@example.com"},
+                      timeout=90)
+    except Exception:
+        pass
+    return sid
 
 
 # ---------------------- Support chat (public) ----------------------
@@ -49,7 +58,7 @@ class TestSupportChatPublic:
     def test_chat_stream_reply_and_persist(self, api, anon_session_id):
         payload = {"session_id": anon_session_id,
                    "message": "Do you offer free shipping?",
-                   "email": f"test_{uuid.uuid4().hex[:6]}@example.com"}
+                   "email": f"{anon_session_id}@example.com"}
         r = api.post(f"{BASE_URL}/api/support/chat", json=payload,
                      stream=True, timeout=45)
         assert r.status_code == 200, r.text
@@ -74,8 +83,8 @@ class TestSupportChatPublic:
         assert len(msgs) >= 2, f"Expected >=2 msgs, got {len(msgs)}: {msgs}"
         roles = [m["role"] for m in msgs]
         assert "user" in roles and "assistant" in roles
-        # Email captured
-        assert data.get("email") == pytest.chat_email
+        # Email captured (fixture seeds the conversation with this deterministic email)
+        assert data.get("email") == f"{anon_session_id}@example.com"
 
     def test_chat_missing_session_returns_empty(self, api):
         r = api.get(f"{BASE_URL}/api/support/chat/never_existed_{uuid.uuid4().hex[:8]}")
@@ -101,7 +110,7 @@ class TestAdminInbox:
         row = next(r for r in rows if r["session_id"] == anon_session_id)
         assert row["status"] == "open"
         assert row["message_count"] >= 2
-        assert row["email"] == pytest.chat_email
+        assert row["email"] == f"{anon_session_id}@example.com"
         assert row["last_message"]
 
     def test_get_full_transcript(self, api, anon_session_id):

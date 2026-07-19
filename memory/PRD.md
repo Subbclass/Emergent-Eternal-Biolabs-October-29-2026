@@ -299,3 +299,24 @@ Test order for tracking flows: id test-track-order-001 / SP-TRACK1 (buyer test-b
 ### Backlog
 - P2: server.py router split (~2370 lines).
 - P2 (code review): widget poll doesn't shrink messages if a chat is deleted server-side while open; consider redacting tracking digits in LLM system prompt; single Resend call with BCC if admin list grows.
+
+### 2026-07-19 (batch 6) — Unread Indicators + Customer Reply Email + BACKEND ROUTER SPLIT (TESTED: full suite 304 passed / 0 failed)
+1. **Unread Indicators** — Inbox conversations whose last message is from the customer (nobody replied, e.g. LLM failure) sort to the top with amber highlight + red "awaiting reply" chip (inbox-awaiting-chip-{sid}). Pure frontend (AdminInbox.js isWaiting()).
+2. **Customer Email Follow-up** — Admin replies now also email the customer a copy (send_chat_reply_email in emails.py, background task, only when convo has an email). Verified live via delivered@resend.dev.
+3. **ROUTER SPLIT** — server.py (2369 lines) split into modules; server.py now ~65-line app assembly:
+   - core.py (env/logger/Mongo), storage.py (object storage), models.py (all Pydantic), deps.py (auth deps, log_admin_action, base_url_from, client_ip, rewards_config), seed.py (SEED_PRODUCTS/DEFAULT_SETTINGS/seed_initial_data)
+   - routes/auth.py (Google session + email/password), routes/catalog.py (products/reviews/stock-alerts/lab-results/files), routes/store.py (settings/site-mode/sitemap/coupons/bundles/admin logs), routes/orders.py (orders/anti-bot/status transitions/Stripe/cart/AI tracking OCR/order notes/review reminders), routes/users.py (admin users/stats/labels), routes/support.py (chatbot + inbox)
+   - Cross-imports: orders→store (coupon/bundle helpers), orders→catalog (notify_stock_alerts). No cycles. Route-order gotcha preserved: open-count & notes-summary registered before {id} wildcards.
+4. **Test-suite hardening (fixed pre-existing flakes, NOT product bugs)**:
+   - iteration15/16/17 now seed DEDICATED products+buyers (Mongo) — eliminates cross-worker stock/points races under xdist loadscope
+   - iteration16: TEST_PRODUCT_ID/BUYER_COOKIE now set by module autouse fixture (_journey_env)
+   - iteration22: seeded product now includes image_url (was 500-ing GET /products mid-run)
+   - iteration23: Stripe classes wrap in enable_card_payments fixture (store keeps card payments OFF per user choice)
+   - iteration25: chat fixture self-seeds w/ deterministic email (no cross-worker pytest attrs); iteration26 lookup test accepts any of buyer's 5 recent orders
+   - iteration8/backend_test settings tests use general-admin token (e-transfer fields are super-admin-restricted by design)
+   - SUITE CONVENTION: blank TURNSTILE_SECRET_KEY in backend/.env before running tests/, restore after (currently RESTORED).
+- All smoke/test chats + leftover test data cleaned from DB. Inbox count 0, 37 products, settings intact.
+
+### Backlog
+- P1: Syringe visual on Calculator page (units representation) — still pending from earlier user request
+- P2: incremental persistence of partial streamed chat replies; consolidate BCC for admin alert emails

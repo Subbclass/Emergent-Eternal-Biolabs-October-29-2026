@@ -1,0 +1,263 @@
+import uuid
+from datetime import datetime, timezone
+from typing import List, Optional
+from pydantic import BaseModel, Field
+
+
+class User(BaseModel):
+    user_id: str
+    email: str
+    name: str
+    picture: Optional[str] = None
+    is_admin: bool = False
+    is_super_admin: bool = False
+    is_general_admin: bool = False
+    is_blocked: bool = False
+    points: int = 0
+
+class SessionRequest(BaseModel):
+    session_id: str
+
+class RegisterIn(BaseModel):
+    name: str
+    email: str
+    password: str
+
+class LoginIn(BaseModel):
+    email: str
+    password: str
+
+class VolumeTier(BaseModel):
+    min_qty: int
+    percent: float
+
+class Product(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    name: str
+    category: str
+    dosage: str = ""
+    price: float
+    image_url: str
+    lab_result_url: Optional[str] = None
+    coa_file_url: Optional[str] = None
+    description: str = ""
+    long_description: str = ""
+    references: List[str] = []
+    purity: Optional[str] = None
+    lot_number: Optional[str] = None
+    coa_test_date: Optional[str] = None
+    coa_lab: Optional[str] = None
+    in_stock: bool = True
+    stock_quantity: int = 0
+    featured: bool = False
+    rating_avg: float = 0.0
+    rating_count: int = 0
+    volume_tiers: List[VolumeTier] = []
+    created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+
+class ProductCreate(BaseModel):
+    name: str
+    category: str
+    dosage: str = ""
+    price: float
+    image_url: str
+    lab_result_url: Optional[str] = None
+    coa_file_url: Optional[str] = None
+    description: str = ""
+    long_description: str = ""
+    references: List[str] = []
+    purity: Optional[str] = None
+    lot_number: Optional[str] = None
+    coa_test_date: Optional[str] = None
+    coa_lab: Optional[str] = None
+    stock_quantity: int = 0
+    featured: bool = False
+    volume_tiers: List[VolumeTier] = []
+
+class StockAdjust(BaseModel):
+    delta: Optional[int] = None
+    set_to: Optional[int] = None
+
+class ReviewCreate(BaseModel):
+    rating: int
+    comment: str = ""
+
+class Review(BaseModel):
+    id: str
+    product_id: str
+    user_id: str
+    user_name: str
+    rating: int
+    comment: str = ""
+    verified_purchase: bool = False
+    created_at: str
+
+class StockAlertCreate(BaseModel):
+    product_id: str
+    email: Optional[str] = None
+
+DEFAULT_ETRANSFER_STEPS = [
+    "Send {AMOUNT} to {ETRANSFER_EMAIL} (recipient: {RECIPIENT_NAME})",
+    "Send it from {YOUR_EMAIL} — the email on your account. We match the sender email and exact amount to verify your payment.",
+    "Include your order number {ORDER_NUMBER} in the transfer message.",
+]
+
+class StoreSettings(BaseModel):
+    etransfer_email: str
+    etransfer_name: str
+    instructions: str
+    etransfer_steps: List[str] = Field(default_factory=lambda: list(DEFAULT_ETRANSFER_STEPS))
+    volume_discounts: List[VolumeTier] = []
+    free_shipping_threshold: float = 300.0
+    shipping_fee: float = 20.0
+    under_construction: bool = False
+    ship_from: str = ""
+    bundles_visible: bool = False
+    rewards_enabled: bool = True
+    rewards_earn_rate: float = 1.0
+    rewards_redeem_rate: float = 100.0
+    card_payments_enabled: bool = False
+    card_fee_percent: float = 2.9
+    card_fee_fixed: float = 0.30
+    low_stock_threshold: int = 5
+
+class SiteModeUpdate(BaseModel):
+    under_construction: bool
+
+class OrderItemIn(BaseModel):
+    product_id: str
+    quantity: int
+
+class ShippingAddress(BaseModel):
+    name: str
+    line1: str
+    line2: Optional[str] = None
+    city: str
+    province: str
+    postal_code: str
+    country: str = "Canada"
+    phone: Optional[str] = None
+
+class OrderCreate(BaseModel):
+    items: List[OrderItemIn]
+    shipping_address: ShippingAddress
+    redeem_points: bool = False
+    coupon_code: Optional[str] = None
+    payment_method: str = "etransfer"
+    turnstile_token: Optional[str] = None
+    elapsed_ms: Optional[int] = None
+    company: Optional[str] = ""  # honeypot: must stay empty
+
+class OrderItem(BaseModel):
+    product_id: str
+    name: str
+    dosage: str = ""
+    price: float
+    quantity: int
+    discount_percent: float = 0.0
+
+class Order(BaseModel):
+    id: str
+    order_number: str
+    user_id: str
+    email: str
+    customer_name: str = ""
+    items: List[OrderItem]
+    subtotal: float = 0.0
+    discount_percent: float = 0.0
+    discount_amount: float = 0.0
+    rewards_discount: float = 0.0
+    rewards_points_used: int = 0
+    points_earned: int = 0
+    coupon_code: Optional[str] = None
+    coupon_discount: float = 0.0
+    shipping_fee: float = 0.0
+    payment_method: str = "etransfer"
+    card_fee: float = 0.0
+    stripe_session_id: Optional[str] = None
+    total: float
+    status: str = "pending"
+    created_at: str
+    verified_at: Optional[str] = None
+    completed_at: Optional[str] = None
+    tracking_number: Optional[str] = None
+    shipping_address: Optional[ShippingAddress] = None
+
+class StatusUpdate(BaseModel):
+    status: str
+    tracking_number: Optional[str] = None
+
+class TrackingUpdate(BaseModel):
+    tracking_number: str
+
+class BulkDeleteOrders(BaseModel):
+    order_ids: List[str]
+
+class PaymentCheckoutIn(BaseModel):
+    order_id: str
+    origin_url: str
+
+class CartSyncIn(BaseModel):
+    items: List[dict]
+
+class CouponCreate(BaseModel):
+    code: Optional[str] = None
+    discount_type: str
+    discount_value: float
+    max_uses: Optional[int] = None
+    expires_at: Optional[str] = None
+
+class Coupon(BaseModel):
+    id: str
+    code: str
+    discount_type: str
+    discount_value: float
+    max_uses: Optional[int] = None
+    expires_at: Optional[str] = None
+    uses_count: int = 0
+    created_at: str
+    created_by: str = ""
+
+class CouponValidateIn(BaseModel):
+    code: str
+
+class BundleComponent(BaseModel):
+    product_id: str
+    quantity: int = 1
+
+class BundleCreate(BaseModel):
+    name: str
+    description: str = ""
+    image_url: Optional[str] = None
+    components: List[BundleComponent]
+    pricing_mode: str = "fixed"
+    fixed_price: float = 0.0
+    percent_off: float = 0.0
+    is_active: bool = True
+
+class Bundle(BundleCreate):
+    id: str
+    created_at: str
+
+class AdminToggle(BaseModel):
+    is_admin: bool
+
+class SuperToggle(BaseModel):
+    is_super_admin: bool
+
+class BlockToggle(BaseModel):
+    is_blocked: bool
+
+class SupportChatIn(BaseModel):
+    session_id: str
+    message: str
+    email: Optional[str] = None
+
+class SupportStatusIn(BaseModel):
+    status: str
+
+class SupportReplyIn(BaseModel):
+    text: str
+
+class OrderNoteIn(BaseModel):
+    text: str

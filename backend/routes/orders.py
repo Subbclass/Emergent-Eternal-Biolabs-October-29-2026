@@ -1,0 +1,647 @@
+import os
+import re
+import uuid
+import base64
+import asyncio
+import time as _time
+from collections import defaultdict, deque
+from datetime import datetime, timezone, timedelta
+from typing import List, Optional
+from fastapi import APIRouter, HTTPException, Request, Depends, UploadFile, File
+import httpx
+import stripe
+
+from core import db, logger
+from storage import MAX_UPLOAD_BYTES
+from deps import get_current_user, require_admin, require_super_admin, log_admin_action, base_url_from, rewards_config
+from models import (User, Order, OrderCreate, OrderItem, OrderItemIn, ShippingAddress,
+                    StatusUpdate, TrackingUpdate, BulkDeleteOrders, PaymentCheckoutIn,
+                    CartSyncIn, OrderNoteIn)
+from routes.store import get_active_coupon, coupon_discount_for, claim_coupon_use, _bundle_view
+from routes.catalog import notify_stock_alerts
+from emails import send_order_email, send_low_stock_email, send_review_reminder_email
+
+router = APIRouter()
+
+stripe.api_key = os.environ.get("STRIPE_SECRET_KEY") or "sk_test_emergent"
+STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
+
+# ---------- Anti-bot protection ----------
+TURNSTILE_SECRET_KEY = os.environ.get("TURNSTILE_SECRET_KEY", "").strip()
+TURNSTILE_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
+ORDER_MIN_SECONDS = 2.5          # min time on checkout before submitting
+ORDER_COOLDOWN_SECONDS = 30      # min gap between successful orders per user
+ORDER_RATE_LIMIT = 8             # max order attempts
+ORDER_RATE_WINDOW = 60           # per this many seconds (per user)
+_order_attempts = defaultdict(deque)   # user_id -> deque[timestamps]
+_last_order_at = {}                    # user_id -> timestamp
+
+
+def _rate_limited(user_id: str) -> bool:
+    now = _time.time()
+    dq = _order_attempts[user_id]
+    while dq and now - dq[0] > ORDER_RATE_WINDOW:
+        dq.popleft()
+    if len(dq) >= ORDER_RATE_LIMIT:
+        return True
+    dq.append(now)
+    return False
+
+
+async def verify_turnstile(token: Optional[str], remote_ip: Optional[str]) -> bool:
+    if not TURNSTILE_SECRET_KEY:
+        return True  # not configured yet -> skip (still protected by rate limit/honeypot/cooldown)
+    if not token:
+        return False
+    payload = {"secret": TURNSTILE_SECRET_KEY, "response": token}
+    if remote_ip:
+        payload["remoteip"] = remote_ip
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as hc:
+            resp = await hc.post(TURNSTILE_VERIFY_URL, data=payload)
+        return resp.status_code == 200 and resp.json().get("success", False)
+    except Exception as e:
+        logger.error(f"Turnstile verify failed: {e}")
+        return False
+
+
+def _check_bot_signals(body: OrderCreate) -> None:
+    if not body.items:
+        raise HTTPException(status_code=400, detail="Cart is empty")
+    if body.company:  # honeypot: hidden field must remain empty
+        raise HTTPException(status_code=400, detail="Order rejected")
+    if isinstance(body.elapsed_ms, int) and body.elapsed_ms < ORDER_MIN_SECONDS * 1000:
+        raise HTTPException(status_code=400, detail="Please take a moment to review your order and try again.")
+
+
+def _check_order_throttle(user: User) -> None:
+    if _rate_limited(user.user_id):
+        raise HTTPException(status_code=429, detail="Too many attempts. Please wait a minute and try again.")
+    last = _last_order_at.get(user.user_id)
+    if last and _time.time() - last < ORDER_COOLDOWN_SECONDS:
+        wait = int(ORDER_COOLDOWN_SECONDS - (_time.time() - last))
+        raise HTTPException(status_code=429, detail=f"Please wait {wait}s before placing another order.")
+
+
+async def enforce_order_guards(body: OrderCreate, request: Request, user: User) -> None:
+    """Anti-bot / abuse checks: honeypot, min-time, rate limit, cooldown, Turnstile."""
+    _check_bot_signals(body)
+    _check_order_throttle(user)
+    remote_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else None)
+    if not await verify_turnstile(body.turnstile_token, remote_ip):
+        raise HTTPException(status_code=400, detail="Human verification failed. Please try again.")
+
+
+def tier_percent(tiers: list, qty: int) -> float:
+    applicable = [t for t in tiers if qty >= t["min_qty"]]
+    if not applicable:
+        return 0.0
+    return float(max(applicable, key=lambda t: t["min_qty"])["percent"])
+
+
+async def build_order_items(items_in: List[OrderItemIn]) -> tuple[List[OrderItem], float, float]:
+    """Per-product volume discounts: product's own tiers, falling back to the global default tiers."""
+    sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0, "volume_discounts": 1}) or {}
+    default_tiers = sdoc.get("volume_discounts") or []
+    items, subtotal, discount_total = [], 0.0, 0.0
+    for it in items_in:
+        qty = max(1, it.quantity)
+        if it.product_id.startswith("bundle:"):
+            bdoc = await db.bundles.find_one({"id": it.product_id[7:], "is_active": True}, {"_id": 0})
+            if not bdoc:
+                raise HTTPException(status_code=400, detail="One of the bundles in your cart is no longer available")
+            view = await _bundle_view(bdoc)
+            items.append(OrderItem(product_id=it.product_id, name=bdoc["name"], dosage="Bundle",
+                                   price=view["bundle_price"], quantity=qty, discount_percent=0.0))
+            subtotal += view["bundle_price"] * qty
+            continue
+        doc = await db.products.find_one({"id": it.product_id}, {"_id": 0})
+        if not doc:
+            raise HTTPException(status_code=400, detail=f"Product {it.product_id} not found")
+        tiers = doc.get("volume_tiers") or default_tiers
+        pct = tier_percent(tiers, qty)
+        line_total = doc["price"] * qty
+        discount_total += round(line_total * pct / 100, 2)
+        items.append(OrderItem(product_id=doc["id"], name=doc["name"], dosage=doc.get("dosage", ""),
+                               price=doc["price"], quantity=qty, discount_percent=pct))
+        subtotal += line_total
+    return items, round(subtotal, 2), round(discount_total, 2)
+
+
+async def shipping_for(merch_total: float) -> float:
+    sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
+    threshold = float(sdoc.get("free_shipping_threshold", 300.0))
+    fee = float(sdoc.get("shipping_fee", 20.0))
+    return 0.0 if merch_total >= threshold else fee
+
+
+async def card_fee_for(pre_fee_total: float) -> float:
+    sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
+    pct = float(sdoc.get("card_fee_percent", 2.9))
+    fixed = float(sdoc.get("card_fee_fixed", 0.30))
+    return round(pre_fee_total * pct / 100 + fixed, 2)
+
+
+POSTAL_RE = re.compile(r"^[A-Za-z]\d[A-Za-z][ -]?\d[A-Za-z]\d$")
+
+def validate_shipping_address(sa: ShippingAddress) -> ShippingAddress:
+    for field in ("name", "line1", "city", "province", "postal_code"):
+        if not getattr(sa, field).strip():
+            raise HTTPException(status_code=400, detail="Please complete your shipping address.")
+    postal = sa.postal_code.strip().upper()
+    if sa.country == "Canada" and not POSTAL_RE.match(postal):
+        raise HTTPException(status_code=400, detail="Please enter a valid Canadian postal code (e.g. K1A 0B1).")
+    sa.postal_code = postal
+    return sa
+
+
+async def _resolve_coupon(coupon_code: Optional[str], merch_total: float) -> tuple[Optional[dict], float]:
+    """Validate an optional coupon code and compute its discount against the merch total."""
+    if not coupon_code or not coupon_code.strip():
+        return None, 0.0
+    coupon = await get_active_coupon(coupon_code)
+    return coupon, coupon_discount_for(coupon, merch_total)
+
+
+async def _resolve_rewards(user: User, redeem_points: bool, cap: float) -> tuple[float, int]:
+    """Compute (rewards_discount, points_used) capped at the post-coupon merch total."""
+    if not redeem_points:
+        return 0.0, 0
+    enabled, _, redeem_rate = await rewards_config()
+    if not enabled or redeem_rate <= 0:
+        return 0.0, 0
+    udoc = await db.users.find_one({"user_id": user.user_id}, {"_id": 0, "points": 1}) or {}
+    pts = int(udoc.get("points") or 0)
+    rewards_discount = round(min(pts / redeem_rate, cap), 2)
+    points_used = int(round(rewards_discount * redeem_rate))
+    if points_used <= 0:
+        return 0.0, 0
+    return rewards_discount, points_used
+
+
+@router.post("/orders", response_model=Order)
+async def create_order(body: OrderCreate, request: Request, user: User = Depends(get_current_user)) -> Order:
+    await enforce_order_guards(body, request, user)
+    if body.payment_method not in ("etransfer", "card"):
+        raise HTTPException(status_code=400, detail="Invalid payment method")
+    if body.payment_method == "card":
+        sdoc_check = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
+        if not sdoc_check.get("card_payments_enabled", False):
+            raise HTTPException(status_code=400, detail="Card payments are currently unavailable. Please pay by Interac e-Transfer.")
+    shipping_address = validate_shipping_address(body.shipping_address)
+    items, subtotal, discount_amount = await build_order_items(body.items)
+    merch_total = round(subtotal - discount_amount, 2)
+    coupon, coupon_discount = await _resolve_coupon(body.coupon_code, merch_total)
+    after_coupon = round(merch_total - coupon_discount, 2)
+    rewards_discount, points_used = await _resolve_rewards(user, body.redeem_points, after_coupon)
+    shipping = await shipping_for(merch_total)
+    pre_fee_total = round(after_coupon - rewards_discount + shipping, 2)
+    card_fee = await card_fee_for(pre_fee_total) if body.payment_method == "card" else 0.0
+    if coupon:
+        await claim_coupon_use(coupon)
+    order = Order(
+        id=str(uuid.uuid4()),
+        order_number=f"SP-{uuid.uuid4().hex[:6].upper()}",
+        user_id=user.user_id, email=user.email, customer_name=user.name,
+        items=items, subtotal=subtotal,
+        discount_percent=0.0, discount_amount=discount_amount,
+        rewards_discount=rewards_discount, rewards_points_used=points_used,
+        coupon_code=coupon["code"] if coupon else None, coupon_discount=coupon_discount,
+        shipping_fee=shipping,
+        payment_method=body.payment_method, card_fee=card_fee,
+        total=round(pre_fee_total + card_fee, 2),
+        status="awaiting_payment" if body.payment_method == "card" else "pending",
+        shipping_address=shipping_address,
+        created_at=datetime.now(timezone.utc).isoformat()
+    )
+    await db.orders.insert_one(order.model_dump())
+    if points_used:
+        await db.users.update_one({"user_id": user.user_id}, {"$inc": {"points": -points_used}})
+    _last_order_at[user.user_id] = _time.time()
+    if body.payment_method == "etransfer":
+        sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
+        send_order_email("placed", order.model_dump(), sdoc, base_url_from(request))
+    return order
+
+@router.get("/orders/my", response_model=List[Order])
+async def my_orders(user: User = Depends(get_current_user)) -> List[Order]:
+    docs = await db.orders.find({"user_id": user.user_id}, {"_id": 0}).sort("created_at", -1).to_list(200)
+    return [Order(**d) for d in docs]
+
+@router.get("/orders/{order_id}", response_model=Order)
+async def get_order(order_id: str, user: User = Depends(get_current_user)) -> Order:
+    doc = await db.orders.find_one({"id": order_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Order not found")
+    if doc["user_id"] != user.user_id and not user.is_admin:
+        raise HTTPException(status_code=403, detail="Access denied")
+    return Order(**doc)
+
+@router.get("/admin/orders", response_model=List[Order])
+async def admin_orders(status: Optional[str] = None, q: Optional[str] = None, sort: str = "date_desc",
+                       admin: User = Depends(require_admin)):
+    query = {}
+    if status:
+        query["status"] = status
+    if q and q.strip():
+        rx = {"$regex": re.escape(q.strip()), "$options": "i"}
+        query["$or"] = [{"order_number": rx}, {"email": rx}, {"customer_name": rx}, {"tracking_number": rx}]
+    sort_map = {"date_desc": ("created_at", -1), "date_asc": ("created_at", 1),
+                "total_desc": ("total", -1), "total_asc": ("total", 1),
+                "order_asc": ("order_number", 1), "order_desc": ("order_number", -1),
+                "status_asc": ("status", 1), "status_desc": ("status", -1)}
+    key, direction = sort_map.get(sort, ("created_at", -1))
+    docs = await db.orders.find(query, {"_id": 0}).sort(key, direction).to_list(500)
+    return [Order(**d) for d in docs]
+
+
+async def _adjust_product_stock(product_id: str, delta: int) -> None:
+    prod = await db.products.find_one({"id": product_id}, {"_id": 0})
+    if not prod:
+        return
+    old_qty = prod.get("stock_quantity", 0)
+    new_qty = max(0, old_qty + delta)
+    await db.products.update_one({"id": product_id},
+                                 {"$set": {"stock_quantity": new_qty, "in_stock": new_qty > 0}})
+    if delta > 0 and new_qty > 0 and not prod.get("in_stock"):
+        await notify_stock_alerts(product_id)
+    if delta < 0:
+        await _maybe_send_low_stock_alert(prod, old_qty, new_qty)
+
+
+async def _maybe_send_low_stock_alert(prod: dict, old_qty: int, new_qty: int) -> None:
+    """One-shot admin alert when stock crosses down through the configured threshold."""
+    sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0, "low_stock_threshold": 1}) or {}
+    threshold = int(sdoc.get("low_stock_threshold", 5) or 0)
+    if threshold <= 0 or not (old_qty > threshold >= new_qty):
+        return
+    admins = await db.users.find({"is_admin": True, "is_blocked": {"$ne": True}}, {"_id": 0, "email": 1}).to_list(50)
+    recipients = [a["email"] for a in admins if a.get("email")]
+    if not recipients:
+        return
+    base_url = (os.environ.get("CORS_ORIGINS", "").split(",")[0] or "").strip().rstrip("/")
+    send_low_stock_email(prod, new_qty, threshold, recipients, base_url)
+
+
+async def adjust_inventory(order_items: list, direction: int) -> None:
+    """direction=-1 decrements stock (order verified), +1 restores it (paid order cancelled).
+    Bundle line items expand to their component products."""
+    for item in order_items:
+        qty = item.get("quantity", 0)
+        pid = str(item.get("product_id", ""))
+        if pid.startswith("bundle:"):
+            bdoc = await db.bundles.find_one({"id": pid[7:]}, {"_id": 0, "components": 1})
+            for c in (bdoc or {}).get("components", []):
+                await _adjust_product_stock(c["product_id"], direction * max(1, int(c.get("quantity", 1))) * qty)
+            continue
+        await _adjust_product_stock(pid, direction * qty)
+
+
+async def _apply_verification(existing: dict, update: dict) -> None:
+    """Stock decrement + rewards points earn when an order is first verified."""
+    update["verified_at"] = datetime.now(timezone.utc).isoformat()
+    await adjust_inventory(existing.get("items", []), -1)
+    enabled, earn_rate, _ = await rewards_config()
+    if enabled and not existing.get("points_earned"):
+        base = max(0.0, existing.get("total", 0.0) - existing.get("shipping_fee", 0.0))
+        pts = round(base * earn_rate)
+        if pts > 0:
+            update["points_earned"] = pts
+            await db.users.update_one({"user_id": existing["user_id"]}, {"$inc": {"points": pts}})
+
+
+async def _apply_cancellation(existing: dict, update: dict, prev: str) -> None:
+    """Restore stock, claw back earned points and refund redeemed points."""
+    if prev in ("verified", "shipped", "completed"):
+        await adjust_inventory(existing.get("items", []), +1)
+        if existing.get("points_earned"):
+            await db.users.update_one({"user_id": existing["user_id"]},
+                                      {"$inc": {"points": -int(existing["points_earned"])}})
+            update["points_earned"] = 0
+    if existing.get("rewards_points_used"):
+        await db.users.update_one({"user_id": existing["user_id"]},
+                                  {"$inc": {"points": int(existing["rewards_points_used"])}})
+
+
+VALID_ORDER_STATUSES = ("pending", "awaiting_payment", "verified", "shipped", "completed", "cancelled")
+
+
+async def _apply_status_transition(existing: dict, update: dict, new_status: str, prev: str) -> None:
+    if new_status == "verified" and prev != "verified":
+        await _apply_verification(existing, update)
+    elif new_status == "cancelled" and prev != "cancelled":
+        await _apply_cancellation(existing, update, prev)
+
+
+async def _send_status_email(doc: dict, new_status: str, prev: str, base_url: str) -> None:
+    if new_status in ("verified", "shipped") and prev != new_status:
+        sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
+        send_order_email(new_status, doc, sdoc, base_url)
+
+
+@router.put("/admin/orders/{order_id}/status", response_model=Order)
+async def update_order_status(order_id: str, body: StatusUpdate, request: Request, admin: User = Depends(require_admin)) -> Order:
+    if body.status not in VALID_ORDER_STATUSES:
+        raise HTTPException(status_code=400, detail="Invalid status")
+    existing = await db.orders.find_one({"id": order_id}, {"_id": 0})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Order not found")
+    prev = existing.get("status")
+    update = {"status": body.status}
+    if body.status == "completed" and prev != "completed":
+        update["completed_at"] = datetime.now(timezone.utc).isoformat()
+    if isinstance(body.tracking_number, str):
+        update["tracking_number"] = body.tracking_number.strip()
+    await _apply_status_transition(existing, update, body.status, prev)
+    await db.orders.update_one({"id": order_id}, {"$set": update})
+    doc = await db.orders.find_one({"id": order_id}, {"_id": 0})
+    await _send_status_email(doc, body.status, prev, base_url_from(request))
+    if body.status != prev:
+        await log_admin_action(admin, "Updated order status", existing.get("order_number", order_id), f"{prev} → {body.status}")
+    return Order(**doc)
+
+@router.put("/admin/orders/{order_id}/tracking", response_model=Order)
+async def update_order_tracking(order_id: str, body: TrackingUpdate, admin: User = Depends(require_admin)) -> Order:
+    result = await db.orders.update_one({"id": order_id}, {"$set": {"tracking_number": body.tracking_number.strip()}})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Order not found")
+    doc = await db.orders.find_one({"id": order_id}, {"_id": 0})
+    await log_admin_action(admin, "Updated tracking", doc.get("order_number", order_id), body.tracking_number.strip())
+    return Order(**doc)
+
+
+async def _reverse_and_delete_order(existing: dict) -> None:
+    """Reverse side-effects (stock + loyalty points) then remove the order."""
+    if existing.get("status") != "cancelled":
+        await _apply_cancellation(existing, {}, existing.get("status"))
+    await db.orders.delete_one({"id": existing["id"]})
+
+
+@router.delete("/admin/orders/{order_id}")
+async def delete_order(order_id: str, su: User = Depends(require_super_admin)) -> dict:
+    existing = await db.orders.find_one({"id": order_id}, {"_id": 0})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Order not found")
+    await _reverse_and_delete_order(existing)
+    await log_admin_action(su, "Deleted order", existing.get("order_number", order_id))
+    return {"deleted": 1}
+
+
+@router.post("/admin/orders/bulk-delete")
+async def bulk_delete_orders(body: BulkDeleteOrders, su: User = Depends(require_super_admin)) -> dict:
+    if not body.order_ids:
+        raise HTTPException(status_code=400, detail="No orders selected")
+    deleted = 0
+    numbers = []
+    for oid in body.order_ids:
+        existing = await db.orders.find_one({"id": oid}, {"_id": 0})
+        if existing:
+            await _reverse_and_delete_order(existing)
+            numbers.append(existing.get("order_number", oid))
+            deleted += 1
+    if deleted:
+        await log_admin_action(su, "Bulk-deleted orders", f"{deleted} order(s)", ", ".join(numbers[:20]))
+    return {"deleted": deleted}
+
+
+# ---------- Card payments (Stripe) ----------
+def _create_stripe_session(order: dict, origin_url: str):
+    amount_cents = int(round(order["total"] * 100))
+    return stripe.checkout.Session.create(
+        line_items=[{"price_data": {
+            "currency": "cad",
+            "product_data": {"name": f"Eternal Biolabs — Order {order['order_number']}"},
+            "unit_amount": amount_cents,
+        }, "quantity": 1}],
+        mode="payment",
+        success_url=f"{origin_url}/order/{order['id']}?session_id={{CHECKOUT_SESSION_ID}}",
+        cancel_url=f"{origin_url}/order/{order['id']}?canceled=1",
+        metadata={"order_id": order["id"], "order_number": order["order_number"], "user_id": order["user_id"]},
+    )
+
+
+@router.post("/payments/checkout")
+async def create_payment_checkout(body: PaymentCheckoutIn, user: User = Depends(get_current_user)) -> dict:
+    sdoc_check = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
+    if not sdoc_check.get("card_payments_enabled", False):
+        raise HTTPException(status_code=400, detail="Card payments are currently unavailable. Please pay by Interac e-Transfer.")
+    order = await db.orders.find_one({"id": body.order_id}, {"_id": 0})
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+    if order["user_id"] != user.user_id:
+        raise HTTPException(status_code=403, detail="Access denied")
+    if order.get("status") != "awaiting_payment":
+        raise HTTPException(status_code=400, detail="This order is not awaiting card payment.")
+    try:
+        session = await asyncio.to_thread(_create_stripe_session, order, body.origin_url.rstrip("/"))
+    except Exception as e:
+        logger.error(f"Stripe session create failed for {order['order_number']}: {e}")
+        raise HTTPException(status_code=502, detail="Could not start card payment. Please try again.")
+    now = datetime.now(timezone.utc).isoformat()
+    await db.payment_transactions.insert_one({
+        "session_id": session.id, "order_id": order["id"], "user_id": order["user_id"],
+        "amount": order["total"], "currency": "cad",
+        "status": "initiated", "payment_status": "pending",
+        "created_at": now, "updated_at": now})
+    await db.orders.update_one({"id": order["id"]}, {"$set": {"stripe_session_id": session.id}})
+    return {"checkout_url": session.url, "session_id": session.id}
+
+
+async def _mark_paid(session_id: str, extra: Optional[dict] = None) -> bool:
+    """Idempotent paid-flip on the transaction; only the winning caller gets True."""
+    update = {"status": "completed", "payment_status": "paid",
+              "updated_at": datetime.now(timezone.utc).isoformat()}
+    if extra:
+        update.update(extra)
+    result = await db.payment_transactions.update_one(
+        {"session_id": session_id, "payment_status": {"$ne": "paid"}}, {"$set": update})
+    return result.modified_count > 0
+
+
+async def _fulfill_card_order(session_id: str, base_url: str = "") -> None:
+    """Auto-verify a paid card order: decrement stock, award points, email the customer."""
+    tx = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
+    if not tx:
+        return
+    order = await db.orders.find_one({"id": tx["order_id"]}, {"_id": 0})
+    if not order or order.get("status") != "awaiting_payment":
+        return
+    update = {"status": "verified"}
+    await _apply_verification(order, update)
+    await db.orders.update_one({"id": order["id"]}, {"$set": update})
+    doc = await db.orders.find_one({"id": order["id"]}, {"_id": 0})
+    sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
+    send_order_email("verified", doc, sdoc, base_url)
+    logger.info(f"Card payment fulfilled for order {order['order_number']}")
+
+
+@router.get("/payments/status/{session_id}")
+async def payment_status(session_id: str, request: Request) -> dict:
+    tx = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
+    if not tx:
+        raise HTTPException(status_code=404, detail="Transaction not found")
+    if tx.get("payment_status") != "paid":
+        # Webhook fallback: ask Stripe directly while still pending
+        try:
+            s = await asyncio.to_thread(stripe.checkout.Session.retrieve, session_id)
+            if s.payment_status == "paid" or s.status == "complete":
+                if await _mark_paid(session_id, {"stripe_payment_intent_id": s.payment_intent}):
+                    await _fulfill_card_order(session_id, base_url_from(request))
+                tx = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
+        except Exception as e:
+            logger.warning(f"Stripe status poll failed for {session_id}: {e}")
+    return {"session_id": tx["session_id"], "status": tx["status"],
+            "payment_status": tx["payment_status"], "order_id": tx.get("order_id")}
+
+
+@router.post("/stripe/webhook")
+async def stripe_webhook(request: Request) -> dict:
+    payload = await request.body()
+    sig = request.headers.get("stripe-signature", "")
+    try:
+        event = await asyncio.to_thread(stripe.Webhook.construct_event, payload, sig, STRIPE_WEBHOOK_SECRET)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid signature")
+    obj, event_type = event["data"]["object"], event["type"]
+    session_id = obj.get("id")
+    now = datetime.now(timezone.utc).isoformat()
+    if event_type == "checkout.session.completed" and obj.get("payment_status") == "paid":
+        if await _mark_paid(session_id, {"stripe_payment_intent_id": obj.get("payment_intent")}):
+            await _fulfill_card_order(session_id, base_url_from(request))
+    elif event_type == "checkout.session.async_payment_succeeded":
+        if await _mark_paid(session_id):
+            await _fulfill_card_order(session_id, base_url_from(request))
+    elif event_type == "checkout.session.async_payment_failed":
+        await db.payment_transactions.update_one({"session_id": session_id},
+            {"$set": {"status": "failed", "payment_status": "failed", "updated_at": now}})
+    elif event_type == "checkout.session.expired":
+        await db.payment_transactions.update_one(
+            {"session_id": session_id, "payment_status": {"$ne": "paid"}},
+            {"$set": {"status": "expired", "payment_status": "expired", "updated_at": now}})
+    return {"status": "ok"}
+
+
+# ---------- Saved carts ----------
+@router.get("/cart")
+async def get_saved_cart(user: User = Depends(get_current_user)) -> dict:
+    doc = await db.carts.find_one({"user_id": user.user_id}, {"_id": 0})
+    return {"items": (doc or {}).get("items", [])}
+
+
+@router.put("/cart")
+async def save_cart(body: CartSyncIn, user: User = Depends(get_current_user)) -> dict:
+    items = [i for i in body.items if isinstance(i, dict) and i.get("product_id")][:100]
+    await db.carts.update_one(
+        {"user_id": user.user_id},
+        {"$set": {"items": items, "updated_at": datetime.now(timezone.utc).isoformat()}},
+        upsert=True)
+    return {"saved": len(items)}
+
+
+# ---------- Tracking number extraction (AI photo scan) ----------
+TRACKING_IMG_EXTS = {"jpg", "jpeg", "png", "webp"}
+
+
+@router.post("/admin/orders/extract-tracking")
+async def extract_tracking_number(file: UploadFile = File(...), admin: User = Depends(require_admin)) -> dict:
+    ext = file.filename.split(".")[-1].lower() if "." in (file.filename or "") else ""
+    ctype = (file.content_type or "").lower()
+    if ext not in TRACKING_IMG_EXTS and not ctype.startswith("image/"):
+        raise HTTPException(status_code=400, detail="Please upload a photo (JPG, PNG or WEBP)")
+    data = await file.read()
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Photo too large (max 10MB)")
+    from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent
+    chat = LlmChat(
+        api_key=os.environ.get("EMERGENT_LLM_KEY", ""),
+        session_id=f"tracking-ocr-{uuid.uuid4().hex[:8]}",
+        system_message="You read shipping label photos and extract the carrier tracking number exactly as printed.",
+    ).with_model("openai", "gpt-5.4")
+    msg = UserMessage(
+        text=("Extract the tracking number from this shipping label photo. Reply with ONLY the tracking number, "
+              "keeping its exact characters and spacing. If no tracking number is visible, reply exactly NONE."),
+        file_contents=[ImageContent(image_base64=base64.b64encode(data).decode())])
+    try:
+        resp = await chat.send_message(msg)
+    except Exception as e:
+        logger.error(f"Tracking OCR failed: {e}")
+        raise HTTPException(status_code=502, detail="Could not read the photo — try again or type the number manually.")
+    text = str(resp or "").strip().strip('"').strip()
+    if not text or text.upper() == "NONE" or len(text) > 60 or "\n" in text:
+        raise HTTPException(status_code=422, detail="No tracking number found in the photo — try a clearer shot.")
+    return {"tracking_number": text}
+
+
+# ---------- Admin order notes (private, never shown to customers) ----------
+@router.get("/admin/orders/notes-summary")
+async def order_notes_summary(admin: User = Depends(require_admin)) -> dict:
+    docs = await db.orders.find({"admin_notes.0": {"$exists": True}}, {"_id": 0, "id": 1, "admin_notes": 1}).to_list(2000)
+    return {d["id"]: len(d.get("admin_notes", [])) for d in docs}
+
+
+@router.get("/admin/orders/{order_id}/notes")
+async def list_order_notes(order_id: str, admin: User = Depends(require_admin)) -> list:
+    doc = await db.orders.find_one({"id": order_id}, {"_id": 0, "admin_notes": 1})
+    if doc is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+    return doc.get("admin_notes", [])
+
+
+@router.post("/admin/orders/{order_id}/notes")
+async def add_order_note(order_id: str, body: OrderNoteIn, admin: User = Depends(require_admin)) -> dict:
+    text = body.text.strip()[:1000]
+    if not text:
+        raise HTTPException(status_code=400, detail="Note text is required")
+    existing = await db.orders.find_one({"id": order_id}, {"_id": 0, "order_number": 1})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Order not found")
+    note = {"id": str(uuid.uuid4()), "text": text, "admin_email": admin.email,
+            "admin_name": admin.name or admin.email, "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.orders.update_one({"id": order_id}, {"$push": {"admin_notes": note}})
+    await log_admin_action(admin, "Added order note", existing.get("order_number", order_id), text[:80])
+    return note
+
+
+@router.delete("/admin/orders/{order_id}/notes/{note_id}")
+async def delete_order_note(order_id: str, note_id: str, admin: User = Depends(require_admin)) -> dict:
+    existing = await db.orders.find_one({"id": order_id}, {"_id": 0, "order_number": 1})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Order not found")
+    result = await db.orders.update_one({"id": order_id}, {"$pull": {"admin_notes": {"id": note_id}}})
+    if result.modified_count == 0:
+        raise HTTPException(status_code=404, detail="Note not found")
+    await log_admin_action(admin, "Removed order note", existing.get("order_number", order_id))
+    return {"deleted": True}
+
+
+# ---------- Review reminders ----------
+REVIEW_REMINDER_DELAY_DAYS = 7
+
+
+async def _review_reminder_pass(base_url: str) -> int:
+    """Send one-time review invites for orders completed (delivered) 7+ days ago."""
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=REVIEW_REMINDER_DELAY_DAYS)).isoformat()
+    docs = await db.orders.find(
+        {"status": "completed", "completed_at": {"$lte": cutoff}, "review_reminder_sent_at": None},
+        {"_id": 0}).to_list(50)
+    sent = 0
+    for doc in docs:
+        res = await db.orders.update_one(
+            {"id": doc["id"], "review_reminder_sent_at": None},
+            {"$set": {"review_reminder_sent_at": datetime.now(timezone.utc).isoformat()}})
+        if res.modified_count:
+            send_review_reminder_email(doc, base_url)
+            sent += 1
+    return sent
+
+
+async def review_reminder_loop() -> None:
+    base_url = (os.environ.get("CORS_ORIGINS", "").split(",")[0] or "").strip().rstrip("/")
+    while True:
+        try:
+            n = await _review_reminder_pass(base_url)
+            if n:
+                logger.info(f"Sent {n} review reminder(s)")
+        except Exception as e:
+            logger.error(f"Review reminder loop error: {e}")
+        await asyncio.sleep(3600)

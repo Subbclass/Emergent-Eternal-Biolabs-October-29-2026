@@ -73,6 +73,16 @@ def clear_lockouts(db):
     db.login_attempts.delete_many({})
 
 
+@pytest.fixture(scope="class")
+def enable_card_payments():
+    """Card payments are OFF in the live store (user choice) — temporarily enable for these tests."""
+    sdb = _db()
+    prev = bool((sdb.settings.find_one({"key": "store_settings"}) or {}).get("card_payments_enabled", False))
+    sdb.settings.update_one({"key": "store_settings"}, {"$set": {"card_payments_enabled": True}}, upsert=True)
+    yield
+    sdb.settings.update_one({"key": "store_settings"}, {"$set": {"card_payments_enabled": prev}})
+
+
 # =====================================================================
 # 1) Email/password auth
 # =====================================================================
@@ -252,6 +262,7 @@ def _order_payload(product_id: str, qty: int = 1, method: str = "etransfer") -> 
     }
 
 
+@pytest.mark.usefixtures("enable_card_payments")
 class TestCardOrderFlow:
     def test_card_order_creates_awaiting_payment_with_card_fee(self, buyer_headers, cleanup_orders):
         prod = _first_in_stock_product()
@@ -309,6 +320,7 @@ class TestCardOrderFlow:
 # =====================================================================
 # 3) Stripe checkout session + status endpoint + guards
 # =====================================================================
+@pytest.mark.usefixtures("enable_card_payments")
 class TestStripeCheckout:
     def test_create_checkout_and_status_pending(self, buyer_headers, cleanup_orders):
         prod = _first_in_stock_product()

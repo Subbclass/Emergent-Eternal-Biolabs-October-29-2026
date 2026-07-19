@@ -1,0 +1,265 @@
+import uuid
+import asyncio
+import time as _time
+from datetime import datetime, timezone
+from typing import List, Optional
+from fastapi import APIRouter, HTTPException, Request, Response, Depends, UploadFile, File
+
+from core import db, logger, EMAIL_RE
+from storage import put_object, get_object, MIME_TYPES, APP_NAME, MAX_UPLOAD_BYTES
+from deps import get_current_user, get_optional_user, require_admin, require_super_admin, log_admin_action, base_url_from
+from models import (User, Product, ProductCreate, StockAdjust, Review, ReviewCreate, StockAlertCreate)
+from emails import send_stock_alert_email
+
+router = APIRouter()
+
+LAB_RESULT_EXTS = {"pdf", "png", "jpg", "jpeg", "webp"}
+
+
+@router.get("/products", response_model=List[Product])
+async def list_products(category: Optional[str] = None, featured: Optional[bool] = None):
+    query = {}
+    if category:
+        query["category"] = category
+    if isinstance(featured, bool):
+        query["featured"] = featured
+    docs = await db.products.find(query, {"_id": 0}).sort("created_at", 1).to_list(200)
+    return [Product(**d) for d in docs]
+
+@router.get("/products/{product_id}", response_model=Product)
+async def get_product(product_id: str):
+    doc = await db.products.find_one({"id": product_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Product not found")
+    return Product(**doc)
+
+
+# ---------- Stock alerts (notify me when back in stock) ----------
+@router.post("/stock-alerts")
+async def create_stock_alert(body: StockAlertCreate, user: Optional[User] = Depends(get_optional_user)):
+    email = ((user.email if user else body.email) or "").strip().lower()
+    if not EMAIL_RE.match(email):
+        raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+    prod = await db.products.find_one({"id": body.product_id}, {"_id": 0})
+    if not prod:
+        raise HTTPException(status_code=404, detail="Product not found")
+    if prod.get("in_stock"):
+        return {"status": "in_stock"}
+    await db.stock_alerts.update_one(
+        {"product_id": body.product_id, "email": email},
+        {"$set": {"product_id": body.product_id, "email": email,
+                  "user_id": user.user_id if user else None,
+                  "created_at": datetime.now(timezone.utc).isoformat()}},
+        upsert=True)
+    return {"status": "subscribed"}
+
+
+async def notify_stock_alerts(product_id: str, base_url: str = "") -> None:
+    """Email everyone waiting on this product, then clear their alerts."""
+    prod = await db.products.find_one({"id": product_id}, {"_id": 0})
+    if not prod or not prod.get("in_stock"):
+        return
+    alerts = await db.stock_alerts.find({"product_id": product_id}, {"_id": 0}).to_list(2000)
+    if not alerts:
+        return
+    for a in alerts:
+        send_stock_alert_email(a["email"], prod, base_url)
+    await db.stock_alerts.delete_many({"product_id": product_id})
+    logger.info(f"Stock alerts dispatched for {prod.get('name')} to {len(alerts)} subscriber(s)")
+
+
+# ---------- Reviews ----------
+async def recompute_rating(product_id: str) -> None:
+    reviews = await db.reviews.find({"product_id": product_id}, {"_id": 0, "rating": 1}).to_list(1000)
+    count = len(reviews)
+    avg = round(sum(r["rating"] for r in reviews) / count, 1) if count else 0.0
+    await db.products.update_one({"id": product_id}, {"$set": {"rating_avg": avg, "rating_count": count}})
+
+@router.get("/products/{product_id}/reviews", response_model=List[Review])
+async def list_reviews(product_id: str):
+    docs = await db.reviews.find({"product_id": product_id}, {"_id": 0}).sort("created_at", -1).to_list(500)
+    return [Review(**d) for d in docs]
+
+@router.post("/products/{product_id}/reviews", response_model=Review)
+async def create_review(product_id: str, body: ReviewCreate, user: User = Depends(get_current_user)):
+    if body.rating < 1 or body.rating > 5:
+        raise HTTPException(status_code=400, detail="Rating must be between 1 and 5")
+    product = await db.products.find_one({"id": product_id}, {"_id": 0})
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+    # Verified purchase = user has an order (verified or later) containing this product
+    verified = bool(await db.orders.find_one({
+        "user_id": user.user_id,
+        "items.product_id": product_id,
+        "status": {"$in": ["verified", "shipped", "completed"]},
+    }))
+    review = Review(
+        id=str(uuid.uuid4()), product_id=product_id, user_id=user.user_id,
+        user_name=user.name, rating=body.rating, comment=body.comment.strip()[:1000],
+        verified_purchase=verified, created_at=datetime.now(timezone.utc).isoformat(),
+    )
+    # One review per user per product: replace existing
+    await db.reviews.delete_many({"product_id": product_id, "user_id": user.user_id})
+    await db.reviews.insert_one(review.model_dump())
+    await recompute_rating(product_id)
+    return review
+
+@router.delete("/products/{product_id}/reviews/{review_id}")
+async def delete_review(product_id: str, review_id: str, su: User = Depends(require_super_admin)) -> dict:
+    result = await db.reviews.delete_one({"id": review_id, "product_id": product_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Review not found")
+    await recompute_rating(product_id)
+    return {"deleted": 1}
+
+
+# ---------- Admin products ----------
+@router.post("/admin/products", response_model=Product)
+async def create_product(body: ProductCreate, admin: User = Depends(require_admin)):
+    data = body.model_dump()
+    data["in_stock"] = data.get("stock_quantity", 0) > 0
+    product = Product(**data)
+    await db.products.insert_one(product.model_dump())
+    await log_admin_action(admin, "Created product", f"{product.name} {product.dosage}".strip())
+    return product
+
+@router.put("/admin/products/{product_id}", response_model=Product)
+async def update_product(product_id: str, body: ProductCreate, request: Request, admin: User = Depends(require_admin)):
+    data = body.model_dump()
+    data["in_stock"] = data.get("stock_quantity", 0) > 0
+    prev = await db.products.find_one({"id": product_id}, {"_id": 0, "in_stock": 1})
+    if not prev:
+        raise HTTPException(status_code=404, detail="Product not found")
+    await db.products.update_one({"id": product_id}, {"$set": data})
+    doc = await db.products.find_one({"id": product_id}, {"_id": 0})
+    if data["in_stock"] and not prev.get("in_stock"):
+        await notify_stock_alerts(product_id, base_url_from(request))
+    await log_admin_action(admin, "Updated product", f"{data.get('name', '')} {data.get('dosage', '')}".strip())
+    return Product(**doc)
+
+@router.put("/admin/products/{product_id}/stock", response_model=Product)
+async def adjust_stock(product_id: str, body: StockAdjust, request: Request, admin: User = Depends(require_admin)):
+    doc = await db.products.find_one({"id": product_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Product not found")
+    current = doc.get("stock_quantity", 0)
+    was_in_stock = doc.get("in_stock", False)
+    if isinstance(body.set_to, int):
+        new_qty = max(0, body.set_to)
+    elif isinstance(body.delta, int):
+        new_qty = max(0, current + body.delta)
+    else:
+        raise HTTPException(status_code=400, detail="Provide delta or set_to")
+    await db.products.update_one({"id": product_id},
+                                 {"$set": {"stock_quantity": new_qty, "in_stock": new_qty > 0}})
+    doc = await db.products.find_one({"id": product_id}, {"_id": 0})
+    if new_qty > 0 and not was_in_stock:
+        await notify_stock_alerts(product_id, base_url_from(request))
+    await log_admin_action(admin, "Adjusted stock", f"{doc.get('name', '')} {doc.get('dosage', '')}".strip(),
+                           f"{current} → {new_qty} units")
+    return Product(**doc)
+
+@router.delete("/admin/products/{product_id}")
+async def delete_product(product_id: str, admin: User = Depends(require_admin)):
+    doc = await db.products.find_one({"id": product_id}, {"_id": 0, "name": 1, "dosage": 1})
+    result = await db.products.delete_one({"id": product_id})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Product not found")
+    await db.stock_alerts.delete_many({"product_id": product_id})
+    await log_admin_action(admin, "Deleted product", f"{(doc or {}).get('name', product_id)} {(doc or {}).get('dosage', '')}".strip())
+    return {"message": "Deleted"}
+
+
+# ---------- Lab results ----------
+@router.get("/lab-results")
+async def list_lab_results() -> list:
+    docs = await db.products.find(
+        {"lab_result_url": {"$nin": [None, ""]}},
+        {"_id": 0, "id": 1, "name": 1, "dosage": 1, "category": 1, "image_url": 1,
+         "lab_result_url": 1, "purity": 1, "lot_number": 1, "coa_test_date": 1, "coa_lab": 1}
+    ).sort("name", 1).to_list(500)
+    return docs
+
+
+@router.post("/admin/products/{product_id}/lab-result")
+async def upload_lab_result(product_id: str, file: UploadFile = File(...), admin: User = Depends(require_admin)) -> dict:
+    prod = await db.products.find_one({"id": product_id}, {"_id": 0, "id": 1, "name": 1, "dosage": 1})
+    if not prod:
+        raise HTTPException(status_code=404, detail="Product not found")
+    ext = file.filename.split(".")[-1].lower() if "." in (file.filename or "") else ""
+    if ext not in LAB_RESULT_EXTS:
+        raise HTTPException(status_code=400, detail="Lab results must be PDF or image files (pdf, png, jpg, webp)")
+    data = await file.read()
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="File too large (max 10MB)")
+    path = f"{APP_NAME}/lab-results/{product_id}.{ext}"
+    content_type = MIME_TYPES.get(ext, "application/octet-stream")
+    try:
+        result = await asyncio.to_thread(put_object, path, data, content_type)
+    except Exception as e:
+        logger.error(f"Lab result upload failed: {e}")
+        raise HTTPException(status_code=502, detail="Upload failed")
+    now = datetime.now(timezone.utc).isoformat()
+    await db.files.update_one(
+        {"storage_path": path},
+        {"$set": {"original_filename": file.filename, "content_type": content_type,
+                  "size": result.get("size", len(data)), "is_deleted": False, "updated_at": now},
+         "$setOnInsert": {"id": str(uuid.uuid4()), "created_at": now}},
+        upsert=True)
+    url = f"/api/files/{path}?v={int(_time.time())}"
+    await db.products.update_one({"id": product_id}, {"$set": {"lab_result_url": url}})
+    await log_admin_action(admin, "Uploaded lab result", f"{prod.get('name', product_id)} {prod.get('dosage', '')}".strip())
+    return {"lab_result_url": url}
+
+
+@router.delete("/admin/products/{product_id}/lab-result")
+async def remove_lab_result(product_id: str, admin: User = Depends(require_admin)) -> dict:
+    prod = await db.products.find_one({"id": product_id}, {"_id": 0, "name": 1, "dosage": 1})
+    result = await db.products.update_one({"id": product_id}, {"$set": {"lab_result_url": None}})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Product not found")
+    await log_admin_action(admin, "Removed lab result", f"{(prod or {}).get('name', product_id)} {(prod or {}).get('dosage', '')}".strip())
+    return {"removed": True}
+
+
+# ---------- File upload / serving ----------
+@router.post("/admin/upload")
+async def upload_file(file: UploadFile = File(...), admin: User = Depends(require_admin)):
+    ext = file.filename.split(".")[-1].lower() if "." in file.filename else "bin"
+    if ext not in MIME_TYPES:
+        raise HTTPException(status_code=400, detail="Unsupported file type")
+    path = f"{APP_NAME}/uploads/{uuid.uuid4().hex}.{ext}"
+    data = await file.read()
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="File too large (max 10MB)")
+    content_type = MIME_TYPES.get(ext, file.content_type or "application/octet-stream")
+    try:
+        result = await asyncio.to_thread(put_object, path, data, content_type)
+    except Exception as e:
+        logger.error(f"Upload failed: {e}")
+        raise HTTPException(status_code=502, detail="Upload failed")
+    stored_path = result["path"]
+    await db.files.insert_one({
+        "id": str(uuid.uuid4()), "storage_path": stored_path,
+        "original_filename": file.filename, "content_type": content_type,
+        "size": result.get("size"), "is_deleted": False,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    })
+    return {"path": stored_path, "url_path": f"/api/files/{stored_path}"}
+
+@router.get("/files/{path:path}")
+async def serve_file(path: str, download: int = 0):
+    record = await db.files.find_one({"storage_path": path, "is_deleted": False}, {"_id": 0})
+    if not record:
+        raise HTTPException(status_code=404, detail="File not found")
+    data, content_type = b"", "application/octet-stream"
+    try:
+        data, content_type = await asyncio.to_thread(get_object, path)
+    except Exception:
+        raise HTTPException(status_code=404, detail="File not found")
+    media_type = record.get("content_type") or content_type or "application/octet-stream"
+    headers = {"Cache-Control": "public, max-age=86400"}
+    if download:
+        filename = (record.get("original_filename") or path.split("/")[-1]).replace('"', "")
+        headers["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return Response(content=data, media_type=media_type, headers=headers)

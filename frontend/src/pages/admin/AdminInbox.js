@@ -25,6 +25,10 @@ function previewLabel(role) {
   return "Bot: ";
 }
 
+function isWaiting(c) {
+  return c.status === "open" && c.last_role === "user";
+}
+
 export const AdminInbox = ({ onChanged }) => {
   const [filter, setFilter] = useState("open");
   const [chats, setChats] = useState([]);
@@ -120,12 +124,16 @@ export const AdminInbox = ({ onChanged }) => {
         </div>
       ) : (
         <div className="space-y-3" data-testid="inbox-list">
-          {chats.map((c) => (
+          {[...chats].sort((a, b) => isWaiting(b) - isWaiting(a)).map((c) => (
             <button
               key={c.session_id}
               data-testid={`inbox-chat-${c.session_id}`}
               onClick={() => openChat(c.session_id)}
-              className="w-full text-left border border-[#DDD7CF] rounded-lg bg-white p-4 hover:border-[#8C7B6B] transition-colors"
+              className={`w-full text-left border rounded-lg p-4 transition-colors ${
+                isWaiting(c)
+                  ? "border-amber-400 border-l-4 bg-amber-50/50 hover:border-amber-500"
+                  : "border-[#DDD7CF] bg-white hover:border-[#8C7B6B]"
+              }`}
             >
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="inline-flex items-center gap-1.5 text-sm font-medium text-[#1A1A1A]">
@@ -138,6 +146,14 @@ export const AdminInbox = ({ onChanged }) => {
                 }`}>
                   {c.status}
                 </span>
+                {isWaiting(c) && (
+                  <span
+                    data-testid={`inbox-awaiting-chip-${c.session_id}`}
+                    className="text-[10px] tracking-[0.12em] uppercase font-bold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-300"
+                  >
+                    awaiting reply
+                  </span>
+                )}
                 <span className="text-xs text-[#6E675F] ml-auto">{c.message_count} msg · {when(c.updated_at)}</span>
               </div>
               <p className="text-sm text-[#6E675F] mt-2 truncate">

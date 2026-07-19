@@ -57,6 +57,7 @@ def _seed_product(stock: int = 10) -> str:
     _db.products.insert_one({
         "id": pid, "name": "TEST Delete Peptide", "dosage": "5mg", "price": 40.0,
         "category": "test", "description": "throwaway", "in_stock": stock > 0,
+        "image_url": "https://example.com/test-delorder.png",
         "stock_quantity": stock, "created_at": _now_iso(),
     })
     return pid

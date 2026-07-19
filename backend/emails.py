@@ -311,3 +311,34 @@ def send_new_chat_email(who: str, preview: str, recipients: list, base_url: str 
         logger.info(f"New-chat alert from {who}: delivered to {sent}/{len(recipients)} admin(s)")
 
     asyncio.create_task(_send())
+
+
+def send_chat_reply_email(to: str, admin_name: str, reply_text: str, base_url: str = "") -> None:
+    """Email the customer a copy of a human support reply. No-op without RESEND_API_KEY."""
+    api_key = os.environ.get("RESEND_API_KEY", "").strip()
+    if not api_key or not to:
+        return
+    sender = os.environ.get("SENDER_EMAIL", "").strip() or "onboarding@resend.dev"
+    resend.api_key = api_key
+    subject = "Reply from Eternal Biolabs support"
+    link = (f"<p style='margin:16px 0;'><a href='{base_url}' "
+            f"style='color:#8C7B6B;font-weight:bold;text-decoration:none;'>Continue the conversation on our site →</a></p>"
+            if base_url else "")
+    inner = (
+        f"<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'><strong>{html.escape(admin_name)}</strong> "
+        f"from the Eternal Biolabs team replied to your support chat:</p>"
+        f"<blockquote style='margin:0 0 8px 0;padding:10px 14px;background:#F7F5F2;border-left:3px solid #8C7B6B;"
+        f"font-size:13px;color:#1A1A1A;white-space:pre-line;'>{html.escape(reply_text)}</blockquote>"
+        "<p style='font-size:13px;color:#6E675F;line-height:1.6;'>Open the chat bubble in the bottom corner of our site "
+        "to keep the conversation going — your messages are saved.</p>" + link
+    )
+    params = {"from": f"Eternal Biolabs <{sender}>", "to": [to], "subject": subject, "html": _wrap(subject, inner)}
+
+    async def _send() -> None:
+        try:
+            result = await asyncio.to_thread(resend.Emails.send, params)
+            logger.info(f"Sent chat reply copy to {to} (id={result.get('id')})")
+        except Exception as e:
+            logger.error(f"Chat reply email failed -> {to}: {e}")
+
+    asyncio.create_task(_send())

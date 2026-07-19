@@ -1,0 +1,301 @@
+import re
+import uuid
+import secrets
+from datetime import datetime, timezone
+from typing import Optional
+from fastapi import APIRouter, HTTPException, Request, Response, Depends
+
+from core import db
+from deps import get_current_user, require_admin, require_super_admin, log_admin_action
+from models import (User, StoreSettings, SiteModeUpdate, DEFAULT_ETRANSFER_STEPS,
+                    CouponCreate, Coupon, CouponValidateIn, BundleCreate, Bundle)
+from seed import DEFAULT_SETTINGS
+
+router = APIRouter()
+
+
+@router.get("/sitemap.xml")
+async def sitemap(request: Request):
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host", "")
+    base = f"https://{host}"
+    products = await db.products.find({}, {"_id": 0, "id": 1}).to_list(500)
+    urls = [f"<url><loc>{base}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>"]
+    urls += [f"<url><loc>{base}/product/{p['id']}</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>" for p in products]
+    xml = ('<?xml version="1.0" encoding="UTF-8"?>'
+           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(urls) + "</urlset>")
+    return Response(content=xml, media_type="application/xml",
+                    headers={"Cache-Control": "public, max-age=3600"})
+
+
+@router.get("/site-mode")
+async def get_site_mode() -> dict:
+    doc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0, "under_construction": 1})
+    return {"under_construction": bool((doc or {}).get("under_construction", False))}
+
+@router.put("/admin/site-mode")
+async def set_site_mode(body: SiteModeUpdate, admin: User = Depends(require_admin)):
+    await db.settings.update_one({"key": "store_settings"},
+                                 {"$set": {"under_construction": body.under_construction}}, upsert=True)
+    await log_admin_action(admin, "Changed site mode", details="Under construction ON" if body.under_construction else "Store LIVE")
+    return {"under_construction": body.under_construction}
+
+@router.get("/settings", response_model=StoreSettings)
+async def get_settings() -> StoreSettings:
+    doc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0})
+    return StoreSettings(**doc)
+
+@router.put("/admin/settings", response_model=StoreSettings)
+async def update_settings(body: StoreSettings, admin: User = Depends(require_admin)) -> StoreSettings:
+    current = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or DEFAULT_SETTINGS
+    body.etransfer_steps = [s.strip() for s in body.etransfer_steps if s.strip()]
+    if not body.etransfer_steps:
+        body.etransfer_steps = list(DEFAULT_ETRANSFER_STEPS)
+    if not admin.is_super_admin:
+        current_model = StoreSettings(**{k: v for k, v in current.items() if k != "key"})
+        for field in ("etransfer_email", "etransfer_name", "instructions", "etransfer_steps"):
+            if getattr(body, field) != getattr(current_model, field):
+                raise HTTPException(status_code=403, detail="Only a super admin can change e-transfer settings.")
+    await db.settings.update_one({"key": "store_settings"}, {"$set": body.model_dump()}, upsert=True)
+    changed = [k for k, v in body.model_dump().items() if current.get(k) != v]
+    if changed:
+        await log_admin_action(admin, "Updated store settings", details=", ".join(changed[:12]))
+    return body
+
+
+# ---------- Coupons ----------
+COUPON_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+COUPON_CODE_RE = re.compile(r"^[A-Z0-9\-]{3,24}$")
+
+
+def _parse_expiry(value: str) -> datetime:
+    try:
+        exp = datetime.fromisoformat(value)
+    except ValueError:
+        exp = None
+    if not exp:
+        raise HTTPException(status_code=400, detail="Invalid expiry date")
+    if not exp.tzinfo:
+        exp = exp.replace(tzinfo=timezone.utc)
+    return exp
+
+
+def coupon_status(c: dict) -> str:
+    if c.get("expires_at") and _parse_expiry(c["expires_at"]) < datetime.now(timezone.utc):
+        return "expired"
+    if c.get("max_uses") and c.get("uses_count", 0) >= c["max_uses"]:
+        return "expired"
+    return "unused" if c.get("uses_count", 0) == 0 else "live"
+
+
+async def get_active_coupon(code: str) -> dict:
+    normalized = (code or "").strip().upper()
+    if not normalized:
+        raise HTTPException(status_code=400, detail="Enter a coupon code")
+    c = await db.coupons.find_one({"code": normalized}, {"_id": 0})
+    if not c:
+        raise HTTPException(status_code=404, detail="Coupon code not found")
+    if coupon_status(c) == "expired":
+        raise HTTPException(status_code=400, detail="This coupon has expired")
+    return c
+
+
+def coupon_discount_for(c: dict, merch_total: float) -> float:
+    if c["discount_type"] == "percent":
+        return round(merch_total * c["discount_value"] / 100, 2)
+    return round(min(c["discount_value"], merch_total), 2)
+
+
+async def claim_coupon_use(coupon: dict) -> None:
+    query = {"id": coupon["id"]}
+    if coupon.get("max_uses"):
+        query["uses_count"] = {"$lt": coupon["max_uses"]}
+    result = await db.coupons.update_one(query, {"$inc": {"uses_count": 1}})
+    if result.modified_count == 0:
+        raise HTTPException(status_code=400, detail="This coupon has been fully redeemed")
+
+
+@router.post("/coupons/validate")
+async def validate_coupon(body: CouponValidateIn, user: User = Depends(get_current_user)) -> dict:
+    c = await get_active_coupon(body.code)
+    return {"valid": True, "code": c["code"], "discount_type": c["discount_type"],
+            "discount_value": c["discount_value"]}
+
+
+def _validate_coupon_terms(body: CouponCreate) -> None:
+    if body.discount_type not in ("percent", "fixed"):
+        raise HTTPException(status_code=400, detail="Discount type must be 'percent' or 'fixed'")
+    if body.discount_value <= 0:
+        raise HTTPException(status_code=400, detail="Discount value must be greater than 0")
+    if body.discount_type == "percent" and body.discount_value > 100:
+        raise HTTPException(status_code=400, detail="Percent discount cannot exceed 100")
+    if isinstance(body.max_uses, int) and body.max_uses <= 0:
+        raise HTTPException(status_code=400, detail="Max uses must be at least 1")
+    if body.expires_at and _parse_expiry(body.expires_at) < datetime.now(timezone.utc):
+        raise HTTPException(status_code=400, detail="Expiry date must be in the future")
+
+
+@router.post("/admin/coupons", response_model=Coupon)
+async def create_coupon(body: CouponCreate, admin: User = Depends(require_admin)) -> Coupon:
+    _validate_coupon_terms(body)
+    code = (body.code or "").strip().upper()
+    if code and not COUPON_CODE_RE.match(code):
+        raise HTTPException(status_code=400, detail="Codes must be 3-24 letters, numbers or dashes")
+    if not code:
+        code = "".join(secrets.choice(COUPON_CODE_ALPHABET) for _ in range(8))
+    if await db.coupons.find_one({"code": code}):
+        raise HTTPException(status_code=400, detail=f"Coupon code {code} already exists")
+    coupon = Coupon(
+        id=str(uuid.uuid4()), code=code,
+        discount_type=body.discount_type, discount_value=body.discount_value,
+        max_uses=body.max_uses,
+        expires_at=_parse_expiry(body.expires_at).isoformat() if body.expires_at else None,
+        uses_count=0, created_at=datetime.now(timezone.utc).isoformat(), created_by=admin.email)
+    await db.coupons.insert_one(coupon.model_dump())
+    desc = f"{body.discount_value}% off" if body.discount_type == "percent" else f"${body.discount_value} off"
+    await log_admin_action(admin, "Created coupon", code, desc)
+    return coupon
+
+
+COUPON_PAID_STATUSES = ["verified", "shipped", "completed"]
+
+async def _coupon_order_stats() -> dict:
+    stats = {}
+    async for row in db.orders.aggregate([
+        {"$match": {"coupon_code": {"$nin": [None, ""]}}},
+        {"$group": {"_id": "$coupon_code",
+                    "orders": {"$sum": 1},
+                    "discount_given": {"$sum": {"$ifNull": ["$coupon_discount", 0]}},
+                    "paid_orders": {"$sum": {"$cond": [{"$in": ["$status", COUPON_PAID_STATUSES]}, 1, 0]}},
+                    "revenue": {"$sum": {"$cond": [{"$in": ["$status", COUPON_PAID_STATUSES]}, "$total", 0]}}}},
+    ]):
+        stats[row["_id"]] = row
+    return stats
+
+
+@router.get("/admin/coupons")
+async def list_coupons(admin: User = Depends(require_admin)) -> dict:
+    docs = await db.coupons.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    stats = await _coupon_order_stats()
+    counts = {"unused": 0, "live": 0, "expired": 0}
+    total_discount, total_revenue, total_redemptions = 0.0, 0.0, 0
+    coupons = []
+    for c in docs:
+        st = coupon_status(c)
+        counts[st] += 1
+        s = stats.get(c["code"], {})
+        discount_given = round(s.get("discount_given", 0.0), 2)
+        revenue = round(s.get("revenue", 0.0), 2)
+        total_discount += discount_given
+        total_revenue += revenue
+        total_redemptions += c.get("uses_count", 0)
+        coupons.append({**c, "status": st, "orders": s.get("orders", 0),
+                        "paid_orders": s.get("paid_orders", 0),
+                        "discount_given": discount_given, "revenue": revenue})
+    return {"coupons": coupons,
+            "summary": {"total": len(docs), **counts,
+                        "total_redemptions": total_redemptions,
+                        "total_discount_given": round(total_discount, 2),
+                        "coupon_revenue": round(total_revenue, 2)}}
+
+
+@router.delete("/admin/coupons/{coupon_id}")
+async def delete_coupon(coupon_id: str, admin: User = Depends(require_admin)) -> dict:
+    existing = await db.coupons.find_one({"id": coupon_id}, {"_id": 0})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Coupon not found")
+    await db.coupons.delete_one({"id": coupon_id})
+    await log_admin_action(admin, "Deleted coupon", existing.get("code", coupon_id))
+    return {"deleted": True}
+
+
+# ---------- Admin activity log ----------
+@router.get("/admin/logs")
+async def list_admin_logs(limit: int = 100, skip: int = 0, su: User = Depends(require_super_admin)) -> dict:
+    limit = max(1, min(limit, 200))
+    total = await db.admin_logs.count_documents({})
+    docs = await db.admin_logs.find({}, {"_id": 0}).sort("created_at", -1).skip(max(0, skip)).to_list(limit)
+    return {"logs": docs, "total": total}
+
+
+# ---------- Bundles ----------
+def _validate_bundle(body: BundleCreate) -> None:
+    if not body.name.strip():
+        raise HTTPException(status_code=400, detail="Bundle name is required")
+    if len(body.components) < 2:
+        raise HTTPException(status_code=400, detail="A bundle needs at least 2 products")
+    if body.pricing_mode not in ("fixed", "percent"):
+        raise HTTPException(status_code=400, detail="Pricing mode must be 'fixed' or 'percent'")
+    if body.pricing_mode == "fixed" and body.fixed_price <= 0:
+        raise HTTPException(status_code=400, detail="Fixed price must be greater than 0")
+    if body.pricing_mode == "percent" and not (0 < body.percent_off < 100):
+        raise HTTPException(status_code=400, detail="Percent off must be between 0 and 100")
+
+
+async def _bundle_view(doc: dict) -> dict:
+    """Enrich a bundle with live component details and computed pricing."""
+    comps, total, available = [], 0.0, True
+    for c in doc.get("components", []):
+        p = await db.products.find_one({"id": c["product_id"]},
+                                       {"_id": 0, "id": 1, "name": 1, "dosage": 1, "image_url": 1,
+                                        "price": 1, "in_stock": 1, "stock_quantity": 1})
+        if not p:
+            available = False
+            continue
+        qty = max(1, int(c.get("quantity", 1)))
+        comps.append({**p, "quantity": qty})
+        total += p["price"] * qty
+        if not p.get("in_stock") or p.get("stock_quantity", 0) < qty:
+            available = False
+    total = round(total, 2)
+    if doc.get("pricing_mode") == "percent":
+        price = round(total * (1 - float(doc.get("percent_off", 0)) / 100), 2)
+    else:
+        price = round(float(doc.get("fixed_price", 0)), 2)
+    savings = round(max(0.0, total - price), 2)
+    return {**doc, "components_detail": comps, "components_total": total,
+            "bundle_price": price, "savings": savings, "available": available}
+
+
+@router.get("/bundles")
+async def list_bundles() -> list:
+    docs = await db.bundles.find({"is_active": True}, {"_id": 0}).sort("created_at", -1).to_list(100)
+    return [await _bundle_view(d) for d in docs]
+
+
+@router.get("/admin/bundles")
+async def admin_list_bundles(admin: User = Depends(require_admin)) -> list:
+    docs = await db.bundles.find({}, {"_id": 0}).sort("created_at", -1).to_list(200)
+    return [await _bundle_view(d) for d in docs]
+
+
+@router.post("/admin/bundles")
+async def create_bundle(body: BundleCreate, admin: User = Depends(require_admin)) -> dict:
+    _validate_bundle(body)
+    for c in body.components:
+        if not await db.products.find_one({"id": c.product_id}, {"_id": 0, "id": 1}):
+            raise HTTPException(status_code=400, detail=f"Product {c.product_id} not found")
+    bundle = Bundle(**body.model_dump(), id=str(uuid.uuid4()), created_at=datetime.now(timezone.utc).isoformat())
+    await db.bundles.insert_one(bundle.model_dump())
+    await log_admin_action(admin, "Created bundle", body.name.strip())
+    return await _bundle_view(bundle.model_dump())
+
+
+@router.put("/admin/bundles/{bundle_id}")
+async def update_bundle(bundle_id: str, body: BundleCreate, admin: User = Depends(require_admin)) -> dict:
+    _validate_bundle(body)
+    if not await db.bundles.find_one({"id": bundle_id}, {"_id": 0, "id": 1}):
+        raise HTTPException(status_code=404, detail="Bundle not found")
+    await db.bundles.update_one({"id": bundle_id}, {"$set": body.model_dump()})
+    doc = await db.bundles.find_one({"id": bundle_id}, {"_id": 0})
+    await log_admin_action(admin, "Updated bundle", body.name.strip())
+    return await _bundle_view(doc)
+
+
+@router.delete("/admin/bundles/{bundle_id}")
+async def delete_bundle(bundle_id: str, admin: User = Depends(require_admin)) -> dict:
+    existing = await db.bundles.find_one({"id": bundle_id}, {"_id": 0})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Bundle not found")
+    await db.bundles.delete_one({"id": bundle_id})
+    await log_admin_action(admin, "Deleted bundle", existing.get("name", bundle_id))
+    return {"deleted": True}

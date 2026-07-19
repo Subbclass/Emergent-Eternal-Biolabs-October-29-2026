@@ -228,18 +228,20 @@ class TestAdminProducts:
 # ---------- Admin settings ----------
 class TestAdminSettings:
     def test_update_and_restore(self, admin: requests.Session, api: requests.Session) -> None:
+        # etransfer_name/instructions are super-admin-restricted fields — use the general admin token.
+        gen_h = {"Authorization": f"Bearer {os.environ.get('TEST_GENERAL_SESSION_TOKEN', 'general_test_session_token_001')}",
+                 "Content-Type": "application/json"}
         original = api.get(f"{BASE_URL}/api/settings").json()
         try:
             # Full payload spread — partial PUTs reset unsent fields to model defaults.
-            # etransfer_email left unchanged: only super admins may modify it.
-            r = admin.put(f"{BASE_URL}/api/admin/settings", json={
-                **original, "etransfer_name": "TEST Solara", "instructions": "TEST instructions"})
+            r = requests.put(f"{BASE_URL}/api/admin/settings", json={
+                **original, "etransfer_name": "TEST Solara", "instructions": "TEST instructions"}, headers=gen_h)
             assert r.status_code == 200
             g = api.get(f"{BASE_URL}/api/settings").json()
             assert g["etransfer_name"] == "TEST Solara"
             assert g["instructions"] == "TEST instructions"
         finally:
-            restore = admin.put(f"{BASE_URL}/api/admin/settings", json=original)
+            restore = requests.put(f"{BASE_URL}/api/admin/settings", json=original, headers=gen_h)
             assert restore.status_code == 200
             g = api.get(f"{BASE_URL}/api/settings").json()
             assert g["etransfer_name"] == original["etransfer_name"]

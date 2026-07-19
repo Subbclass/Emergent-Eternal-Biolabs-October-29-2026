@@ -154,9 +154,15 @@ class TestOrderLookupBot:
                 chunks.append(c)
         reply = "".join(chunks).lower()
         assert len(reply) > 10
-        # Must reference SP-TRACK1 or its status "shipped" or the tracking number
-        matched = ("sp-track1" in reply) or ("9999" in reply) or ("shipped" in reply)
-        assert matched, f"Buyer reply missing order fields: {reply!r}"
+        # Must reference one of the buyer's 5 most recent orders (number or tracking),
+        # since prior suite runs may have created newer orders than SP-TRACK1.
+        ro = requests.get(f"{BASE_URL}/api/orders/my", headers=_hdr(BUYER_TOKEN), timeout=15)
+        assert ro.status_code == 200
+        recent = ro.json()[:5]
+        needles = [o["order_number"].lower() for o in recent]
+        needles += [(o.get("tracking_number") or "").lower() for o in recent if o.get("tracking_number")]
+        matched = any(n and n in reply for n in needles)
+        assert matched, f"Buyer reply missing order fields ({needles}): {reply!r}"
 
     def test_anon_visitor_no_leak(self, api):
         sid = f"iter26anonlookup_{uuid.uuid4().hex[:10]}"

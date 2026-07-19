@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 import requests
 from PIL import Image, ImageDraw, ImageFont
+from _helpers import post_order_with_retry
 
 BASE = os.environ["REACT_APP_BACKEND_URL"].rstrip("/")
 API = f"{BASE}/api"
@@ -327,8 +328,8 @@ class TestBundleOrderFlow:
             "turnstile_token": "",
             "company": "",
         }
-        r = requests.post(f"{API}/orders", json=payload,
-                          headers=_h(BUY_TOKEN), timeout=20)
+        r = post_order_with_retry(f"{API}/orders", payload,
+                                  headers=_h(BUY_TOKEN), timeout=20)
         assert r.status_code == 200, r.text
         od = r.json()
         self.__class__.order_id = od["id"]

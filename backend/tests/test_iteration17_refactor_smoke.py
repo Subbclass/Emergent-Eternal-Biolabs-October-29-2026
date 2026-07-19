@@ -39,19 +39,27 @@ def db() -> Database:
 
 @pytest.fixture(scope="module")
 def product(db: Database) -> dict:
-    p = db.products.find_one({"name": "Retatrutide", "dosage": "10mg"}, {"_id": 0}) \
-        or db.products.find_one({"stock_quantity": {"$gte": 5}}, {"_id": 0})
-    assert p, "Need a product with stock >= 5"
-    return p
+    # Dedicated throwaway product — parallel test files must not touch its stock
+    pid = f"test-iter17-prod-{uuid.uuid4().hex[:8]}"
+    doc = {"id": pid, "name": "TEST Iter17 Peptide", "dosage": "10mg", "price": 80.0,
+           "category": "test", "image_url": "https://example.com/iter17.png",
+           "description": "throwaway", "in_stock": True, "stock_quantity": 25}
+    db.products.insert_one({**doc})
+    yield doc
+    db.products.delete_one({"id": pid})
 
 
 @pytest.fixture(scope="module")
 def buyer(db: Database) -> dict:
-    sess = db.user_sessions.find_one({"session_token": BUYER_TOKEN}, {"_id": 0})
-    assert sess, "Buyer session must exist"
-    u = db.users.find_one({"user_id": sess["user_id"]}, {"_id": 0})
-    assert u, "Buyer test user must exist"
-    return u
+    # Dedicated throwaway buyer — parallel test files must not touch its points
+    uid = f"test-iter17-user-{uuid.uuid4().hex[:8]}"
+    doc = {"user_id": uid, "email": f"{uid}@example.com", "name": "Iter17 Buyer",
+           "picture": None, "is_admin": False, "is_super_admin": False,
+           "is_general_admin": False, "is_blocked": False, "points": 500}
+    db.users.insert_one({**doc})
+    yield doc
+    db.orders.delete_many({"user_id": uid})
+    db.users.delete_one({"user_id": uid})
 
 
 def _seed_order(db: Database, buyer: dict, product: dict, redeemed_pts: int = 0) -> tuple:

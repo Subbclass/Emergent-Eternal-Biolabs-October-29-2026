@@ -281,8 +281,30 @@ class TestProductVolumeTiers:
 
 
 # ---------- Rewards Program ----------
+RW_UID = f"test-iter15-rw-{uuid.uuid4().hex[:8]}"
+RW_PID = f"test-iter15-prod-{uuid.uuid4().hex[:8]}"
+
+
 class TestRewardsFlow:
-    """Tests earn on verify, cancel refunds redemption/earned. Uses direct Mongo seed to bypass Turnstile."""
+    """Tests earn on verify, cancel refunds redemption/earned. Uses direct Mongo seed to bypass Turnstile.
+    Seeds a dedicated buyer + product so parallel test files can't perturb points/stock math."""
+
+    @pytest.fixture(scope="class", autouse=True)
+    @staticmethod
+    def _rewards_env() -> Iterator[None]:
+        _db.users.insert_one({
+            "user_id": RW_UID, "email": f"{RW_UID}@example.com", "name": "Iter15 Rewards Buyer",
+            "picture": None, "is_admin": False, "is_super_admin": False, "is_general_admin": False,
+            "is_blocked": False, "points": 500, "created_at": datetime.now(timezone.utc).isoformat()})
+        _db.products.insert_one({
+            "id": RW_PID, "name": "TEST Iter15 Peptide", "dosage": "10mg", "price": 90.0,
+            "category": "test", "image_url": "https://example.com/iter15.png",
+            "description": "throwaway", "in_stock": True, "stock_quantity": 25,
+            "created_at": datetime.now(timezone.utc).isoformat()})
+        yield
+        _db.orders.delete_many({"user_id": RW_UID})
+        _db.users.delete_one({"user_id": RW_UID})
+        _db.products.delete_one({"id": RW_PID})
 
     @pytest.fixture(scope="class")
     @staticmethod
@@ -300,12 +322,12 @@ class TestRewardsFlow:
         """Create a pending order directly in Mongo for buyer, bypass Turnstile."""
         oid = f"iter15-{uuid.uuid4().hex[:8]}"
         onum = f"SP-I15{uuid.uuid4().hex[:5].upper()}"
-        prod = _db.products.find_one({"id": {"$exists": True}}, {"_id": 0})
+        prod = _db.products.find_one({"id": RW_PID}, {"_id": 0})
         merch = total - shipping + redeem_discount
         _db.orders.insert_one({
             "id": oid,
             "order_number": onum,
-            "user_id": "test-buyer-001",
+            "user_id": RW_UID,
             "email": "buyer.tester@example.com",
             "customer_name": "Buyer Tester",
             "items": [{
@@ -329,7 +351,7 @@ class TestRewardsFlow:
 
     def test_earn_points_on_verify(self, rewards_settings: dict) -> None:
         # baseline buyer points
-        u0 = _db.users.find_one({"user_id": "test-buyer-001"}, {"_id": 0, "points": 1})
+        u0 = _db.users.find_one({"user_id": RW_UID}, {"_id": 0, "points": 1})
         pts0 = int(u0.get("points") or 0)
         oid, _ = self._seed_pending_order(total=110.0, shipping=20.0)  # earn base = 90
         try:
@@ -339,7 +361,7 @@ class TestRewardsFlow:
             order = r.json()
             assert order["status"] == "verified"
             assert order["points_earned"] == 90  # (110-20)*1
-            u1 = _db.users.find_one({"user_id": "test-buyer-001"}, {"_id": 0, "points": 1})
+            u1 = _db.users.find_one({"user_id": RW_UID}, {"_id": 0, "points": 1})
             assert int(u1["points"]) == pts0 + 90
         finally:
             # rollback: cancel to refund, then delete
@@ -348,7 +370,7 @@ class TestRewardsFlow:
             _db.orders.delete_one({"id": oid})
 
     def test_cancel_verified_refunds_earned(self, rewards_settings: dict) -> None:
-        u0 = _db.users.find_one({"user_id": "test-buyer-001"}, {"_id": 0, "points": 1})
+        u0 = _db.users.find_one({"user_id": RW_UID}, {"_id": 0, "points": 1})
         pts0 = int(u0.get("points") or 0)
         oid, _ = self._seed_pending_order(total=70.0, shipping=20.0)  # earn 50
         try:
@@ -356,12 +378,12 @@ class TestRewardsFlow:
                               json={"status": "verified"}, timeout=15)
             assert r1.status_code == 200
             assert r1.json()["points_earned"] == 50
-            u1 = _db.users.find_one({"user_id": "test-buyer-001"}, {"_id": 0, "points": 1})
+            u1 = _db.users.find_one({"user_id": RW_UID}, {"_id": 0, "points": 1})
             assert int(u1["points"]) == pts0 + 50
             r2 = requests.put(f"{API}/admin/orders/{oid}/status", headers=ADMIN,
                               json={"status": "cancelled"}, timeout=15)
             assert r2.status_code == 200
-            u2 = _db.users.find_one({"user_id": "test-buyer-001"}, {"_id": 0, "points": 1})
+            u2 = _db.users.find_one({"user_id": RW_UID}, {"_id": 0, "points": 1})
             assert int(u2["points"]) == pts0  # refunded fully
             # Order doc points_earned reset to 0
             doc = _db.orders.find_one({"id": oid}, {"_id": 0})
@@ -371,27 +393,27 @@ class TestRewardsFlow:
 
     def test_cancel_pending_no_refund(self, rewards_settings: dict) -> None:
         # Cancelling a pending (never verified) order must NOT affect points
-        u0 = _db.users.find_one({"user_id": "test-buyer-001"}, {"_id": 0, "points": 1})
+        u0 = _db.users.find_one({"user_id": RW_UID}, {"_id": 0, "points": 1})
         pts0 = int(u0.get("points") or 0)
         oid, _ = self._seed_pending_order(total=50.0, shipping=20.0)
         try:
             r = requests.put(f"{API}/admin/orders/{oid}/status", headers=ADMIN,
                              json={"status": "cancelled"}, timeout=15)
             assert r.status_code == 200
-            u1 = _db.users.find_one({"user_id": "test-buyer-001"}, {"_id": 0, "points": 1})
+            u1 = _db.users.find_one({"user_id": RW_UID}, {"_id": 0, "points": 1})
             assert int(u1["points"]) == pts0
         finally:
             _db.orders.delete_one({"id": oid})
 
     def test_cancel_verified_refunds_redeemed_points(self, rewards_settings: dict) -> None:
         """If an order redeemed points at checkout, cancelling (post-verify) returns them too."""
-        u0 = _db.users.find_one({"user_id": "test-buyer-001"}, {"_id": 0, "points": 1})
+        u0 = _db.users.find_one({"user_id": RW_UID}, {"_id": 0, "points": 1})
         pts0 = int(u0.get("points") or 0)
         # Seed order that had used 300 points ($3 discount, redeem_rate=100)
         oid, _ = self._seed_pending_order(total=87.0, shipping=20.0,
                                           points_used=300, redeem_discount=3.0)
         # Manually deduct the 300 from user to mirror checkout state
-        _db.users.update_one({"user_id": "test-buyer-001"}, {"$inc": {"points": -300}})
+        _db.users.update_one({"user_id": RW_UID}, {"$inc": {"points": -300}})
         pts_after_redeem = pts0 - 300
         try:
             # Verify awards new points on (total - shipping) = 87-20 = 67 -> earn 67
@@ -399,20 +421,20 @@ class TestRewardsFlow:
                              json={"status": "verified"}, timeout=15)
             assert r.status_code == 200
             assert r.json()["points_earned"] == 67
-            u1 = _db.users.find_one({"user_id": "test-buyer-001"}, {"_id": 0, "points": 1})
+            u1 = _db.users.find_one({"user_id": RW_UID}, {"_id": 0, "points": 1})
             assert int(u1["points"]) == pts_after_redeem + 67
             # Cancel -> refund earned 67 AND redeemed 300
             r2 = requests.put(f"{API}/admin/orders/{oid}/status", headers=ADMIN,
                               json={"status": "cancelled"}, timeout=15)
             assert r2.status_code == 200
-            u2 = _db.users.find_one({"user_id": "test-buyer-001"}, {"_id": 0, "points": 1})
+            u2 = _db.users.find_one({"user_id": RW_UID}, {"_id": 0, "points": 1})
             assert int(u2["points"]) == pts0  # back to original
         finally:
             _db.orders.delete_one({"id": oid})
             # safety re-check
-            u_end = _db.users.find_one({"user_id": "test-buyer-001"}, {"_id": 0, "points": 1})
+            u_end = _db.users.find_one({"user_id": RW_UID}, {"_id": 0, "points": 1})
             if int(u_end["points"]) != pts0:
-                _db.users.update_one({"user_id": "test-buyer-001"}, {"$set": {"points": pts0}})
+                _db.users.update_one({"user_id": RW_UID}, {"$set": {"points": pts0}})
 
     def test_rewards_settings_persist(self) -> None:
         # Round-trip settings save preserves rewards fields
