@@ -72,6 +72,7 @@ function AppRouter() {
         </Routes>
       </main>
       <Footer />
+      <ChatWidget />
     </div>
   );
 }

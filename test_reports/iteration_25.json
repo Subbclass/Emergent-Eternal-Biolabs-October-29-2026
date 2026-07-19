@@ -1,0 +1,34 @@
+{
+  "summary": "Iteration-25 verification of the support-chat + admin-inbox + order-notes batch. Backend: 16/16 pytest cases green (POST /api/support/chat streams a live LLM reply and persists both user+assistant messages; GET /api/support/chat/{sid} restores messages+email; missing-session returns {messages:[], email:null}; 400 on empty payload; admin listing requires auth; open/resolved/all filters correct; GET single transcript; resolve->reopen round-trip; 400 on invalid status; DELETE removes the doc and 404 after; order notes: 401 without auth, 400 on empty text, 404 on unknown order, add/list/summary/delete round-trip, 404 deleting a non-existent note). Frontend: chat widget visible on '/' (chat-widget-button), panel opens, email capture + streamed reply mentioning $300/$20; session_id persisted in localStorage, transcript reloads via GET /api/support/chat/{sid}; widget correctly hidden on /admin route (returns null when location.pathname.startsWith('/admin')). Admin Inbox: Inbox tab renders list, our seeded session appears with email + open badge + msg-count + last-message preview; clicking opens inbox-chat-dialog with full transcript; resolve->reopen->delete all functional; open/resolved/all filter tabs styled active correctly (delete blocked earlier by dialog-overlay when trying to click filter with dialog still open — no product bug, just test-flow). Order Notes: /admin Orders search 'SP-TRACK1', sticky-note button visible on row (admin-order-notes-button-SP-TRACK1); dialog opens, textarea + Pin Note works, note appears with admin_name ('Admin Tester') + timestamp; count badge 1 appears on the button after adding; delete removes note + badge. Regression smoke: homepage renders 45 product cards; admin Orders filters (pending/verified/shipped) load; admin Bundles list shows Recovery Stack; 'New Bundle' opens the create form with bundle-form-image-upload file input present. Cleanup: 3 leftover chat sessions and 0 order notes deleted via API — 0 chats remain, notes-summary is empty.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration25_support_and_notes.py",
+    "/app/test_reports/pytest/iteration25.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py is now 2308 lines — well past the 700-line guideline. The support-chat block (~180 lines) and order-notes block (~45 lines) are entirely self-contained and would move cleanly into routers/support.py + routers/admin_orders_notes.py.",
+    "_support_rate is an in-process dict on the FastAPI app. If the backend is ever run with >1 worker (uvicorn --workers N) the 15-per-10-min limit becomes per-worker, not per user/session. Fine for the current single-worker preview, but call it out — a Mongo TTL collection or Redis would make it correct multi-worker.",
+    "Support chat streaming persists the assistant text on completion but NOT incrementally; if the client disconnects mid-stream the partial reply is lost (only the user message is stored). Acceptable, but worth documenting so admins don't wonder why some inbox rows have odd trailing text.",
+    "OrderNoteIn has no max length at the Pydantic layer — the code slices to [:1000] which is fine, but adding max_length=1000 on the Pydantic field would make the API contract explicit (also short-circuits Mongo writes if a caller sends 500KB).",
+    "AdminInbox: window.confirm() is used for delete confirmation — functional but inconsistent with the shadcn AlertDialog style used elsewhere. Cosmetic."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration25_support_and_notes.py (new — 16 tests)"
+  ],
+  "success_rate": {"backend": "100% (16/16)", "frontend": "100% (all 8 UI checks: chat widget visible on '/', streaming LLM reply w/ store facts, session persistence via localStorage after reload, widget hidden on /admin, inbox list+dialog+filter tabs, resolve/reopen/delete conversation, order notes add/badge/delete on SP-TRACK1, bundles form image-upload field, homepage product grid regression)"},
+  "test_credentials": "admin_test_session_token_001 (Authorization Bearer or cookie session_token). SP-TRACK1 order id test-track-order-001. Anonymous chat: session_id auto-generated to localStorage; email optional.",
+  "seed_data_creation": "None left behind. Test artefacts fully cleaned: 3 support_chats sessions deleted via /api/admin/support/chats DELETE (cs_pw_inbox_1784485143, cs_pw_persist_test_001, cs_mrs4b47k89frr4qi). 0 order notes remain on SP-TRACK1. pytest run created + deleted its own chat session inside TestAdminInbox.test_delete_conversation. Final admin inbox has 0 conversations; notes-summary is {}.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "New endpoints live at /api/support/chat (POST streaming text/plain, GET session read), /api/admin/support/chats (GET list?status=open|resolved, GET/PUT{status}/DELETE by session_id), /api/admin/orders/{id}/notes (GET/POST/DELETE by note id) and /api/admin/orders/notes-summary. Chat rate limit is 15 msg/10min keyed on ip:session — batch tests should sleep or use unique session_ids. Streaming replies take ~2-4s; use `stream=True` + iter_content when asserting. Frontend widget hides on any path starting with /admin (React location.pathname). If you seed a conversation from the browser while logged in as admin, the chat will link user_id=test-admin-001 — use `credentials: 'omit'` in the fetch (or a fresh incognito context) to emulate a real anon visitor. All test data was cleaned up.",
+  "rca of the issue": "N/A — feature batch verified end-to-end with zero functional issues found. All test-flow blockers hit during interactive testing (dialog-overlay intercepting filter clicks) were resolved by closing the dialog first and are not product bugs."
+}

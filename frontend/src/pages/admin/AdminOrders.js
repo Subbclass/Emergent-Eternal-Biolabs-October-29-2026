@@ -6,6 +6,7 @@ import { useAuth } from "../../context/AuthContext";
 import { Checkbox } from "../../components/ui/checkbox";
 import { printShippingDocs } from "../../lib/printDocs";
 import { StatusBadge } from "../../components/StatusBadge";
+import { OrderNotesButton } from "./OrderNotes";
 import { SortableHead } from "../../components/SortableHead";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
 import { Button } from "../../components/ui/button";
@@ -35,6 +36,7 @@ export const AdminOrders = () => {
   const [selected, setSelected] = useState(new Set());
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [notesSummary, setNotesSummary] = useState({});
   const { user } = useAuth();
   const canDelete = !!(user?.is_super_admin || user?.is_general_admin);
 
@@ -60,6 +62,7 @@ export const AdminOrders = () => {
       .then(({ data }) => setOrders(data))
       .catch(() => toast.error("Failed to load orders"))
       .finally(() => setLoading(false));
+    api.get("/admin/orders/notes-summary").then(({ data }) => setNotesSummary(data)).catch(() => {});
   }, [filter, sort, q]);
 
   const toggleSelect = (id) => {
@@ -324,6 +327,11 @@ export const AdminOrders = () => {
                   <TableCell><StatusBadge status={o.status} /></TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-2">
+                      <OrderNotesButton
+                        order={o}
+                        count={notesSummary[o.id] || 0}
+                        onCountChange={(n) => setNotesSummary((s) => ({ ...s, [o.id]: n }))}
+                      />
                       {o.status === "pending" && (
                         <>
                           <Button size="sm" data-testid={`admin-verify-order-button-${o.order_number}`} onClick={() => handleVerify(o)} className="bg-[#8C7B6B] text-[#1A1A1A] hover:bg-[#75665A]">
