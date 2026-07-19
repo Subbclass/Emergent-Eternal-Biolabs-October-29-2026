@@ -10,6 +10,7 @@ import AuthCallback from "./components/AuthCallback";
 import { Navbar } from "./components/Navbar";
 import { Footer } from "./components/Footer";
 import { Sunburst } from "./components/Sunburst";
+import { ChatWidget } from "./components/ChatWidget";
 import Home from "./pages/Home";
 import ProductDetail from "./pages/ProductDetail";
 import CartPage from "./pages/CartPage";

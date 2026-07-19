@@ -1,4 +1,5 @@
 from fastapi import FastAPI, APIRouter, HTTPException, Request, Response, Depends, UploadFile, File, Form
+from fastapi.responses import StreamingResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -1995,6 +1996,230 @@ BEST_SELLERS = {
     ("Wolverine (BPC-157 + TB-500)", "10mg + 10mg"), ("BPC-157", "10mg"),
     ("GHK-Cu", "50mg"), ("MOTS-c", "10mg"), ("NAD+", "500mg"), ("Glutathione", "1500mg"),
 }
+
+# ---------- Support chat (AI contact bot) ----------
+class SupportChatIn(BaseModel):
+    session_id: str
+    message: str
+    email: Optional[str] = None
+
+class SupportStatusIn(BaseModel):
+    status: str
+
+_support_rate: dict = {}
+SUPPORT_RATE_MAX = 15
+SUPPORT_RATE_WINDOW = 600  # seconds
+
+
+def _support_rate_ok(key: str) -> bool:
+    now = _time.time()
+    stamps = [t for t in _support_rate.get(key, []) if now - t < SUPPORT_RATE_WINDOW]
+    if len(stamps) >= SUPPORT_RATE_MAX:
+        _support_rate[key] = stamps
+        return False
+    stamps.append(now)
+    _support_rate[key] = stamps
+    return True
+
+
+async def _support_bot_system_message() -> str:
+    sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
+    ship_fee = float(sdoc.get("shipping_fee", 20.0))
+    free_ship = float(sdoc.get("free_shipping_threshold", 300.0))
+    earn = float(sdoc.get("rewards_earn_rate", 1.0))
+    redeem = float(sdoc.get("rewards_redeem_rate", 100.0))
+    return (
+        "You are the friendly support assistant for Eternal Biolabs (eternalbiolabs.ca), a Canadian online store "
+        "selling research peptides for laboratory research use only.\n"
+        "STORE FACTS:\n"
+        "- Payment: Interac e-Transfer at checkout. Orders stay 'pending' until the transfer is matched, then they are verified and shipped.\n"
+        f"- Shipping: ${ship_fee:.2f} flat across Canada, FREE on orders over ${free_ship:.2f}.\n"
+        f"- Rewards: earn {earn:g} point(s) per $1 spent; {redeem:g} points = $1 off at checkout (requires an account).\n"
+        "- Volume discounts apply automatically when buying multiples of the same product; the Bundles page has curated stacks at extra savings.\n"
+        "- Third-party lab results are on the Lab Results page; a reconstitution calculator is on the Calculator page.\n"
+        "- Customers can track orders under My Orders after signing in (email/password or Google — same email is the same account).\n"
+        "RULES:\n"
+        "- Be concise (2-4 sentences), warm and professional.\n"
+        "- NEVER give medical, dosing, or usage advice — all products are for laboratory research use only; politely decline such questions.\n"
+        "- For order-specific issues, refunds, or anything needing a human: ask for their email if they haven't left one, gather a short description, and reassure them that the Eternal Biolabs team reads every conversation and will follow up by email.\n"
+        "- Do not invent policies, prices, or stock information you don't have."
+    )
+
+
+def _support_transcript(messages: list, limit: int = 12) -> str:
+    lines = []
+    for m in messages[-limit:]:
+        who = "Customer" if m.get("role") == "user" else "Assistant"
+        lines.append(f"{who}: {m.get('text', '')}")
+    return "\n".join(lines)
+
+
+@api_router.post("/support/chat")
+async def support_chat(body: SupportChatIn, request: Request, user: Optional[User] = Depends(get_optional_user)):
+    session_id = body.session_id.strip()[:64]
+    message = body.message.strip()[:2000]
+    if not session_id or not message:
+        raise HTTPException(status_code=400, detail="Message is required")
+    if not _support_rate_ok(f"{_client_ip(request)}:{session_id}"):
+        raise HTTPException(status_code=429, detail="Too many messages — please wait a few minutes.")
+    now = datetime.now(timezone.utc).isoformat()
+    convo = await db.support_chats.find_one({"session_id": session_id}, {"_id": 0})
+    if not convo:
+        convo = {"session_id": session_id,
+                 "user_id": user.user_id if user else None,
+                 "email": ((body.email or "").strip().lower() or (user.email if user else None)),
+                 "name": user.name if user else None,
+                 "messages": [], "status": "open", "created_at": now, "updated_at": now}
+        await db.support_chats.insert_one(dict(convo))
+    else:
+        sets = {}
+        if body.email and body.email.strip():
+            sets["email"] = body.email.strip().lower()
+        if user and not convo.get("user_id"):
+            sets["user_id"] = user.user_id
+            sets["name"] = convo.get("name") or user.name
+            if not convo.get("email") and not sets.get("email"):
+                sets["email"] = user.email
+        if sets:
+            await db.support_chats.update_one({"session_id": session_id}, {"$set": sets})
+    history = convo.get("messages", [])
+    await db.support_chats.update_one(
+        {"session_id": session_id},
+        {"$push": {"messages": {"role": "user", "text": message, "at": now}},
+         "$set": {"updated_at": now, "status": "open"}})
+
+    from emergentintegrations.llm.chat import LlmChat, UserMessage, TextDelta, StreamDone
+    chat = LlmChat(
+        api_key=os.environ.get("EMERGENT_LLM_KEY", ""),
+        session_id=f"support-{session_id}-{uuid.uuid4().hex[:6]}",
+        system_message=await _support_bot_system_message(),
+    ).with_model("openai", "gpt-5.4-mini")
+    prompt = message if not history else (
+        f"Conversation so far:\n{_support_transcript(history)}\n\nCustomer's new message: {message}")
+
+    async def gen():
+        reply = ""
+        try:
+            async for ev in chat.stream_message(UserMessage(text=prompt)):
+                if isinstance(ev, TextDelta):
+                    reply += ev.content
+                    yield ev.content
+                elif isinstance(ev, StreamDone):
+                    break
+        except Exception as e:
+            logger.error(f"Support chat LLM error: {e}")
+            if not reply:
+                reply = ("Sorry — I'm having trouble responding right now. Leave your email and message here "
+                         "and the team will follow up with you directly.")
+                yield reply
+        await db.support_chats.update_one(
+            {"session_id": session_id},
+            {"$push": {"messages": {"role": "assistant", "text": reply, "at": datetime.now(timezone.utc).isoformat()}},
+             "$set": {"updated_at": datetime.now(timezone.utc).isoformat()}})
+
+    return StreamingResponse(gen(), media_type="text/plain",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@api_router.get("/support/chat/{session_id}")
+async def get_support_chat(session_id: str) -> dict:
+    convo = await db.support_chats.find_one({"session_id": session_id}, {"_id": 0})
+    return {"messages": (convo or {}).get("messages", []), "email": (convo or {}).get("email")}
+
+
+@api_router.get("/admin/support/chats")
+async def admin_list_support_chats(status: Optional[str] = None, admin: User = Depends(require_admin)) -> list:
+    q = {"status": status} if status in ("open", "resolved") else {}
+    docs = await db.support_chats.find(q, {"_id": 0}).sort("updated_at", -1).to_list(200)
+    out = []
+    for d in docs:
+        msgs = d.get("messages", [])
+        out.append({"session_id": d["session_id"], "email": d.get("email"), "name": d.get("name"),
+                    "user_id": d.get("user_id"), "status": d.get("status", "open"),
+                    "message_count": len(msgs),
+                    "last_message": (msgs[-1]["text"][:140] if msgs else ""),
+                    "last_role": (msgs[-1]["role"] if msgs else ""),
+                    "created_at": d.get("created_at"), "updated_at": d.get("updated_at", d.get("created_at"))})
+    return out
+
+
+@api_router.get("/admin/support/chats/{session_id}")
+async def admin_get_support_chat(session_id: str, admin: User = Depends(require_admin)) -> dict:
+    doc = await db.support_chats.find_one({"session_id": session_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    return doc
+
+
+@api_router.put("/admin/support/chats/{session_id}/status")
+async def admin_set_support_chat_status(session_id: str, body: SupportStatusIn, admin: User = Depends(require_admin)) -> dict:
+    if body.status not in ("open", "resolved"):
+        raise HTTPException(status_code=400, detail="Status must be 'open' or 'resolved'")
+    doc = await db.support_chats.find_one({"session_id": session_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    await db.support_chats.update_one({"session_id": session_id},
+                                      {"$set": {"status": body.status, "updated_at": datetime.now(timezone.utc).isoformat()}})
+    await log_admin_action(admin, "Resolved conversation" if body.status == "resolved" else "Reopened conversation",
+                           doc.get("email") or session_id)
+    return {"session_id": session_id, "status": body.status}
+
+
+@api_router.delete("/admin/support/chats/{session_id}")
+async def admin_delete_support_chat(session_id: str, admin: User = Depends(require_admin)) -> dict:
+    doc = await db.support_chats.find_one({"session_id": session_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    await db.support_chats.delete_one({"session_id": session_id})
+    await log_admin_action(admin, "Deleted conversation", doc.get("email") or session_id)
+    return {"deleted": True}
+
+
+# ---------- Admin order notes (private, never shown to customers) ----------
+class OrderNoteIn(BaseModel):
+    text: str
+
+
+@api_router.get("/admin/orders/notes-summary")
+async def order_notes_summary(admin: User = Depends(require_admin)) -> dict:
+    docs = await db.orders.find({"admin_notes.0": {"$exists": True}}, {"_id": 0, "id": 1, "admin_notes": 1}).to_list(2000)
+    return {d["id"]: len(d.get("admin_notes", [])) for d in docs}
+
+
+@api_router.get("/admin/orders/{order_id}/notes")
+async def list_order_notes(order_id: str, admin: User = Depends(require_admin)) -> list:
+    doc = await db.orders.find_one({"id": order_id}, {"_id": 0, "admin_notes": 1})
+    if doc is None:
+        raise HTTPException(status_code=404, detail="Order not found")
+    return doc.get("admin_notes", [])
+
+
+@api_router.post("/admin/orders/{order_id}/notes")
+async def add_order_note(order_id: str, body: OrderNoteIn, admin: User = Depends(require_admin)) -> dict:
+    text = body.text.strip()[:1000]
+    if not text:
+        raise HTTPException(status_code=400, detail="Note text is required")
+    existing = await db.orders.find_one({"id": order_id}, {"_id": 0, "order_number": 1})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Order not found")
+    note = {"id": str(uuid.uuid4()), "text": text, "admin_email": admin.email,
+            "admin_name": admin.name or admin.email, "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.orders.update_one({"id": order_id}, {"$push": {"admin_notes": note}})
+    await log_admin_action(admin, "Added order note", existing.get("order_number", order_id), text[:80])
+    return note
+
+
+@api_router.delete("/admin/orders/{order_id}/notes/{note_id}")
+async def delete_order_note(order_id: str, note_id: str, admin: User = Depends(require_admin)) -> dict:
+    existing = await db.orders.find_one({"id": order_id}, {"_id": 0, "order_number": 1})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Order not found")
+    result = await db.orders.update_one({"id": order_id}, {"$pull": {"admin_notes": {"id": note_id}}})
+    if result.modified_count == 0:
+        raise HTTPException(status_code=404, detail="Note not found")
+    await log_admin_action(admin, "Removed order note", existing.get("order_number", order_id))
+    return {"deleted": True}
+
 
 # ---------- Review reminders ----------
 REVIEW_REMINDER_DELAY_DAYS = 7
