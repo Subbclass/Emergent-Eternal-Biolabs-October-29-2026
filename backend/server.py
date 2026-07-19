@@ -13,7 +13,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 from typing import List, Optional
 from datetime import datetime, timezone, timedelta
-from emails import send_order_email, send_stock_alert_email, send_review_reminder_email
+from emails import send_order_email, send_stock_alert_email, send_review_reminder_email, send_low_stock_email
 import base64
 import bcrypt
 import stripe
@@ -227,6 +227,7 @@ class StoreSettings(BaseModel):
     card_payments_enabled: bool = False
     card_fee_percent: float = 2.9
     card_fee_fixed: float = 0.30
+    low_stock_threshold: int = 5
 
 class SiteModeUpdate(BaseModel):
     under_construction: bool
@@ -1354,11 +1355,28 @@ async def _adjust_product_stock(product_id: str, delta: int) -> None:
     prod = await db.products.find_one({"id": product_id}, {"_id": 0})
     if not prod:
         return
-    new_qty = max(0, prod.get("stock_quantity", 0) + delta)
+    old_qty = prod.get("stock_quantity", 0)
+    new_qty = max(0, old_qty + delta)
     await db.products.update_one({"id": product_id},
                                  {"$set": {"stock_quantity": new_qty, "in_stock": new_qty > 0}})
     if delta > 0 and new_qty > 0 and not prod.get("in_stock"):
         await notify_stock_alerts(product_id)
+    if delta < 0:
+        await _maybe_send_low_stock_alert(prod, old_qty, new_qty)
+
+
+async def _maybe_send_low_stock_alert(prod: dict, old_qty: int, new_qty: int) -> None:
+    """One-shot admin alert when stock crosses down through the configured threshold."""
+    sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0, "low_stock_threshold": 1}) or {}
+    threshold = int(sdoc.get("low_stock_threshold", 5) or 0)
+    if threshold <= 0 or not (old_qty > threshold >= new_qty):
+        return
+    admins = await db.users.find({"is_admin": True, "is_blocked": {"$ne": True}}, {"_id": 0, "email": 1}).to_list(50)
+    recipients = [a["email"] for a in admins if a.get("email")]
+    if not recipients:
+        return
+    base_url = (os.environ.get("CORS_ORIGINS", "").split(",")[0] or "").strip().rstrip("/")
+    send_low_stock_email(prod, new_qty, threshold, recipients, base_url)
 
 
 async def adjust_inventory(order_items: list, direction: int) -> None:
@@ -1969,6 +1987,7 @@ DEFAULT_SETTINGS = {
     "card_payments_enabled": False,
     "card_fee_percent": 2.9,
     "card_fee_fixed": 0.30,
+    "low_stock_threshold": 5,
 }
 
 BEST_SELLERS = {

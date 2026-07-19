@@ -42,6 +42,7 @@ export const AdminSettings = () => {
       card_payments_enabled: !!form.card_payments_enabled,
       card_fee_percent: parseFloat(form.card_fee_percent) || 0,
       card_fee_fixed: parseFloat(form.card_fee_fixed) || 0,
+      low_stock_threshold: parseInt(form.low_stock_threshold, 10) || 0,
       bundles_visible: !!form.bundles_visible,
       etransfer_steps: form.etransfer_steps.map((s) => s.text.trim()).filter(Boolean),
       volume_discounts: form.volume_discounts
@@ -202,6 +203,18 @@ export const AdminSettings = () => {
             onCheckedChange={(v) => setForm((f) => ({ ...f, bundles_visible: v }))}
           />
           <Label htmlFor="s-bundles">Show the Bundles page (header link + homepage banner)</Label>
+        </div>
+      </div>
+
+      <div className="border border-[#DDD7CF] rounded-lg bg-white p-8" data-testid="admin-low-stock-settings">
+        <h2 className="font-display text-lg uppercase tracking-wide text-[#1A1A1A] mb-2">Low Stock Alerts</h2>
+        <p className="text-sm text-[#6E675F] mb-6">
+          Every admin gets an email the moment a product's stock drops to or below this number after a sale.
+          The alert fires once per threshold crossing — restocking resets it. Set to 0 to turn alerts off.
+        </p>
+        <div className="max-w-xs">
+          <Label htmlFor="s-lowstock">Alert Threshold (units)</Label>
+          <Input id="s-lowstock" type="number" min="0" step="1" data-testid="settings-low-stock-threshold" value={form.low_stock_threshold ?? 5} onChange={set("low_stock_threshold")} className="mt-1" />
         </div>
       </div>
 

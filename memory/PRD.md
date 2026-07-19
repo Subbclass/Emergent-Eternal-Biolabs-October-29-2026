@@ -270,3 +270,7 @@ Test order for tracking flows: id test-track-order-001 / SP-TRACK1 (buyer test-b
 - P2: server.py router split (now ~2065 lines — recommended before next large feature).
 - P2: stricter saved-cart item shape validation.
 - Stripe remains DORMANT behind settings.card_payments_enabled toggle.
+
+### 2026-07-19 (batch 3) — Bundle savings banner + Low stock alerts (SELF-TESTED)
+1. **Bundle Deals Banner** — homepage bundles banner now shows a green "Save up to $X" chip (max savings across active bundles, fetched from /api/bundles). Screenshot-verified ($26.40).
+2. **Low Stock Alerts** — new setting `low_stock_threshold` (default 5, 0=off; Admin → Settings → "Low Stock Alerts" card). When a sale (order verification) drops a product's stock from above to at/below the threshold, ALL non-blocked admins get an email (per-recipient sends so one bad address can't block the rest; one-shot per crossing, restock resets). Verified: crossing trigger via order verify (6→5), Resend delivery confirmed (delivered@resend.dev). Fix applied during test: send_low_stock_email import was missing (caused 500 on verify) — resolved.

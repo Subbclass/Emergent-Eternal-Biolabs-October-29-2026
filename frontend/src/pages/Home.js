@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Plus, Star, BadgeCheck, Search, ChevronDown, SlidersHorizontal, Boxes } from "lucide-react";
+import { ArrowRight, Plus, Star, BadgeCheck, Search, ChevronDown, SlidersHorizontal, Boxes, Tag } from "lucide-react";
 import { toast } from "sonner";
 import api from "../lib/api";
 import { useCart } from "../context/CartContext";
@@ -106,6 +106,7 @@ export default function Home() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [bestOpen, setBestOpen] = useState(true);
   const [bundlesVisible, setBundlesVisible] = useState(false);
+  const [maxBundleSavings, setMaxBundleSavings] = useState(0);
   const { addItem } = useCart();
 
   useEffect(() => {
@@ -117,6 +118,13 @@ export default function Home() {
       .then(({ data }) => setBundlesVisible(!!data.bundles_visible))
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!bundlesVisible) return;
+    api.get("/bundles")
+      .then(({ data }) => setMaxBundleSavings(Math.max(0, ...data.map((b) => b.savings || 0), 0)))
+      .catch(() => {});
+  }, [bundlesVisible]);
 
   const handleAdd = (e, product) => {
     e.preventDefault();
@@ -242,7 +250,14 @@ export default function Home() {
               <Boxes className="w-6 h-6 text-[#8C7B6B]" />
             </div>
             <div className="min-w-0">
-              <h2 className="font-display text-base sm:text-xl uppercase tracking-wide text-[#1A1A1A]">Bundles</h2>
+              <div className="flex items-center gap-3 flex-wrap">
+                <h2 className="font-display text-base sm:text-xl uppercase tracking-wide text-[#1A1A1A]">Bundles</h2>
+                {maxBundleSavings > 0 && (
+                  <span data-testid="bundles-banner-savings" className="inline-flex items-center gap-1 bg-[#2D6A4F] text-white text-[10px] tracking-[0.15em] uppercase font-bold px-2.5 py-1 rounded-full">
+                    <Tag className="w-3 h-3" /> Save up to ${maxBundleSavings.toFixed(2)}
+                  </span>
+                )}
+              </div>
               <p className="text-sm text-[#6E675F] mt-1.5">
                 Curated peptide stacks for recovery, longevity and performance — at exclusive bundle pricing.
               </p>

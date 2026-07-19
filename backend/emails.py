@@ -168,6 +168,41 @@ def send_stock_alert_email(to: str, product: dict, base_url: str = "") -> None:
     asyncio.create_task(_send())
 
 
+def send_low_stock_email(product: dict, new_qty: int, threshold: int, recipients: list, base_url: str = "") -> None:
+    """Alert the admin team when a product drops to/below the low-stock threshold. No-op without RESEND_API_KEY."""
+    api_key = os.environ.get("RESEND_API_KEY", "").strip()
+    if not api_key or not recipients:
+        return
+    sender = os.environ.get("SENDER_EMAIL", "").strip() or "onboarding@resend.dev"
+    resend.api_key = api_key
+    name = f"{product.get('name', '')} {product.get('dosage', '') or ''}".strip()
+    subject = f"Low stock alert: {name} — {new_qty} left"
+    admin_link = (f"<p style='margin:16px 0;'><a href='{base_url}/admin' "
+                  f"style='color:#8C7B6B;font-weight:bold;text-decoration:none;'>Open the admin panel to restock →</a></p>"
+                  if base_url else "")
+    inner = (
+        f"<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'><strong>{html.escape(name)}</strong> just dropped to "
+        f"<strong style='color:#C0392B;'>{new_qty} unit{'s' if new_qty != 1 else ''}</strong> in stock "
+        f"(your alert threshold is {threshold}).</p>"
+        "<p style='font-size:13px;color:#6E675F;line-height:1.6;'>This alert fires once each time stock crosses the threshold — "
+        "restocking resets it.</p>" + admin_link
+    )
+    params_base = {"from": f"Eternal Biolabs <{sender}>", "subject": subject, "html": _wrap(subject, inner)}
+
+    async def _send() -> None:
+        sent = 0
+        for to in recipients:
+            try:
+                result = await asyncio.to_thread(resend.Emails.send, {**params_base, "to": [to]})
+                sent += 1
+                logger.info(f"Sent low stock alert for {name} to {to} (id={result.get('id')})")
+            except Exception as e:
+                logger.error(f"Low stock alert failed for {name} -> {to}: {e}")
+        logger.info(f"Low stock alert for {name}: delivered to {sent}/{len(recipients)} admin(s)")
+
+    asyncio.create_task(_send())
+
+
 def send_review_reminder_email(order: dict, base_url: str = "") -> None:
     """Post-delivery review invitation. No-op when RESEND_API_KEY is not configured."""
     api_key = os.environ.get("RESEND_API_KEY", "").strip()
