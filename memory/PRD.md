@@ -287,3 +287,15 @@ Test order for tracking flows: id test-track-order-001 / SP-TRACK1 (buyer test-b
 - P2: server.py router split (now ~2308 lines — strongly recommended before next large feature).
 - P2 (from code review): incremental persistence of partial streamed replies; Pydantic max_length on OrderNoteIn; shadcn AlertDialog instead of window.confirm in AdminInbox; rate-limit dict is per-worker (fine single-worker).
 - Stripe remains DORMANT behind settings.card_payments_enabled toggle.
+
+### 2026-07-19 (batch 5) — Inbox Alerts + Human Reply + Order Lookup Bot + Chat Starters (TESTED, iteration_26: 100% pass)
+1. **Inbox Alerts** — GET /api/admin/support/chats/open-count; badge on admin Inbox tab (admin-inbox-badge, 30s poll, refreshed via AdminInbox onChanged); Resend email to all non-blocked admins on each brand-NEW chat session (send_new_chat_email in emails.py, fired as background asyncio task so it never delays the streamed reply; 0.15s spacing to respect Resend rate limit). One email per session only.
+2. **Human Reply** — POST /api/admin/support/chats/{sid}/reply pushes {role:"admin", admin_name}, force-reopens resolved chats, audit-logged. Inbox dialog has reply input (inbox-reply-input/send); dark bubble w/ admin name in both admin transcript and customer widget. ChatWidget polls GET /support/chat/{sid} every 7s while open so customers see team replies live.
+3. **Order Lookup Bot** — _support_bot_system_message(user) injects signed-in customer's 5 most recent orders (number/status/total/placed/tracking) into the system prompt; verified bot returns exact status+tracking for SP-TRACK1. Anonymous visitors get a sign-in prompt, no data leak.
+4. **Chat Starters** — 4 tappable chips (chat-starters) shown while conversation is fresh; tap sends immediately, chips disappear once chatting.
+- Route order note: open-count + reply registered BEFORE the {session_id} GET wildcard.
+- Testing: iteration_26 — backend 9/9 (tests/test_iteration26_inbox_features.py), frontend 4/4 flows. Post-test fixes applied: email notify moved to background task, Resend send spacing, Shift+Enter in inbox reply.
+
+### Backlog
+- P2: server.py router split (~2370 lines).
+- P2 (code review): widget poll doesn't shrink messages if a chat is deleted server-side while open; consider redacting tracking digits in LLM system prompt; single Resend call with BCC if admin list grows.

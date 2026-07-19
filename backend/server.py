@@ -2105,7 +2105,7 @@ async def support_chat(body: SupportChatIn, request: Request, user: Optional[Use
                  "name": user.name if user else None,
                  "messages": [], "status": "open", "created_at": now, "updated_at": now}
         await db.support_chats.insert_one(dict(convo))
-        await _notify_admins_new_chat(convo.get("name") or convo.get("email") or "an anonymous visitor", message)
+        asyncio.create_task(_notify_admins_new_chat(convo.get("name") or convo.get("email") or "an anonymous visitor", message))
     else:
         sets = {}
         if body.email and body.email.strip():

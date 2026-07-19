@@ -307,6 +307,7 @@ def send_new_chat_email(who: str, preview: str, recipients: list, base_url: str 
                 logger.info(f"Sent new-chat alert to {to} (id={result.get('id')})")
             except Exception as e:
                 logger.error(f"New-chat alert failed -> {to}: {e}")
+            await asyncio.sleep(0.15)
         logger.info(f"New-chat alert from {who}: delivered to {sent}/{len(recipients)} admin(s)")
 
     asyncio.create_task(_send())

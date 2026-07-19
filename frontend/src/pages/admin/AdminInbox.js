@@ -186,7 +186,7 @@ export const AdminInbox = ({ onChanged }) => {
                   data-testid="inbox-reply-input"
                   value={reply}
                   onChange={(e) => setReply(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && sendReply()}
+                  onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && sendReply()}
                   placeholder="Reply as the team — the customer sees it in their chat…"
                   className="flex-1"
                 />
