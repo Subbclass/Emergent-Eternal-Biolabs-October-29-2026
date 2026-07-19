@@ -274,3 +274,16 @@ Test order for tracking flows: id test-track-order-001 / SP-TRACK1 (buyer test-b
 ### 2026-07-19 (batch 3) — Bundle savings banner + Low stock alerts (SELF-TESTED)
 1. **Bundle Deals Banner** — homepage bundles banner now shows a green "Save up to $X" chip (max savings across active bundles, fetched from /api/bundles). Screenshot-verified ($26.40).
 2. **Low Stock Alerts** — new setting `low_stock_threshold` (default 5, 0=off; Admin → Settings → "Low Stock Alerts" card). When a sale (order verification) drops a product's stock from above to at/below the threshold, ALL non-blocked admins get an email (per-recipient sends so one bad address can't block the rest; one-shot per crossing, restock resets). Verified: crossing trigger via order verify (6→5), Resend delivery confirmed (delivered@resend.dev). Fix applied during test: send_low_stock_email import was missing (caused 500 on verify) — resolved.
+
+### 2026-07-19 (batch 4) — AI Support Chatbot + Admin Inbox + Order Notes (TESTED, iteration_25: 100% pass)
+- User choices: GPT-5.4-mini (Emergent LLM key), floating bubble bottom-right on every customer page, visible to everyone incl. logged-out; Inbox visible to ALL admins.
+1. **AI Support Chatbot** — POST /api/support/chat (streaming text/plain, rate limit 15 msg/10min per ip:session), GET /api/support/chat/{sid}. System prompt built from live store settings (shipping fee/threshold, rewards rates); refuses medical/dosing advice. ChatWidget.js: floating bubble (hidden on /admin), streamed replies, session_id in localStorage, optional email capture for anonymous visitors, logged-in users auto-linked (user_id/name/email).
+2. **Admin Inbox** — new "Inbox" tab in /admin (all admins). GET /api/admin/support/chats?status=open|resolved, transcript dialog, resolve/reopen (PUT status), delete. Admin actions audit-logged.
+3. **Order Notes** — private pinned team notes per order: GET/POST /api/admin/orders/{id}/notes, DELETE .../notes/{note_id}, GET /api/admin/orders/notes-summary. Sticky-note button + count badge on every admin order row (OrderNotes.js); notes show author + timestamp; never visible to customers.
+4. **Bundle hero image upload** — CONFIRMED already existed (ImageUploader in AdminBundles, bundle-form-image-upload).
+- Testing: iteration_25 — backend 16/16 (tests/test_iteration25_support_and_notes.py), frontend 8/8. All test data cleaned up.
+
+### Backlog
+- P2: server.py router split (now ~2308 lines — strongly recommended before next large feature).
+- P2 (from code review): incremental persistence of partial streamed replies; Pydantic max_length on OrderNoteIn; shadcn AlertDialog instead of window.confirm in AdminInbox; rate-limit dict is per-worker (fine single-worker).
+- Stripe remains DORMANT behind settings.card_payments_enabled toggle.
