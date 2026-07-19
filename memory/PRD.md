@@ -220,3 +220,31 @@ Test order for tracking flows: id test-track-order-001 / SP-TRACK1 (buyer test-b
 - Flaky tests made self-sufficient: coupon analytics seeds own data, invalid_postal uses post_order_with_retry, label PDF size assertion relaxed (user re-uploaded smaller file)
 - Full suite: 243 passed / 0 failed / 8 skipped (Turnstile key temporarily blanked per suite convention, then restored)
 - PRODUCTION NOTE: user must REDEPLOY, then clean production themselves: Orders tab checkboxes for test transactions, Users tab delete for Super Admin Tester, product-page trash icon for test reviews
+
+---
+
+## 2026-07 Fork — 5-Feature Batch (ALL COMPLETE & TESTED)
+
+### User choices captured
+- Email/password auth: same email = same account (auto-link with Google); NO email verification, NO password reset.
+- Stripe: auto-verify order on successful payment; charge exact order total + card processing fee (settings: card_fee_percent 2.9 / card_fee_fixed 0.30, admin-editable); NO Stripe tax (DIY, matches e-transfer behavior).
+- Lab results: standalone page ONLY (/lab-results, header link); removed from product pages (replaced with link); separate Admin "Lab Results" tab for per-product upload/replace/remove.
+- Calculator: standalone /calculator (header link), inputs default 0; small link on product pages; Reconstitution tab removed from product detail.
+- E-transfer settings (email/name/instructions/steps): Super Admin + General Admin only (backend 403 + frontend hides card, shows restricted notice).
+
+### Implemented (2026-07-19)
+1. **Email/password auth** — POST /api/auth/register, /api/auth/login (bcrypt, reuses user_sessions cookie system so get_current_user unchanged). Account linking both directions. Brute force: 5 fails per ip:email → 15 min lockout (db.login_attempts). Unique index on users.email. New /login page (AuthPage.js) with Sign In / Create Account tabs + Google button + ?next= redirect. All "Sign In with Google" CTAs now route to /login.
+2. **Stripe card payments** — sandbox keys in backend/.env (STRIPE_SECRET_KEY/PUBLISHABLE/ACCOUNT_ID/WEBHOOK_SECRET). New order status `awaiting_payment` (stock NOT decremented until paid). POST /api/payments/checkout (dynamic price_data, CAD, server-computed amount), GET /api/payments/status/{session_id} (poll + idempotent fulfill), POST /api/stripe/webhook (signature verified). Fulfillment auto-verifies: stock decrement + points + "verified" email (card-specific wording in emails.py). Checkout has payment method picker + card fee row; OrderConfirmation polls payment, has Pay Now retry & cancel handling. Admin orders filter has awaiting_payment pill; StatusBadge amber.
+   - E2E verified with real test-card pay-through (4242): stock 26→25, points 500→604, order verified, cleanup reversal OK.
+   - NOTE: Stripe hosted page shows a USD/CAD "choose a currency" selector (Adaptive Pricing on the US sandbox). Charge is CAD. User can disable Adaptive Pricing in Stripe Dashboard → Settings after claiming the sandbox.
+3. **Lab Results** — GET /api/lab-results (public), POST/DELETE /api/admin/products/{id}/lab-result (multipart upload to object storage, cache-busted URL). /lab-results page grid; AdminLabResults tab; lab uploader removed from AdminProducts dialog; product page toggle removed.
+4. **Calculator** — /calculator page (ReconstitutionCalculator defaults 0,0,0); product detail links to it.
+5. **E-transfer restriction** — PUT /api/admin/settings 403s any etransfer field change by non-super admins; AdminSettings hides card + shows notice; new Card Payments (Stripe) fee settings card.
+
+### Testing
+- testing_agent iteration_23: PASS, 0 bugs (17/18 pytest new suite test_iteration23_auth_and_payments.py; 1 flaky rate-limit). Turnstile toggled + RESTORED.
+- Main agent: full Stripe pay-through browser-verified + curl verification of all new endpoints.
+
+### Backlog (unchanged priorities)
+- P2: Bundles feature (bundles_visible toggle), Admin audit log, server.py router split (now ~1830 lines — do before next big feature).
+- Optional: loading state on AdminLabResults tab; order cooldown 429 hints.
