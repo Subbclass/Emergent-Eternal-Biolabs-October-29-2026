@@ -334,3 +334,8 @@ Test order for tracking flows: id test-track-order-001 / SP-TRACK1 (buyer test-b
 - Wired in App.js AppRouter before site-mode/under-construction checks. testids: access-gate, access-gate-agree-button, access-gate-eyebrow, access-gate-footer.
 - Verified: gate renders on fresh visit, agree dismisses + reveals site, flag persists across reload, chat bubble unaffected.
 - NOTE: production is live at https://eternalbiolabs.ca — user must redeploy to push this change.
+
+### 2026-07-20 (batch 8b) — Access Gate redesign (TESTED via screenshots, desktop + mobile)
+- Fresh take per user: two-tone editorial split replaces centered dark card. Left: dark #161310 brand panel (stacked ETERNAL/BIOLABS wordmark, giant outlined ghost "19+", "Research Grade · Canada"). Right: cream panel, left-aligned, numbered 01/02/03 acknowledgement list with hairline separators.
+- Reworded copy (same message): "Before you continue" / "Researchers Only Beyond This Point" / "compounds made for the bench, not the body" / button "That's Me — Enter" + "Doesn't describe you? Please close this page." / chips "Proudly Canadian · Independently Verified · Documentation On Request".
+- Same behavior/testids/localStorage key as before. Mobile: dark header band stacks above content. Verified agree flow + persistence.
