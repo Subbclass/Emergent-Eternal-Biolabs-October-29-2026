@@ -327,3 +327,10 @@ Test order for tracking flows: id test-track-order-001 / SP-TRACK1 (buyer test-b
 - False positives NOT changed: `doc is None` in support.py (correct Python); iteration22 had no literal `is` comparisons.
 - Full suite: 305 passed with Turnstile blanked; with Turnstile ON modified files 90 passed/11 skipped/0 failed. Turnstile key RESTORED and verified active.
 - Deferred (noted by review, low value now): PricedOrder dataclass, partial-stream error sentinel, skip reminder email for bundle-only orders.
+
+### 2026-07-20 (batch 8) — First-Visit Access Gate (TESTED via screenshots)
+- New AccessGate.js: full-screen "Confirm Your Access" interstitial on first visit (before anything else, incl. login). Dark warm charcoal (#161310) w/ brand vignette, Michroma heading, staggered fade-up entrance. Copy cleaned up: 19+ / research-use-only confirmation, "I Agree & Enter Site" cream pill button, footer chips (Canadian Owned · Third-Party Tested · COAs Available).
+- Persistence: localStorage key eb_access_confirmed ("1"); never shown again after agreeing. OAuth callback (#session_id) bypasses gate. Fade-out transition on enter.
+- Wired in App.js AppRouter before site-mode/under-construction checks. testids: access-gate, access-gate-agree-button, access-gate-eyebrow, access-gate-footer.
+- Verified: gate renders on fresh visit, agree dismisses + reveals site, flag persists across reload, chat bubble unaffected.
+- NOTE: production is live at https://eternalbiolabs.ca — user must redeploy to push this change.

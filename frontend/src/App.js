@@ -11,6 +11,7 @@ import { Navbar } from "./components/Navbar";
 import { Footer } from "./components/Footer";
 import { Sunburst } from "./components/Sunburst";
 import { ChatWidget } from "./components/ChatWidget";
+import { AccessGate, hasConfirmedAccess } from "./components/AccessGate";
 import Home from "./pages/Home";
 import ProductDetail from "./pages/ProductDetail";
 import CartPage from "./pages/CartPage";
@@ -28,6 +29,7 @@ function AppRouter() {
   const location = useLocation();
   const { user, loading: authLoading } = useAuth();
   const [siteMode, setSiteMode] = useState(null);
+  const [accessConfirmed, setAccessConfirmed] = useState(hasConfirmedAccess);
 
   useEffect(() => {
     api.get("/site-mode")
@@ -38,6 +40,10 @@ function AppRouter() {
   // Check URL fragment for session_id BEFORE any routing (auth callback)
   if (location.hash?.includes("session_id=")) {
     return <AuthCallback />;
+  }
+
+  if (!accessConfirmed) {
+    return <AccessGate onEnter={() => setAccessConfirmed(true)} />;
   }
 
   if (siteMode === null || authLoading) {
