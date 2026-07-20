@@ -46,7 +46,13 @@ def anon_session_id():
                       timeout=90)
     except Exception:
         pass
-    return sid
+    yield sid
+    # Teardown: remove this worker's conversation (404 if a test already deleted it — fine)
+    try:
+        requests.delete(f"{BASE_URL}/api/admin/support/chats/{sid}",
+                        headers=_admin_headers(), timeout=15)
+    except Exception:
+        pass
 
 
 # ---------------------- Support chat (public) ----------------------

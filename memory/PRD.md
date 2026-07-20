@@ -342,3 +342,10 @@ Test order for tracking flows: id test-track-order-001 / SP-TRACK1 (buyer test-b
 
 ### 2026-07-20 (batch 8c) — Access Gate tone softened (TESTED via screenshot + agree flow)
 - Same layout; copy warmed up while staying firm on research-only: eyebrow "Welcome to Eternal Biolabs", H1 "A Quick Word Before You Browse", intro "We're glad you found us…", friendlier 01/02/03 terms, button "Sounds Good — Enter" (nowrap), side note "Not quite you? No worries — feel free to close this page."
+
+### 2026-07-20 (batch 9) — Code review pass 2 (VERIFIED by testing agent, iteration_28: zero regressions, 33/33 tests)
+- routes/orders.py: Stripe session creation → _start_stripe_session() helper (fixes possibly-undefined `session` warning); list_order_notes projection includes 'id' + `if not doc` guard.
+- routes/support.py: reply endpoint projection includes 'session_id' + `if not doc` (the flagged `is` usages were `is None` — canonical Python — restructured rather than switched to `==`).
+- tests/test_iteration26: buyer lookup test re-split with _read_stream/_recent_order_needles (iteration_27's git diff had reverted it).
+- tests/test_iteration25: anon_session_id fixture now tears down its own conversation (fixes per-run chat + admin-email leak under xdist loadscope). Verified zero leftovers.
+- Testing agent iteration_28: all 4 touched paths behave identically; frontend gate + chat smoke 100%. New test file: tests/test_iteration28_review_batch2.py.
