@@ -19,13 +19,23 @@ import requests
 from dotenv import load_dotenv
 
 load_dotenv("/app/frontend/.env")
+load_dotenv("/app/backend/.env")
 BASE_URL = os.environ["REACT_APP_BACKEND_URL"].rstrip("/")
-ADMIN_TOKEN = "admin_test_session_token_001"
-BUYER_TOKEN = "buyer_test_session_token_001"
+ADMIN_TOKEN = os.environ["TEST_ADMIN_SESSION_TOKEN"]
+BUYER_TOKEN = os.environ["TEST_BUYER_SESSION_TOKEN"]
 
 
 def _hdr(token: str) -> dict:
     return {"Authorization": f"Bearer {token}"}
+
+
+def _read_stream(resp) -> str:
+    """Consume a streamed chat response into a single lowercase string."""
+    chunks = []
+    for c in resp.iter_content(chunk_size=None, decode_unicode=True):
+        if c:
+            chunks.append(c)
+    return "".join(chunks).lower()
 
 
 @pytest.fixture(scope="module")
@@ -96,7 +106,7 @@ class TestAdminReply:
                      json={"text": "   "}, headers=_hdr(ADMIN_TOKEN))
         assert r.status_code == 400
 
-    def test_reply_success_persists_admin_bubble(self, api, anon_sid):
+    def test_reply_success_returns_admin_message(self, api, anon_sid):
         text = f"TEST_iter26 admin reply {uuid.uuid4().hex[:6]}"
         r = api.post(f"{BASE_URL}/api/admin/support/chats/{anon_sid}/reply",
                      json={"text": text}, headers=_hdr(ADMIN_TOKEN))
@@ -106,12 +116,16 @@ class TestAdminReply:
         assert msg["text"] == text
         assert msg.get("admin_name")  # non-empty
         assert "at" in msg
-        # Verify persisted to transcript
+        self.__class__.reply_text = text
+
+    def test_reply_visible_in_admin_and_public_transcripts(self, api, anon_sid):
+        text = getattr(self.__class__, "reply_text", None)
+        if not text:
+            pytest.skip("reply was not sent")
         r2 = api.get(f"{BASE_URL}/api/admin/support/chats/{anon_sid}",
                      headers=_hdr(ADMIN_TOKEN))
         assert r2.status_code == 200
-        d = r2.json()
-        roles = [m["role"] for m in d.get("messages", [])]
+        roles = [m["role"] for m in r2.json().get("messages", [])]
         assert "admin" in roles
         # Public GET also exposes the admin bubble (so widget can render it)
         r3 = api.get(f"{BASE_URL}/api/support/chat/{anon_sid}")
@@ -172,11 +186,7 @@ class TestOrderLookupBot:
                                "message": "What is the status of order SP-TRACK1?"},
                          stream=True, timeout=60)
             assert r.status_code == 200
-            chunks = []
-            for c in r.iter_content(chunk_size=None, decode_unicode=True):
-                if c:
-                    chunks.append(c)
-            reply = "".join(chunks).lower()
+            reply = _read_stream(r)
             # Should NOT contain tracking number, and should suggest sign in / email
             assert "9999 0000 1111" not in reply, f"Anon leak! {reply!r}"
             hinted = ("sign in" in reply) or ("email" in reply) or ("account" in reply) or ("my orders" in reply)

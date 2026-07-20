@@ -96,49 +96,60 @@ def _support_transcript(messages: list, limit: int = 12) -> str:
     return "\n".join(lines)
 
 
-@router.post("/support/chat")
-async def support_chat(body: SupportChatIn, request: Request, user: Optional[User] = Depends(get_optional_user)):
-    session_id = body.session_id.strip()[:64]
-    message = body.message.strip()[:2000]
-    if not session_id or not message:
-        raise HTTPException(status_code=400, detail="Message is required")
-    if not _support_rate_ok(f"{client_ip(request)}:{session_id}"):
-        raise HTTPException(status_code=429, detail="Too many messages — please wait a few minutes.")
+def _contact_updates(convo: dict, email_in: str, user: Optional[User]) -> dict:
+    sets = {}
+    if email_in:
+        sets["email"] = email_in
+    if user and not convo.get("user_id"):
+        sets["user_id"] = user.user_id
+        sets["name"] = convo.get("name") or user.name
+        if not convo.get("email") and not sets.get("email"):
+            sets["email"] = user.email
+    return sets
+
+
+async def _upsert_conversation(session_id: str, message: str, email_in: str, user: Optional[User]) -> list:
+    """Create/refresh the conversation and push the customer message; returns the prior history."""
     now = datetime.now(timezone.utc).isoformat()
     convo = await db.support_chats.find_one({"session_id": session_id}, {"_id": 0})
     if not convo:
         convo = {"session_id": session_id,
                  "user_id": user.user_id if user else None,
-                 "email": ((body.email or "").strip().lower() or (user.email if user else None)),
+                 "email": email_in or (user.email if user else None),
                  "name": user.name if user else None,
                  "messages": [], "status": "open", "created_at": now, "updated_at": now}
         await db.support_chats.insert_one(dict(convo))
         asyncio.create_task(_notify_admins_new_chat(convo.get("name") or convo.get("email") or "an anonymous visitor", message))
     else:
-        sets = {}
-        if body.email and body.email.strip():
-            sets["email"] = body.email.strip().lower()
-        if user and not convo.get("user_id"):
-            sets["user_id"] = user.user_id
-            sets["name"] = convo.get("name") or user.name
-            if not convo.get("email") and not sets.get("email"):
-                sets["email"] = user.email
+        sets = _contact_updates(convo, email_in, user)
         if sets:
             await db.support_chats.update_one({"session_id": session_id}, {"$set": sets})
-    history = convo.get("messages", [])
     await db.support_chats.update_one(
         {"session_id": session_id},
         {"$push": {"messages": {"role": "user", "text": message, "at": now}},
          "$set": {"updated_at": now, "status": "open"}})
+    return convo.get("messages", [])
 
-    from emergentintegrations.llm.chat import LlmChat, UserMessage, TextDelta, StreamDone
-    chat = LlmChat(
+
+async def _make_support_llm(session_id: str, user: Optional[User]):
+    from emergentintegrations.llm.chat import LlmChat
+    return LlmChat(
         api_key=os.environ.get("EMERGENT_LLM_KEY", ""),
         session_id=f"support-{session_id}-{uuid.uuid4().hex[:6]}",
         system_message=await _support_bot_system_message(user),
     ).with_model("openai", "gpt-5.4-mini")
-    prompt = message if not history else (
-        f"Conversation so far:\n{_support_transcript(history)}\n\nCustomer's new message: {message}")
+
+
+async def _persist_assistant_reply(session_id: str, reply: str) -> None:
+    now = datetime.now(timezone.utc).isoformat()
+    await db.support_chats.update_one(
+        {"session_id": session_id},
+        {"$push": {"messages": {"role": "assistant", "text": reply, "at": now}},
+         "$set": {"updated_at": now}})
+
+
+def _stream_reply(chat, prompt: str, session_id: str):
+    from emergentintegrations.llm.chat import UserMessage, TextDelta, StreamDone
 
     async def gen():
         reply = ""
@@ -155,12 +166,24 @@ async def support_chat(body: SupportChatIn, request: Request, user: Optional[Use
                 reply = ("Sorry — I'm having trouble responding right now. Leave your email and message here "
                          "and the team will follow up with you directly.")
                 yield reply
-        await db.support_chats.update_one(
-            {"session_id": session_id},
-            {"$push": {"messages": {"role": "assistant", "text": reply, "at": datetime.now(timezone.utc).isoformat()}},
-             "$set": {"updated_at": datetime.now(timezone.utc).isoformat()}})
+        await _persist_assistant_reply(session_id, reply)
 
-    return StreamingResponse(gen(), media_type="text/plain",
+    return gen()
+
+
+@router.post("/support/chat")
+async def support_chat(body: SupportChatIn, request: Request, user: Optional[User] = Depends(get_optional_user)):
+    session_id = body.session_id.strip()[:64]
+    message = body.message.strip()[:2000]
+    if not session_id or not message:
+        raise HTTPException(status_code=400, detail="Message is required")
+    if not _support_rate_ok(f"{client_ip(request)}:{session_id}"):
+        raise HTTPException(status_code=429, detail="Too many messages — please wait a few minutes.")
+    history = await _upsert_conversation(session_id, message, (body.email or "").strip().lower(), user)
+    chat = await _make_support_llm(session_id, user)
+    prompt = message if not history else (
+        f"Conversation so far:\n{_support_transcript(history)}\n\nCustomer's new message: {message}")
+    return StreamingResponse(_stream_reply(chat, prompt, session_id), media_type="text/plain",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 

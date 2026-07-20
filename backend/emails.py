@@ -203,6 +203,20 @@ def send_low_stock_email(product: dict, new_qty: int, threshold: int, recipients
     asyncio.create_task(_send())
 
 
+def _review_items_table(order: dict, base_url: str) -> str:
+    """Product rows (bundles excluded) with per-product review links."""
+    products = [i for i in order.get("items", []) if not str(i.get("product_id", "")).startswith("bundle:")]
+    rows = ""
+    for i in products:
+        name = f"{i.get('name', '')} {i.get('dosage', '') or ''}".strip()
+        link = f"{base_url}/product/{i['product_id']}" if base_url else ""
+        btn = (f"<a href='{link}' style='color:#8C7B6B;font-weight:bold;text-decoration:none;font-size:13px;'>Leave a review →</a>"
+               if link else "")
+        rows += (f"<tr><td style='padding:8px 0;border-bottom:1px solid #EFEBE6;font-size:14px;'>{html.escape(name)}</td>"
+                 f"<td align='right' style='padding:8px 0;border-bottom:1px solid #EFEBE6;'>{btn}</td></tr>")
+    return f"<table role='presentation' width='100%' cellpadding='0' cellspacing='0' style='margin:16px 0;'>{rows}</table>" if rows else ""
+
+
 def send_review_reminder_email(order: dict, base_url: str = "") -> None:
     """Post-delivery review invitation. No-op when RESEND_API_KEY is not configured."""
     api_key = os.environ.get("RESEND_API_KEY", "").strip()
@@ -216,20 +230,10 @@ def send_review_reminder_email(order: dict, base_url: str = "") -> None:
     resend.api_key = api_key
     num = order.get("order_number", "")
     subject = f"How's your research going? Review your order {num}"
-    products = [i for i in order.get("items", []) if not str(i.get("product_id", "")).startswith("bundle:")]
-    rows = ""
-    for i in products:
-        name = f"{i.get('name', '')} {i.get('dosage', '') or ''}".strip()
-        link = f"{base_url}/product/{i['product_id']}" if base_url else ""
-        btn = (f"<a href='{link}' style='color:#8C7B6B;font-weight:bold;text-decoration:none;font-size:13px;'>Leave a review →</a>"
-               if link else "")
-        rows += (f"<tr><td style='padding:8px 0;border-bottom:1px solid #EFEBE6;font-size:14px;'>{html.escape(name)}</td>"
-                 f"<td align='right' style='padding:8px 0;border-bottom:1px solid #EFEBE6;'>{btn}</td></tr>")
-    table = f"<table role='presentation' width='100%' cellpadding='0' cellspacing='0' style='margin:16px 0;'>{rows}</table>" if rows else ""
     inner = (
         "<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'>It's been about a week since your order was delivered — "
         "we'd love to hear how it's working out. A quick rating helps other researchers choose with confidence.</p>"
-        + table
+        + _review_items_table(order, base_url)
         + "<p style='font-size:12px;color:#6E675F;line-height:1.6;'>Sign in with the account you ordered with to post your review. "
           "This is a one-time reminder — you won't receive another email about this order.</p>"
     )

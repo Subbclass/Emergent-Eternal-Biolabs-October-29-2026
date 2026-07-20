@@ -179,16 +179,17 @@ async def _resolve_rewards(user: User, redeem_points: bool, cap: float) -> tuple
     return rewards_discount, points_used
 
 
-@router.post("/orders", response_model=Order)
-async def create_order(body: OrderCreate, request: Request, user: User = Depends(get_current_user)) -> Order:
-    await enforce_order_guards(body, request, user)
-    if body.payment_method not in ("etransfer", "card"):
+async def _validate_payment_method(method: str) -> None:
+    if method not in ("etransfer", "card"):
         raise HTTPException(status_code=400, detail="Invalid payment method")
-    if body.payment_method == "card":
-        sdoc_check = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
-        if not sdoc_check.get("card_payments_enabled", False):
+    if method == "card":
+        sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
+        if not sdoc.get("card_payments_enabled", False):
             raise HTTPException(status_code=400, detail="Card payments are currently unavailable. Please pay by Interac e-Transfer.")
-    shipping_address = validate_shipping_address(body.shipping_address)
+
+
+async def _price_order(body: OrderCreate, user: User) -> dict:
+    """Compute line items and every money component (discounts, coupon, rewards, shipping, fees)."""
     items, subtotal, discount_amount = await build_order_items(body.items)
     merch_total = round(subtotal - discount_amount, 2)
     coupon, coupon_discount = await _resolve_coupon(body.coupon_code, merch_total)
@@ -197,26 +198,38 @@ async def create_order(body: OrderCreate, request: Request, user: User = Depends
     shipping = await shipping_for(merch_total)
     pre_fee_total = round(after_coupon - rewards_discount + shipping, 2)
     card_fee = await card_fee_for(pre_fee_total) if body.payment_method == "card" else 0.0
-    if coupon:
-        await claim_coupon_use(coupon)
+    return {"items": items, "subtotal": subtotal, "discount_amount": discount_amount,
+            "coupon": coupon, "coupon_discount": coupon_discount,
+            "rewards_discount": rewards_discount, "points_used": points_used,
+            "shipping": shipping, "card_fee": card_fee, "total": round(pre_fee_total + card_fee, 2)}
+
+
+@router.post("/orders", response_model=Order)
+async def create_order(body: OrderCreate, request: Request, user: User = Depends(get_current_user)) -> Order:
+    await enforce_order_guards(body, request, user)
+    await _validate_payment_method(body.payment_method)
+    shipping_address = validate_shipping_address(body.shipping_address)
+    p = await _price_order(body, user)
+    if p["coupon"]:
+        await claim_coupon_use(p["coupon"])
     order = Order(
         id=str(uuid.uuid4()),
         order_number=f"SP-{uuid.uuid4().hex[:6].upper()}",
         user_id=user.user_id, email=user.email, customer_name=user.name,
-        items=items, subtotal=subtotal,
-        discount_percent=0.0, discount_amount=discount_amount,
-        rewards_discount=rewards_discount, rewards_points_used=points_used,
-        coupon_code=coupon["code"] if coupon else None, coupon_discount=coupon_discount,
-        shipping_fee=shipping,
-        payment_method=body.payment_method, card_fee=card_fee,
-        total=round(pre_fee_total + card_fee, 2),
+        items=p["items"], subtotal=p["subtotal"],
+        discount_percent=0.0, discount_amount=p["discount_amount"],
+        rewards_discount=p["rewards_discount"], rewards_points_used=p["points_used"],
+        coupon_code=p["coupon"]["code"] if p["coupon"] else None, coupon_discount=p["coupon_discount"],
+        shipping_fee=p["shipping"],
+        payment_method=body.payment_method, card_fee=p["card_fee"],
+        total=p["total"],
         status="awaiting_payment" if body.payment_method == "card" else "pending",
         shipping_address=shipping_address,
         created_at=datetime.now(timezone.utc).isoformat()
     )
     await db.orders.insert_one(order.model_dump())
-    if points_used:
-        await db.users.update_one({"user_id": user.user_id}, {"$inc": {"points": -points_used}})
+    if p["points_used"]:
+        await db.users.update_one({"user_id": user.user_id}, {"$inc": {"points": -p["points_used"]}})
     _last_order_at[user.user_id] = _time.time()
     if body.payment_method == "etransfer":
         sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
@@ -542,8 +555,7 @@ async def save_cart(body: CartSyncIn, user: User = Depends(get_current_user)) ->
 TRACKING_IMG_EXTS = {"jpg", "jpeg", "png", "webp"}
 
 
-@router.post("/admin/orders/extract-tracking")
-async def extract_tracking_number(file: UploadFile = File(...), admin: User = Depends(require_admin)) -> dict:
+async def _read_label_photo(file: UploadFile) -> bytes:
     ext = file.filename.split(".")[-1].lower() if "." in (file.filename or "") else ""
     ctype = (file.content_type or "").lower()
     if ext not in TRACKING_IMG_EXTS and not ctype.startswith("image/"):
@@ -551,6 +563,10 @@ async def extract_tracking_number(file: UploadFile = File(...), admin: User = De
     data = await file.read()
     if len(data) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="Photo too large (max 10MB)")
+    return data
+
+
+async def _ocr_tracking_number(data: bytes) -> str:
     from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent
     chat = LlmChat(
         api_key=os.environ.get("EMERGENT_LLM_KEY", ""),
@@ -569,7 +585,13 @@ async def extract_tracking_number(file: UploadFile = File(...), admin: User = De
     text = str(resp or "").strip().strip('"').strip()
     if not text or text.upper() == "NONE" or len(text) > 60 or "\n" in text:
         raise HTTPException(status_code=422, detail="No tracking number found in the photo — try a clearer shot.")
-    return {"tracking_number": text}
+    return text
+
+
+@router.post("/admin/orders/extract-tracking")
+async def extract_tracking_number(file: UploadFile = File(...), admin: User = Depends(require_admin)) -> dict:
+    data = await _read_label_photo(file)
+    return {"tracking_number": await _ocr_tracking_number(data)}
 
 
 # ---------- Admin order notes (private, never shown to customers) ----------

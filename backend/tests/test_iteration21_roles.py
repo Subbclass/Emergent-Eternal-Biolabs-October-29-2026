@@ -117,13 +117,13 @@ class TestAdminUsersListFields:
         r = requests.get(f"{API}/admin/users", headers=GENERAL, timeout=15)
         assert r.status_code == 200
         by_id = {u["user_id"]: u for u in r.json()}
-        assert by_id["test-general-001"]["is_general_admin"] is True
-        assert by_id["test-general-001"]["is_super_admin"] is True
-        assert by_id["test-general-001"]["is_admin"] is True
-        assert by_id["test-superadmin-001"]["is_general_admin"] is False
-        assert by_id["test-superadmin-001"]["is_super_admin"] is True
-        assert by_id["test-admin-001"]["is_super_admin"] is False
-        assert by_id["test-buyer-001"]["is_admin"] is False
+        assert by_id["test-general-001"]["is_general_admin"]
+        assert by_id["test-general-001"]["is_super_admin"]
+        assert by_id["test-general-001"]["is_admin"]
+        assert not by_id["test-superadmin-001"]["is_general_admin"]
+        assert by_id["test-superadmin-001"]["is_super_admin"]
+        assert not by_id["test-admin-001"]["is_super_admin"]
+        assert not by_id["test-buyer-001"]["is_admin"]
 
 
 # =============================================================================
@@ -148,8 +148,8 @@ class TestToggleUserSuper:
         assert r.status_code == 200, r.text
         # DB — is_admin should stay true too
         doc = _db.users.find_one({"user_id": throwaway_admin}, {"_id": 0})
-        assert doc["is_super_admin"] is True
-        assert doc["is_admin"] is True
+        assert doc["is_super_admin"]
+        assert doc["is_admin"]
 
     def test_general_can_demote_super(self, throwaway_admin: str) -> None:
         # promote first
@@ -161,9 +161,9 @@ class TestToggleUserSuper:
                           headers=GENERAL, json={"is_super_admin": False}, timeout=15)
         assert r2.status_code == 200, r2.text
         doc = _db.users.find_one({"user_id": throwaway_admin}, {"_id": 0})
-        assert doc["is_super_admin"] is False
+        assert not doc["is_super_admin"]
         # is_admin unchanged (still True — /super demote should not touch is_admin)
-        assert doc["is_admin"] is True
+        assert doc["is_admin"]
 
     def test_super_admin_gets_403_general_required(self, throwaway_admin: str) -> None:
         r = requests.put(f"{API}/admin/users/{throwaway_admin}/super",
@@ -217,7 +217,7 @@ class TestToggleUserAdmin:
         r = requests.put(f"{API}/admin/users/{throwaway_customer}/admin",
                          headers=SUPER, json={"is_admin": True}, timeout=15)
         assert r.status_code == 200
-        assert _db.users.find_one({"user_id": throwaway_customer})["is_admin"] is True
+        assert _db.users.find_one({"user_id": throwaway_customer})["is_admin"]
 
     def test_super_demote_clears_super_flag(self, throwaway_customer: str) -> None:
         # promote to admin then to super manually
@@ -229,8 +229,8 @@ class TestToggleUserAdmin:
                          headers=GENERAL, json={"is_admin": False}, timeout=15)
         assert r.status_code == 200, r.text
         doc = _db.users.find_one({"user_id": throwaway_customer})
-        assert doc["is_admin"] is False
-        assert doc["is_super_admin"] is False
+        assert not doc["is_admin"]
+        assert not doc["is_super_admin"]
 
     def test_super_targeting_super_403(self, throwaway_super: str) -> None:
         r = requests.put(f"{API}/admin/users/{throwaway_super}/admin",
@@ -290,7 +290,7 @@ class TestBlockUnblock:
         assert r.status_code == 200, r.text
 
         # DB flag flipped, sessions wiped
-        assert _db.users.find_one({"user_id": throwaway_customer})["is_blocked"] is True
+        assert _db.users.find_one({"user_id": throwaway_customer})["is_blocked"]
         assert _db.user_sessions.count_documents({"user_id": throwaway_customer}) == 0
 
         # Session no longer valid → 401 Invalid session
@@ -314,7 +314,7 @@ class TestBlockUnblock:
         r2 = requests.put(f"{API}/admin/users/{throwaway_customer}/block",
                           headers=ADMIN, json={"is_blocked": False}, timeout=15)
         assert r2.status_code == 200
-        assert _db.users.find_one({"user_id": throwaway_customer})["is_blocked"] is False
+        assert not _db.users.find_one({"user_id": throwaway_customer})["is_blocked"]
         # Fresh session works
         token = _seed_session(throwaway_customer)
         r3 = requests.get(f"{API}/auth/me",
@@ -335,7 +335,7 @@ class TestBlockUnblock:
         r = requests.put(f"{API}/admin/users/{throwaway_super}/block",
                          headers=GENERAL, json={"is_blocked": True}, timeout=15)
         assert r.status_code == 200
-        assert _db.users.find_one({"user_id": throwaway_super})["is_blocked"] is True
+        assert _db.users.find_one({"user_id": throwaway_super})["is_blocked"]
 
     def test_buyer_calling_block_403_admin_required(self, throwaway_customer: str) -> None:
         r = requests.put(f"{API}/admin/users/{throwaway_customer}/block",

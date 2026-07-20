@@ -455,40 +455,53 @@ class TestCouponAnalytics:
     def test_analytics_reflects_orders(self, admin_h: dict) -> None:
         """Self-sufficient: seed a used coupon + paid order directly in Mongo,
         then assert /admin/coupons summary and per-coupon stats reflect them."""
-        from datetime import datetime, timezone
-        from pymongo import MongoClient
-        db = MongoClient(_env["MONGO_URL"])[_env["DB_NAME"]]
-        code = f"TESTANLYT{uuid.uuid4().hex[:6].upper()}"
-        cid = str(uuid.uuid4())
-        oid = f"test-analytics-{uuid.uuid4().hex[:8]}"
-        now = datetime.now(timezone.utc).isoformat()
-        db.coupons.insert_one({
-            "id": cid, "code": code, "discount_type": "fixed", "discount_value": 5.0,
-            "max_uses": None, "expires_at": None, "uses_count": 1,
-            "created_at": now, "created_by": "TEST_analytics"})
-        db.orders.insert_one({
-            "id": oid, "order_number": f"SP-ANLYT{uuid.uuid4().hex[:4].upper()}",
-            "user_id": "test-buyer-001", "email": "buyer.tester@example.com",
-            "customer_name": "Buyer Tester", "items": [],
-            "subtotal": 100.0, "coupon_code": code, "coupon_discount": 5.0,
-            "shipping_fee": 0.0, "total": 95.0, "status": "verified",
-            "points_earned": 0, "rewards_points_used": 0, "created_at": now})
+        db, cid, oid, code = _seed_analytics_fixture()
         try:
             r = requests.get(f"{BASE_URL}/api/admin/coupons", headers=admin_h, timeout=10).json()
-            s = r["summary"]
-            assert s["total_redemptions"] >= 1
-            assert s["total_discount_given"] >= 5.0
-            row = next(c for c in r["coupons"] if c["code"] == code)
-            assert row["orders"] >= 1
-            assert row["paid_orders"] >= 1
-            assert row["discount_given"] >= 5.0
-            assert row["revenue"] >= 95.0
-            # Per-coupon fields present; revenue counts only paid statuses
-            for c in r["coupons"]:
-                assert c["orders"] >= 0
-                assert c["paid_orders"] >= 0
-                if c["paid_orders"] == 0:
-                    assert c["revenue"] == 0.0
+            _assert_analytics_summary(r, code)
+            _assert_paid_only_revenue(r)
         finally:
             db.coupons.delete_one({"id": cid})
             db.orders.delete_one({"id": oid})
+
+
+def _seed_analytics_fixture():
+    from datetime import datetime, timezone
+    from pymongo import MongoClient
+    db = MongoClient(_env["MONGO_URL"])[_env["DB_NAME"]]
+    code = f"TESTANLYT{uuid.uuid4().hex[:6].upper()}"
+    cid = str(uuid.uuid4())
+    oid = f"test-analytics-{uuid.uuid4().hex[:8]}"
+    now = datetime.now(timezone.utc).isoformat()
+    db.coupons.insert_one({
+        "id": cid, "code": code, "discount_type": "fixed", "discount_value": 5.0,
+        "max_uses": None, "expires_at": None, "uses_count": 1,
+        "created_at": now, "created_by": "TEST_analytics"})
+    db.orders.insert_one({
+        "id": oid, "order_number": f"SP-ANLYT{uuid.uuid4().hex[:4].upper()}",
+        "user_id": "test-buyer-001", "email": "buyer.tester@example.com",
+        "customer_name": "Buyer Tester", "items": [],
+        "subtotal": 100.0, "coupon_code": code, "coupon_discount": 5.0,
+        "shipping_fee": 0.0, "total": 95.0, "status": "verified",
+        "points_earned": 0, "rewards_points_used": 0, "created_at": now})
+    return db, cid, oid, code
+
+
+def _assert_analytics_summary(r: dict, code: str) -> None:
+    s = r["summary"]
+    assert s["total_redemptions"] >= 1
+    assert s["total_discount_given"] >= 5.0
+    row = next(c for c in r["coupons"] if c["code"] == code)
+    assert row["orders"] >= 1
+    assert row["paid_orders"] >= 1
+    assert row["discount_given"] >= 5.0
+    assert row["revenue"] >= 95.0
+
+
+def _assert_paid_only_revenue(r: dict) -> None:
+    # Per-coupon fields present; revenue counts only paid statuses
+    for c in r["coupons"]:
+        assert c["orders"] >= 0
+        assert c["paid_orders"] >= 0
+        if c["paid_orders"] == 0:
+            assert c["revenue"] == 0.0

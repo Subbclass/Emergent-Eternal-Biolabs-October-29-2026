@@ -108,7 +108,7 @@ class TestBundles:
         arr = r.json()
         assert isinstance(arr, list) and len(arr) >= 1
         for d in arr:
-            assert d.get("is_active") is True
+            assert d.get("is_active")
             assert "components_detail" in d and "bundle_price" in d
             assert "savings" in d and "available" in d
 
@@ -295,7 +295,7 @@ class TestBundleOrderFlow:
             except Exception:
                 pass
 
-    def test_place_and_verify_bundle_order(self):
+    def test_place_bundle_order(self):
         if not _turnstile_disabled():
             pytest.skip("Turnstile enabled — skipping order-place path")
         a, b = _pick_two_products()
@@ -338,7 +338,12 @@ class TestBundleOrderFlow:
         assert line["product_id"].startswith("bundle:")
         assert line["discount_percent"] == 0.0, "bundle line must not receive volume discount"
 
-        # Admin verifies -> stock should decrement for each component
+    def _require_order(self):
+        if not self.order_id:
+            pytest.skip("bundle order was not placed (Turnstile enabled)")
+
+    def test_verify_bundle_order_decrements_component_stock(self):
+        self._require_order()
         v = requests.put(f"{API}/admin/orders/{self.order_id}/status",
                          json={"status": "verified"},
                          headers=_h(GEN_TOKEN), timeout=15)
@@ -349,7 +354,8 @@ class TestBundleOrderFlow:
             assert after["stock_quantity"] == self.before_stocks[p["id"]] - expected_qty_used, \
                 f"stock for {p['id']} not decremented correctly ({after['stock_quantity']} vs before {self.before_stocks[p['id']]}, used {expected_qty_used})"
 
-        # Bulk delete -> stock restored
+    def test_bulk_delete_restores_component_stock(self):
+        self._require_order()
         d = requests.post(f"{API}/admin/orders/bulk-delete",
                           json={"order_ids": [self.order_id]},
                           headers=_h(GEN_TOKEN), timeout=15)

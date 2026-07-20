@@ -17,8 +17,9 @@ import requests
 from dotenv import load_dotenv
 
 load_dotenv("/app/frontend/.env")
+load_dotenv("/app/backend/.env")
 BASE_URL = os.environ["REACT_APP_BACKEND_URL"].rstrip("/")
-ADMIN_TOKEN = "admin_test_session_token_001"
+ADMIN_TOKEN = os.environ["TEST_ADMIN_SESSION_TOKEN"]
 ORDER_ID = "test-track-order-001"
 
 
@@ -158,7 +159,7 @@ class TestAdminInbox:
         r = api.delete(f"{BASE_URL}/api/admin/support/chats/{anon_session_id}",
                        headers=_admin_headers())
         assert r.status_code == 200
-        assert r.json().get("deleted") is True
+        assert r.json().get("deleted")
 
         # Confirm gone
         r2 = api.get(f"{BASE_URL}/api/admin/support/chats/{anon_session_id}",
@@ -183,8 +184,13 @@ class TestOrderNotes:
         assert r.status_code == 404
 
     def test_add_list_delete_note_and_summary(self, api):
+        note = self._add_note(api)
+        self._assert_note_listed(api, note)
+        self._assert_summary_counts(api)
+        self._delete_note_and_verify(api, note["id"])
+
+    def _add_note(self, api) -> dict:
         text = f"TEST_iter25 note {uuid.uuid4().hex[:6]}"
-        # ADD
         r = api.post(f"{BASE_URL}/api/admin/orders/{ORDER_ID}/notes",
                      json={"text": text}, headers=_admin_headers())
         assert r.status_code == 200, r.text
@@ -192,16 +198,15 @@ class TestOrderNotes:
         assert note["text"] == text
         assert note["admin_email"]
         assert "id" in note and "created_at" in note
-        note_id = note["id"]
+        return note
 
-        # LIST
+    def _assert_note_listed(self, api, note: dict) -> None:
         r = api.get(f"{BASE_URL}/api/admin/orders/{ORDER_ID}/notes",
                     headers=_admin_headers())
         assert r.status_code == 200
-        notes = r.json()
-        assert any(n["id"] == note_id and n["text"] == text for n in notes)
+        assert any(n["id"] == note["id"] and n["text"] == note["text"] for n in r.json())
 
-        # SUMMARY
+    def _assert_summary_counts(self, api) -> None:
         r = api.get(f"{BASE_URL}/api/admin/orders/notes-summary",
                     headers=_admin_headers())
         assert r.status_code == 200
@@ -209,13 +214,11 @@ class TestOrderNotes:
         assert isinstance(summary, dict)
         assert summary.get(ORDER_ID, 0) >= 1
 
-        # DELETE
+    def _delete_note_and_verify(self, api, note_id: str) -> None:
         r = api.delete(f"{BASE_URL}/api/admin/orders/{ORDER_ID}/notes/{note_id}",
                        headers=_admin_headers())
         assert r.status_code == 200
-        assert r.json().get("deleted") is True
-
-        # Verify removed
+        assert r.json().get("deleted")
         r = api.get(f"{BASE_URL}/api/admin/orders/{ORDER_ID}/notes",
                     headers=_admin_headers())
         assert r.status_code == 200
