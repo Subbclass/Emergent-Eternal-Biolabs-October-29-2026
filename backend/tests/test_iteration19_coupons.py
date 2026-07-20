@@ -30,6 +30,11 @@ from _helpers import post_order_with_retry  # noqa: E402
 
 pytestmark = pytest.mark.usefixtures("ensure_env")
 
+# Suite convention: order-placing tests need TURNSTILE_SECRET_KEY blanked in backend/.env
+requires_turnstile_off = pytest.mark.skipif(
+    _env.get("TURNSTILE_SECRET_KEY", "") != "",
+    reason="Turnstile enabled — skipping order-place path")
+
 
 @pytest.fixture(scope="session")
 def ensure_env() -> Iterator[None]:
@@ -288,6 +293,7 @@ def _coupon_by_id(admin_h: dict, cid: str) -> dict:
     return next(c for c in lst["coupons"] if c["id"] == cid)
 
 
+@requires_turnstile_off
 class TestCouponOrders:
     def test_percent_coupon_applied_after_volume_discount(self, admin_h: dict, buyer_h: dict) -> None:
         code = _rand("TESTPCT")
@@ -396,6 +402,7 @@ class TestCouponOrders:
 
 # ---------- max_uses lifecycle: unused -> live/expired -> rejected ----------
 
+@requires_turnstile_off
 class TestMaxUsesLifecycle:
     @pytest.fixture(scope="class")
     @staticmethod

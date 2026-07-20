@@ -583,7 +583,8 @@ async def _ocr_tracking_number(data: bytes) -> str:
         logger.error(f"Tracking OCR failed: {e}")
         raise HTTPException(status_code=502, detail="Could not read the photo — try again or type the number manually.")
     text = str(resp or "").strip().strip('"').strip()
-    if not text or text.upper() == "NONE" or len(text) > 60 or "\n" in text:
+    text = " ".join(text.split())
+    if not text or text.upper() == "NONE" or len(text) > 60:
         raise HTTPException(status_code=422, detail="No tracking number found in the photo — try a clearer shot.")
     return text
 

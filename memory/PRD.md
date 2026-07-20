@@ -320,3 +320,10 @@ Test order for tracking flows: id test-track-order-001 / SP-TRACK1 (buyer test-b
 ### Backlog
 - P1: Syringe visual on Calculator page (units representation) — still pending from earlier user request
 - P2: incremental persistence of partial streamed chat replies; consolidate BCC for admin alert emails
+
+### 2026-07-20 (batch 7) — Code review fixes (VERIFIED by testing agent, iteration_27: no regressions, 100% E2E)
+- Refactors (behavior-preserving, verified identical): support_chat → _upsert_conversation/_contact_updates/_make_support_llm/_stream_reply/_persist_assistant_reply; create_order → _validate_payment_method/_price_order; extract_tracking_number → _read_label_photo/_ocr_tracking_number (+ whitespace normalization on OCR output); send_review_reminder_email → _review_items_table.
+- Tests: hardcoded session tokens → env vars (backend/.env); `is True/False` → truthiness (iter21/24/25); complex tests split with helpers (iter19 analytics, iter24 bundle flow → 3 tests, iter25 notes → 4 helpers, iter26 reply → 2 tests + _read_stream helper); brute-force lockout test tolerant to 8 attempts; iteration19 order classes now skip (not fail) when Turnstile is ON.
+- False positives NOT changed: `doc is None` in support.py (correct Python); iteration22 had no literal `is` comparisons.
+- Full suite: 305 passed with Turnstile blanked; with Turnstile ON modified files 90 passed/11 skipped/0 failed. Turnstile key RESTORED and verified active.
+- Deferred (noted by review, low value now): PricedOrder dataclass, partial-stream error sentinel, skip reminder email for bundle-only orders.
