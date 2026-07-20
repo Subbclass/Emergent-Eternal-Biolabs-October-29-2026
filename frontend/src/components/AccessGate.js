@@ -13,15 +13,15 @@ export const hasConfirmedAccess = () => {
 const TERMS = [
   {
     n: "01",
-    text: "I am at least 19 years old and meet the age of majority in my province.",
+    text: "You're 19 or older — the age of majority in your province.",
   },
   {
     n: "02",
-    text: "I work in a laboratory or research setting, and I understand these compounds exist strictly for in\u2011vitro study.",
+    text: "You're here for laboratory or research purposes, where our compounds belong.",
   },
   {
     n: "03",
-    text: "Nothing in this catalogue will be administered to a person or an animal — no exceptions.",
+    text: "You understand our products are for in\u2011vitro study only — never for people or animals.",
   },
 ];
 
@@ -67,16 +67,16 @@ export const AccessGate = ({ onEnter }) => {
         <div className="md:col-span-3 flex items-center px-6 py-12 md:px-16 lg:px-24 md:min-h-screen">
           <div className="w-full max-w-xl">
             <p className="gate-rise text-[11px] font-semibold tracking-[0.35em] uppercase text-[#8C7B6B]" style={{ animationDelay: "120ms" }} data-testid="access-gate-eyebrow">
-              Before you continue
+              Welcome to Eternal Biolabs
             </p>
 
             <h1 className="gate-rise font-display text-3xl md:text-4xl text-[#1A1A1A] mt-4 leading-tight" style={{ animationDelay: "200ms" }}>
-              Researchers Only Beyond This Point
+              A Quick Word Before You Browse
             </h1>
 
             <p className="gate-rise text-base text-[#4A453E] leading-relaxed mt-5" style={{ animationDelay: "280ms" }}>
-              Eternal Biolabs supplies compounds made for the bench, not the body.
-              Entering means all of the following are true:
+              We're glad you found us. Everything here is made for research — and we take
+              that seriously. Just confirm the following and you're in:
             </p>
 
             <div className="mt-8" data-testid="access-gate-terms">
@@ -96,12 +96,12 @@ export const AccessGate = ({ onEnter }) => {
               <button
                 data-testid="access-gate-agree-button"
                 onClick={agree}
-                className="bg-[#1A1A1A] text-[#F7F5F2] font-semibold text-sm tracking-[0.22em] uppercase rounded-full px-10 py-4 hover:bg-[#8C7B6B] hover:-translate-y-0.5 transition-[background-color,transform] duration-200"
+                className="whitespace-nowrap bg-[#1A1A1A] text-[#F7F5F2] font-semibold text-sm tracking-[0.22em] uppercase rounded-full px-10 py-4 hover:bg-[#8C7B6B] hover:-translate-y-0.5 transition-[background-color,transform] duration-200"
               >
-                That's Me — Enter
+                Sounds Good — Enter
               </button>
               <p className="text-xs text-[#8B8378]">
-                Doesn't describe you? Please close this page.
+                Not quite you? No worries — feel free to close this page.
               </p>
             </div>
 

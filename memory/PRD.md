@@ -339,3 +339,6 @@ Test order for tracking flows: id test-track-order-001 / SP-TRACK1 (buyer test-b
 - Fresh take per user: two-tone editorial split replaces centered dark card. Left: dark #161310 brand panel (stacked ETERNAL/BIOLABS wordmark, giant outlined ghost "19+", "Research Grade · Canada"). Right: cream panel, left-aligned, numbered 01/02/03 acknowledgement list with hairline separators.
 - Reworded copy (same message): "Before you continue" / "Researchers Only Beyond This Point" / "compounds made for the bench, not the body" / button "That's Me — Enter" + "Doesn't describe you? Please close this page." / chips "Proudly Canadian · Independently Verified · Documentation On Request".
 - Same behavior/testids/localStorage key as before. Mobile: dark header band stacks above content. Verified agree flow + persistence.
+
+### 2026-07-20 (batch 8c) — Access Gate tone softened (TESTED via screenshot + agree flow)
+- Same layout; copy warmed up while staying firm on research-only: eyebrow "Welcome to Eternal Biolabs", H1 "A Quick Word Before You Browse", intro "We're glad you found us…", friendlier 01/02/03 terms, button "Sounds Good — Enter" (nowrap), side note "Not quite you? No worries — feel free to close this page."
