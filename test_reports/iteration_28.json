@@ -1,0 +1,40 @@
+{
+  "summary": "Second code-review-pass regression verified — 4 touched code paths behave correctly, ZERO regressions found. (1) routes/orders.py::list_order_notes on SP-TRACK1 (which has NO admin_notes field) returns 200 [] — projection {id:1, admin_notes:1} + `if not doc` guard work; bogus id returns 404; full POST→GET→summary→DELETE lifecycle passes and note count reflects in /api/admin/orders/notes-summary. (2) routes/orders.py::_start_stripe_session helper is exercised only when card is enabled; POST /api/payments/checkout as buyer with test-track-order-001 correctly returns 400 'Card payments are currently unavailable. Please pay by Interac e-Transfer.' — endpoint still routes after helper extraction. (3) routes/support.py::admin_reply_support_chat with projection {session_id:1, email:1} + `if not doc`: 200 on WITH-email chat (delivered@resend.dev, admin_name populated, backend log confirms 'Sent chat reply copy to delivered@resend.dev id=242d4bc8-...'); 200 on NO-email chat (no leftover exception, no send_chat_reply_email log line for that sid); 404 on unknown session_id with detail 'Conversation not found'; 400 on empty text. (4) Modified pytest suite passes with Turnstile ACTIVE: `pytest tests/test_iteration26_inbox_features.py tests/test_iteration25_support_and_notes.py -q` → 26 passed / 0 failed / 0 skipped. Iteration26's _read_stream + _recent_order_needles helpers work; buyer order-lookup test finds SP-TRACK1 in the streamed reply. (5) Frontend smoke on preview URL: fresh visit with localStorage cleared shows access-gate; button 'Sounds Good — Enter' dismisses it and sets eb_access_confirmed='1'; chat-widget-button opens the widget which renders 4 chat-starter chips; clicking 'Where's my order?' correctly appends user bubble + streams an assistant reply nudging to sign in / check My Orders (correct anonymous behavior). Full re-run (iter25+iter26+iter28) = 33/33 passed.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "tests/test_iteration25_support_and_notes.py::anon_session_id fixture", "issue": "Under pytest.ini's `-n 2 --dist loadscope`, the module-scoped `anon_session_id` fixture is instantiated ONCE PER WORKER. When TestSupportChatPublic and TestAdminInbox land on different xdist workers, worker A seeds a `testcs_...` conversation but never runs test_delete_conversation (which only fires on worker B for a different sid), leaving 1 real Mongo conversation + 1 real 'New chat' admin email per suite run. Fix: either give the fixture teardown that DELETEs its own sid, or add `@pytest.mark.xdist_group('iter25')` on the two support-chat test classes to pin them to the same worker. Not a code regression from this review batch — pre-existing test-hygiene issue."}
+    ]
+  },
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/test_reports/pytest/iteration28.xml",
+    "/app/test_reports/pytest/iteration28_batch2.xml",
+    "/app/test_reports/pytest/iteration28_final.xml",
+    "/app/backend/tests/test_iteration28_review_batch2.py"
+  ],
+  "action_items": [
+    "OPTIONAL (test-hygiene, not a product bug): fix tests/test_iteration25_support_and_notes.py `anon_session_id` fixture to teardown its own conversation OR pin TestSupportChatPublic/TestAdminInbox to the same xdist worker via `@pytest.mark.xdist_group('iter25')`. Symptom: 1 real 'New chat' admin email + 1 orphaned Mongo conversation per full suite run when the two classes split across workers.",
+    "NO code regressions found in the 4 touched paths — main agent's fixes are behaviour-preserving."
+  ],
+  "critical_code_review_comments": [
+    "routes/orders.py::_start_stripe_session — good: HTTPException 502 is correctly raised from the helper (not caught by _create_stripe_session's `Exception` wrapper). But the sync `_create_stripe_session` builds `line_items` from `order['total']` — if total is $0 (all rewards points) Stripe will reject with amount_too_small (min 50¢ CAD); the endpoint would then bubble a 502 with a generic message. Consider guarding `amount_cents < 50` upstream with a friendlier 400.",
+    "routes/support.py::admin_reply_support_chat — projection now includes 'session_id' but the returned `doc['session_id']` isn't actually referenced (only doc.get('email') is used). The `session_id` in projection is dead weight; harmless but confusing. Could drop it and only keep {'_id':0, 'email':1}. Not a bug.",
+    "routes/orders.py::list_order_notes projection now includes 'id' — likely for future use, but the endpoint currently only returns doc.get('admin_notes', []) so 'id' in the projection is also dead weight. Harmless; may become useful when someone adds a response envelope.",
+    "routes/support.py::_upsert_conversation still does an extra update_one for _contact_updates followed by a $push update_one on the same doc — could be collapsed into one round-trip with `$set` + `$push` in a single call (unchanged from iter27 note).",
+    "Test suite: `-n 2 --dist loadscope` splits classes across workers but many test files rely on ONE shared module-scoped seed + one final delete. This is fragile — either use `--dist loadfile` OR give each seed fixture its own DELETE teardown."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration28_review_batch2.py (new — 7 tests covering the 4 touched code paths)"
+  ],
+  "success_rate": {
+    "backend": "100% (33/33 pytest across iter25 + iter26 + iter28 with Turnstile ACTIVE; all 4 touched endpoints behave identically to pre-review-batch)",
+    "frontend": "100% (access gate + agree flow + chat widget open + starter chip click + AI streaming reply — all working)"
+  },
+  "test_credentials": "admin_test_session_token_001 (Bearer), buyer_test_session_token_001 (Bearer for /api/payments/checkout guardrail test), test-track-order-001 / SP-TRACK1 (buyer-owned shipped order used for notes lifecycle).",
+  "seed_data_creation": "Created + cleaned up 3 fresh chat sessions during regression: iter28email_* (with email delivered@resend.dev), iter28noemail_* (without email), and the anon 'iter28email_' seed used for the empty-text 400 case — all DELETEd via /api/admin/support/chats/{sid}. Also cleaned up 3 leftover chats (cs_mrsm6x8xymi27yxe from Playwright smoke + testcs_997d382b136648d5 + testcs_372416b6719441a8 from iter25 fixture leakage). 3 fresh 'New chat' admin emails hit real inboxes (unavoidable — one per new session_id, delivered@resend.dev routes to a real Resend sandbox address). Zero leftover artefacts at end of run. Turnstile key NOT modified — remained active throughout (0x4AAAAAADuKqrFwE3MoDlaazP88JeKHhOA).",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Second code-review pass is CLEAN — no regressions from the _start_stripe_session helper extraction, list_order_notes projection change, admin_reply_support_chat projection change, or the pytest _read_stream/_recent_order_needles refactor. Full iter25+iter26+iter28 suite (33 tests) passes with Turnstile ACTIVE. Only outstanding minor issue is the pre-existing xdist loadscope leak in tests/test_iteration25_support_and_notes.py::anon_session_id fixture (see backend_issues.minor). Do NOT modify TURNSTILE_SECRET_KEY unless testing order-placing endpoints — the current review batch never touches /api/orders. Resend live: cap fresh chat session_ids at 2-3 per iteration and DELETE every one via /api/admin/support/chats/{sid}. Access gate: clear localStorage 'eb_access_confirmed' before any frontend smoke or set it to '1' to skip. Preview URL: https://reconstitute-calc.preview.emergentagent.com.",
+  "rca of the issue": "N/A — no product bugs in this batch. The 1 minor pytest-hygiene finding (module-scoped fixture + loadscope worker split) is pre-existing and not introduced by any of the 4 review-batch-2 changes."
+}

@@ -162,21 +162,22 @@ class TestOrderLookupBot:
                            "message": "What is the status of my order?"},
                      headers=_hdr(BUYER_TOKEN), stream=True, timeout=60)
         assert r.status_code == 200, r.text
-        chunks = []
-        for c in r.iter_content(chunk_size=None, decode_unicode=True):
-            if c:
-                chunks.append(c)
-        reply = "".join(chunks).lower()
+        reply = _read_stream(r)
         assert len(reply) > 10
-        # Must reference one of the buyer's 5 most recent orders (number or tracking),
-        # since prior suite runs may have created newer orders than SP-TRACK1.
+        needles = self._recent_order_needles()
+        assert any(n and n in reply for n in needles), \
+            f"Buyer reply missing order fields ({needles}): {reply!r}"
+
+    @staticmethod
+    def _recent_order_needles() -> list:
+        """Order + tracking numbers from the buyer's 5 most recent orders
+        (prior suite runs may have created newer orders than SP-TRACK1)."""
         ro = requests.get(f"{BASE_URL}/api/orders/my", headers=_hdr(BUYER_TOKEN), timeout=15)
         assert ro.status_code == 200
         recent = ro.json()[:5]
         needles = [o["order_number"].lower() for o in recent]
         needles += [(o.get("tracking_number") or "").lower() for o in recent if o.get("tracking_number")]
-        matched = any(n and n in reply for n in needles)
-        assert matched, f"Buyer reply missing order fields ({needles}): {reply!r}"
+        return needles
 
     def test_anon_visitor_no_leak(self, api):
         sid = f"iter26anonlookup_{uuid.uuid4().hex[:10]}"

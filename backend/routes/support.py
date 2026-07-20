@@ -219,8 +219,8 @@ async def admin_reply_support_chat(session_id: str, body: SupportReplyIn, admin:
     text = body.text.strip()[:2000]
     if not text:
         raise HTTPException(status_code=400, detail="Reply text is required")
-    doc = await db.support_chats.find_one({"session_id": session_id}, {"_id": 0, "email": 1})
-    if doc is None:
+    doc = await db.support_chats.find_one({"session_id": session_id}, {"_id": 0, "session_id": 1, "email": 1})
+    if not doc:
         raise HTTPException(status_code=404, detail="Conversation not found")
     now = datetime.now(timezone.utc).isoformat()
     msg = {"role": "admin", "text": text, "at": now, "admin_name": admin.name or admin.email}

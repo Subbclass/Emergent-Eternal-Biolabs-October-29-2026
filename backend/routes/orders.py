@@ -433,6 +433,14 @@ def _create_stripe_session(order: dict, origin_url: str):
     )
 
 
+async def _start_stripe_session(order: dict, origin: str):
+    try:
+        return await asyncio.to_thread(_create_stripe_session, order, origin)
+    except Exception as e:
+        logger.error(f"Stripe session create failed for {order['order_number']}: {e}")
+        raise HTTPException(status_code=502, detail="Could not start card payment. Please try again.")
+
+
 @router.post("/payments/checkout")
 async def create_payment_checkout(body: PaymentCheckoutIn, user: User = Depends(get_current_user)) -> dict:
     sdoc_check = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
@@ -445,11 +453,7 @@ async def create_payment_checkout(body: PaymentCheckoutIn, user: User = Depends(
         raise HTTPException(status_code=403, detail="Access denied")
     if order.get("status") != "awaiting_payment":
         raise HTTPException(status_code=400, detail="This order is not awaiting card payment.")
-    try:
-        session = await asyncio.to_thread(_create_stripe_session, order, body.origin_url.rstrip("/"))
-    except Exception as e:
-        logger.error(f"Stripe session create failed for {order['order_number']}: {e}")
-        raise HTTPException(status_code=502, detail="Could not start card payment. Please try again.")
+    session = await _start_stripe_session(order, body.origin_url.rstrip("/"))
     now = datetime.now(timezone.utc).isoformat()
     await db.payment_transactions.insert_one({
         "session_id": session.id, "order_id": order["id"], "user_id": order["user_id"],
@@ -604,8 +608,8 @@ async def order_notes_summary(admin: User = Depends(require_admin)) -> dict:
 
 @router.get("/admin/orders/{order_id}/notes")
 async def list_order_notes(order_id: str, admin: User = Depends(require_admin)) -> list:
-    doc = await db.orders.find_one({"id": order_id}, {"_id": 0, "admin_notes": 1})
-    if doc is None:
+    doc = await db.orders.find_one({"id": order_id}, {"_id": 0, "id": 1, "admin_notes": 1})
+    if not doc:
         raise HTTPException(status_code=404, detail="Order not found")
     return doc.get("admin_notes", [])
 
