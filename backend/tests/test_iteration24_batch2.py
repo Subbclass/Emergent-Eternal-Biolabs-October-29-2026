@@ -48,7 +48,7 @@ class TestBundles:
     created_ids: list[str] = []
 
     @classmethod
-    def teardown_class(cls):
+    def teardown_class(cls) -> None:
         for bid in cls.created_ids:
             try:
                 requests.delete(f"{API}/admin/bundles/{bid}",
@@ -56,7 +56,7 @@ class TestBundles:
             except Exception:
                 pass
 
-    def test_single_product_bulk_bundle_allowed(self):
+    def test_single_product_bulk_bundle_allowed(self) -> None:
         # Bundles may contain just 1 product type with bulk units (per user request)
         p = _pick_two_products()[0]
         body = {"name": "TEST_single_bulk", "description": "one product, 5 units",
@@ -72,7 +72,7 @@ class TestBundles:
         finally:
             requests.delete(f"{API}/admin/bundles/{d['id']}", headers=_h(GEN_TOKEN), timeout=15)
 
-    def test_zero_components_rejected(self):
+    def test_zero_components_rejected(self) -> None:
         body = {"name": "TEST_bad_empty", "description": "no comps",
                 "components": [],
                 "pricing_mode": "percent", "percent_off": 10.0}
@@ -81,7 +81,7 @@ class TestBundles:
         assert r.status_code == 400, r.text
         assert "at least 1" in r.text.lower()
 
-    def test_percent_bundle_pricing(self):
+    def test_percent_bundle_pricing(self) -> None:
         a, b = _pick_two_products()
         body = {"name": "TEST_percent_bundle", "description": "d",
                 "components": [{"product_id": a["id"], "quantity": 1},
@@ -98,7 +98,7 @@ class TestBundles:
         assert d["bundle_price"] == expected_price, d
         assert d["savings"] == round(expected_total - expected_price, 2)
 
-    def test_fixed_bundle_pricing_and_update(self):
+    def test_fixed_bundle_pricing_and_update(self) -> None:
         a, b = _pick_two_products()
         body = {"name": "TEST_fixed_bundle", "description": "",
                 "components": [{"product_id": a["id"], "quantity": 1},
@@ -117,7 +117,7 @@ class TestBundles:
         assert u.status_code == 200
         assert u.json()["bundle_price"] == 99.0
 
-    def test_public_bundles_only_active(self):
+    def test_public_bundles_only_active(self) -> None:
         r = requests.get(f"{API}/bundles", timeout=15)
         assert r.status_code == 200
         arr = r.json()
@@ -137,12 +137,12 @@ class TestLongDescriptionFormatting:
     created_id: str | None = None
 
     @classmethod
-    def teardown_class(cls):
+    def teardown_class(cls) -> None:
         if cls.created_id:
             requests.delete(f"{API}/admin/products/{cls.created_id}",
                             headers=_h(GEN_TOKEN), timeout=10)
 
-    def test_create_and_get_preserves_newlines(self):
+    def test_create_and_get_preserves_newlines(self) -> None:
         body = {
             "name": "TEST_LinebreakProduct", "dosage": "5mg", "price": 12.5,
             "description": "short desc",
@@ -161,7 +161,7 @@ class TestLongDescriptionFormatting:
         assert g["long_description"] == self.LONG, repr(g["long_description"])
         assert g["long_description"].count("\n") == self.LONG.count("\n")
 
-    def test_update_preserves_newlines(self):
+    def test_update_preserves_newlines(self) -> None:
         assert self.created_id
         new = self.LONG + "\n\nMore lines\nEnd."
         body = {
@@ -182,15 +182,15 @@ class TestLongDescriptionFormatting:
 # 3. Saved cart PUT / GET / unauth
 # ---------------------------------------------------------------------------
 class TestSavedCart:
-    def test_unauth_get_401(self):
+    def test_unauth_get_401(self) -> None:
         r = requests.get(f"{API}/cart", timeout=15)
         assert r.status_code == 401
 
-    def test_unauth_put_401(self):
+    def test_unauth_put_401(self) -> None:
         r = requests.put(f"{API}/cart", json={"items": []}, timeout=15)
         assert r.status_code == 401
 
-    def test_put_then_get(self):
+    def test_put_then_get(self) -> None:
         items = [{"product_id": "test-x", "quantity": 3, "name": "X"},
                  {"product_id": "test-y", "quantity": 1, "name": "Y"}]
         r = requests.put(f"{API}/cart", json={"items": items},
@@ -211,7 +211,7 @@ class TestSavedCart:
 # 4. Admin audit log visibility
 # ---------------------------------------------------------------------------
 class TestAuditLogs:
-    def test_general_admin_can_view(self):
+    def test_general_admin_can_view(self) -> None:
         r = requests.get(f"{API}/admin/logs",
                          headers=_h(GEN_TOKEN), timeout=15)
         assert r.status_code == 200
@@ -219,12 +219,12 @@ class TestAuditLogs:
         assert "logs" in d and "total" in d
         assert isinstance(d["logs"], list)
 
-    def test_regular_admin_forbidden(self):
+    def test_regular_admin_forbidden(self) -> None:
         r = requests.get(f"{API}/admin/logs",
                          headers=_h(ADM_TOKEN), timeout=15)
         assert r.status_code == 403
 
-    def test_recent_bundle_events_logged(self):
+    def test_recent_bundle_events_logged(self) -> None:
         # After TestBundles ran, we should see 'Created bundle' / 'Updated bundle'
         r = requests.get(f"{API}/admin/logs?limit=100",
                          headers=_h(GEN_TOKEN), timeout=15)
@@ -238,7 +238,7 @@ class TestAuditLogs:
 # 5. Order status -> completed sets completed_at (once)
 # ---------------------------------------------------------------------------
 class TestCompletedAt:
-    def test_mark_completed_sets_timestamp(self):
+    def test_mark_completed_sets_timestamp(self) -> None:
         # Use the seeded SP-TRACK1 test order (status=shipped)
         oid = "test-track-order-001"
         # First reset to 'shipped' so we can measure the completed transition cleanly
@@ -294,7 +294,7 @@ class TestBundleOrderFlow:
     components: list[dict] = []
 
     @classmethod
-    def teardown_class(cls):
+    def teardown_class(cls) -> None:
         # Ensure test bundle cleaned; order should be bulk-deleted by test
         if cls.bundle_id:
             try:
@@ -310,7 +310,7 @@ class TestBundleOrderFlow:
             except Exception:
                 pass
 
-    def test_place_bundle_order(self):
+    def test_place_bundle_order(self) -> None:
         if not _turnstile_disabled():
             pytest.skip("Turnstile enabled — skipping order-place path")
         a, b = _pick_two_products()
@@ -353,11 +353,11 @@ class TestBundleOrderFlow:
         assert line["product_id"].startswith("bundle:")
         assert line["discount_percent"] == 0.0, "bundle line must not receive volume discount"
 
-    def _require_order(self):
+    def _require_order(self) -> None:
         if not self.order_id:
             pytest.skip("bundle order was not placed (Turnstile enabled)")
 
-    def test_verify_bundle_order_decrements_component_stock(self):
+    def test_verify_bundle_order_decrements_component_stock(self) -> None:
         self._require_order()
         v = requests.put(f"{API}/admin/orders/{self.order_id}/status",
                          json={"status": "verified"},
@@ -369,7 +369,7 @@ class TestBundleOrderFlow:
             assert after["stock_quantity"] == self.before_stocks[p["id"]] - expected_qty_used, \
                 f"stock for {p['id']} not decremented correctly ({after['stock_quantity']} vs before {self.before_stocks[p['id']]}, used {expected_qty_used})"
 
-    def test_bulk_delete_restores_component_stock(self):
+    def test_bulk_delete_restores_component_stock(self) -> None:
         self._require_order()
         d = requests.post(f"{API}/admin/orders/bulk-delete",
                           json={"order_ids": [self.order_id]},
@@ -405,7 +405,7 @@ def _make_shipping_label_image() -> bytes:
 
 
 class TestExtractTracking:
-    def test_non_image_rejected(self):
+    def test_non_image_rejected(self) -> None:
         f = ("notes.txt", b"hello world", "text/plain")
         r = requests.post(f"{API}/admin/orders/extract-tracking",
                           files={"file": f},
@@ -413,7 +413,7 @@ class TestExtractTracking:
                           timeout=30)
         assert r.status_code == 400, r.text
 
-    def test_ocr_extracts_tracking_number(self):
+    def test_ocr_extracts_tracking_number(self) -> None:
         data = _make_shipping_label_image()
         r = requests.post(f"{API}/admin/orders/extract-tracking",
                           files={"file": ("label.png", data, "image/png")},

@@ -6,7 +6,6 @@ Focuses ONLY on the 4 touched code paths:
     - Must return 200 [] when the order has no admin_notes field (NOT 404).
   * routes/support.py:admin_reply_support_chat projection includes 'session_id' + `if not doc`
     - Reply must succeed even when the conversation doc has no email field.
-  * Backend log line "Sent chat reply copy" should only fire for the WITH-email chat.
 """
 from __future__ import annotations
 
@@ -23,32 +22,67 @@ BASE = os.environ["REACT_APP_BACKEND_URL"].rstrip("/")
 ADMIN = os.environ["TEST_ADMIN_SESSION_TOKEN"]
 BUYER = os.environ["TEST_BUYER_SESSION_TOKEN"]
 TRACK_ORDER = "test-track-order-001"
+TEST_EMAIL = "delivered@resend.dev"
 
 
-def hdr(t):
+def hdr(t: str) -> dict:
     return {"Authorization": f"Bearer {t}"}
 
 
+def _seed_chat(api: requests.Session, sid: str, message: str, email: str | None = None) -> None:
+    payload: dict = {"session_id": sid, "message": message}
+    if email:
+        payload["email"] = email
+    r = api.post(f"{BASE}/api/support/chat", json=payload, stream=True, timeout=60)
+    assert r.status_code == 200, f"Seeding chat {sid} failed: {r.status_code}"
+    for _ in r.iter_content(chunk_size=None):
+        pass
+
+
+def _post_reply(api: requests.Session, sid: str, text: str) -> requests.Response:
+    return api.post(f"{BASE}/api/admin/support/chats/{sid}/reply",
+                    json={"text": text}, headers=hdr(ADMIN))
+
+
+def _assert_reply_ok(resp: requests.Response, expected_text: str) -> None:
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["role"] == "admin"
+    assert body["text"] == expected_text
+
+
 @pytest.fixture(scope="module")
-def api():
+def api() -> requests.Session:
     s = requests.Session()
     s.headers.update({"Content-Type": "application/json"})
     return s
 
 
+@pytest.fixture(scope="module")
+def seeded_chats(api: requests.Session):
+    """Seed one chat WITH email and one WITHOUT; clean both up afterwards."""
+    sids = {"with_email": f"iter28email_{uuid.uuid4().hex[:10]}",
+            "no_email": f"iter28noemail_{uuid.uuid4().hex[:10]}"}
+    _seed_chat(api, sids["with_email"], "iter28 with email", email=TEST_EMAIL)
+    _seed_chat(api, sids["no_email"], "iter28 without email")
+    yield sids
+    for sid in sids.values():
+        api.delete(f"{BASE}/api/admin/support/chats/{sid}", headers=hdr(ADMIN))
+
+
 # ------- (1) Notes GET on order with no notes must return 200 [] --------
 class TestListOrderNotesEdgeCase:
-    def test_notes_on_track_order_empty_or_list(self, api):
+    def test_notes_on_track_order_empty_or_list(self, api: requests.Session) -> None:
         """SP-TRACK1 doc may not have admin_notes at all — must NOT 404."""
         r = api.get(f"{BASE}/api/admin/orders/{TRACK_ORDER}/notes", headers=hdr(ADMIN))
         assert r.status_code == 200, f"Expected 200, got {r.status_code}: {r.text}"
         assert isinstance(r.json(), list)
 
-    def test_notes_on_bogus_order_404(self, api):
+    def test_notes_on_bogus_order_404(self, api: requests.Session) -> None:
         r = api.get(f"{BASE}/api/admin/orders/does-not-exist-xyz/notes", headers=hdr(ADMIN))
         assert r.status_code == 404
 
-    def test_notes_add_list_delete_and_summary(self, api):
+    def test_notes_add_list_delete_and_summary(self, api: requests.Session) -> None:
         text = f"TEST_iter28 note {uuid.uuid4().hex[:6]}"
         # POST
         r = api.post(f"{BASE}/api/admin/orders/{TRACK_ORDER}/notes",
@@ -73,7 +107,7 @@ class TestListOrderNotesEdgeCase:
 
 # ------- (2) Stripe checkout guardrail — 400 (card OFF by default) ------
 class TestStripeCheckoutGuardrail:
-    def test_checkout_returns_400_when_card_disabled(self, api):
+    def test_checkout_returns_400_when_card_disabled(self, api: requests.Session) -> None:
         r = api.post(f"{BASE}/api/payments/checkout",
                      json={"order_id": TRACK_ORDER,
                            "origin_url": BASE},
@@ -85,83 +119,29 @@ class TestStripeCheckoutGuardrail:
 
 # ------- (3) Admin reply — with-email + without-email conversations -----
 class TestAdminReplyNoEmailPath:
-    def test_reply_to_missing_session_404(self, api):
-        r = api.post(f"{BASE}/api/admin/support/chats/does_not_exist_iter28/reply",
-                     json={"text": "hi"}, headers=hdr(ADMIN))
+    def test_reply_to_missing_session_404(self, api: requests.Session) -> None:
+        r = _post_reply(api, "does_not_exist_iter28", "hi")
         assert r.status_code == 404
         assert "not found" in r.json().get("detail", "").lower()
 
-    def test_reply_empty_text_400(self, api):
-        # Create a seed chat WITH email so 400 can be tested without hitting 404
-        sid = f"iter28email_{uuid.uuid4().hex[:10]}"
-        rp = api.post(f"{BASE}/api/support/chat",
-                      json={"session_id": sid, "message": "iter28 test",
-                            "email": "delivered@resend.dev"},
-                      stream=True, timeout=45)
-        assert rp.status_code == 200
-        for _ in rp.iter_content(chunk_size=None):
-            pass
-        r = api.post(f"{BASE}/api/admin/support/chats/{sid}/reply",
-                     json={"text": "   "}, headers=hdr(ADMIN))
+    def test_reply_empty_text_400(self, api: requests.Session, seeded_chats: dict) -> None:
+        r = _post_reply(api, seeded_chats["with_email"], "   ")
         assert r.status_code == 400
-        # cleanup
-        api.delete(f"{BASE}/api/admin/support/chats/{sid}", headers=hdr(ADMIN))
 
-    def test_reply_success_with_email_and_without_email(self, api):
-        """Create two chats:
-          1) sid_with_email — expect 200 reply + 'Sent chat reply copy' log
-          2) sid_without_email — expect 200 reply, NO copy log line
-        Then clean both up.
-        """
-        sid_email = f"iter28email_{uuid.uuid4().hex[:10]}"
-        sid_noemail = f"iter28noemail_{uuid.uuid4().hex[:10]}"
+    def test_reply_success_with_email(self, api: requests.Session, seeded_chats: dict) -> None:
+        text = f"TEST_iter28 with-email reply {uuid.uuid4().hex[:6]}"
+        _assert_reply_ok(_post_reply(api, seeded_chats["with_email"], text), text)
 
-        # Seed both
-        r1 = api.post(f"{BASE}/api/support/chat",
-                      json={"session_id": sid_email,
-                            "message": "iter28 with email",
-                            "email": "delivered@resend.dev"},
-                      stream=True, timeout=60)
-        assert r1.status_code == 200
-        for _ in r1.iter_content(chunk_size=None):
-            pass
+    def test_reply_success_without_email(self, api: requests.Session, seeded_chats: dict) -> None:
+        text = f"TEST_iter28 no-email reply {uuid.uuid4().hex[:6]}"
+        _assert_reply_ok(_post_reply(api, seeded_chats["no_email"], text), text)
 
-        r2 = api.post(f"{BASE}/api/support/chat",
-                      json={"session_id": sid_noemail,
-                            "message": "iter28 without email"},
-                      stream=True, timeout=60)
-        assert r2.status_code == 200
-        for _ in r2.iter_content(chunk_size=None):
-            pass
+    def test_email_present_on_with_email_chat(self, api: requests.Session, seeded_chats: dict) -> None:
+        g = api.get(f"{BASE}/api/admin/support/chats/{seeded_chats['with_email']}", headers=hdr(ADMIN))
+        assert g.status_code == 200
+        assert g.json().get("email") == TEST_EMAIL
 
-        # Admin replies — both must succeed with 200
-        text_e = f"TEST_iter28 with-email reply {uuid.uuid4().hex[:6]}"
-        rr1 = api.post(f"{BASE}/api/admin/support/chats/{sid_email}/reply",
-                       json={"text": text_e}, headers=hdr(ADMIN))
-        assert rr1.status_code == 200
-        assert rr1.json()["role"] == "admin"
-        assert rr1.json()["text"] == text_e
-
-        text_n = f"TEST_iter28 no-email reply {uuid.uuid4().hex[:6]}"
-        rr2 = api.post(f"{BASE}/api/admin/support/chats/{sid_noemail}/reply",
-                       json={"text": text_n}, headers=hdr(ADMIN))
-        assert rr2.status_code == 200, rr2.text
-        assert rr2.json()["role"] == "admin"
-        assert rr2.json()["text"] == text_n
-
-        # Verify email presence via admin GET
-        g1 = api.get(f"{BASE}/api/admin/support/chats/{sid_email}", headers=hdr(ADMIN))
-        assert g1.status_code == 200
-        assert g1.json().get("email") == "delivered@resend.dev"
-
-        g2 = api.get(f"{BASE}/api/admin/support/chats/{sid_noemail}", headers=hdr(ADMIN))
-        assert g2.status_code == 200
-        assert not g2.json().get("email")
-
-        # Cleanup
-        api.delete(f"{BASE}/api/admin/support/chats/{sid_email}", headers=hdr(ADMIN))
-        api.delete(f"{BASE}/api/admin/support/chats/{sid_noemail}", headers=hdr(ADMIN))
-
-        # Expose sids for the log-verification step
-        TestAdminReplyNoEmailPath.sid_email = sid_email
-        TestAdminReplyNoEmailPath.sid_noemail = sid_noemail
+    def test_email_absent_on_no_email_chat(self, api: requests.Session, seeded_chats: dict) -> None:
+        g = api.get(f"{BASE}/api/admin/support/chats/{seeded_chats['no_email']}", headers=hdr(ADMIN))
+        assert g.status_code == 200
+        assert not g.json().get("email")

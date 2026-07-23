@@ -29,7 +29,7 @@ def _hdr(token: str) -> dict:
     return {"Authorization": f"Bearer {token}"}
 
 
-def _read_stream(resp) -> str:
+def _read_stream(resp: requests.Response) -> str:
     """Consume a streamed chat response into a single lowercase string."""
     chunks = []
     for c in resp.iter_content(chunk_size=None, decode_unicode=True):
@@ -39,24 +39,24 @@ def _read_stream(resp) -> str:
 
 
 @pytest.fixture(scope="module")
-def api():
+def api() -> requests.Session:
     s = requests.Session()
     s.headers.update({"Content-Type": "application/json"})
     return s
 
 
 @pytest.fixture(scope="module")
-def anon_sid():
+def anon_sid() -> str:
     return f"iter26anon_{uuid.uuid4().hex[:12]}"
 
 
 @pytest.fixture(scope="module")
-def buyer_sid():
+def buyer_sid() -> str:
     return f"iter26buyer_{uuid.uuid4().hex[:12]}"
 
 
 @pytest.fixture(scope="module", autouse=True)
-def cleanup(api, anon_sid, buyer_sid):
+def cleanup(api: requests.Session, anon_sid: str, buyer_sid: str):
     yield
     for sid in (anon_sid, buyer_sid):
         try:
@@ -67,11 +67,11 @@ def cleanup(api, anon_sid, buyer_sid):
 
 # ---------- open-count ----------
 class TestOpenCount:
-    def test_open_count_requires_auth(self, api):
+    def test_open_count_requires_auth(self, api: requests.Session) -> None:
         r = api.get(f"{BASE_URL}/api/admin/support/chats/open-count")
         assert r.status_code in (401, 403)
 
-    def test_open_count_returns_int(self, api):
+    def test_open_count_returns_int(self, api: requests.Session) -> None:
         r = api.get(f"{BASE_URL}/api/admin/support/chats/open-count",
                     headers=_hdr(ADMIN_TOKEN))
         assert r.status_code == 200
@@ -83,17 +83,17 @@ class TestOpenCount:
 
 # ---------- admin reply endpoint ----------
 class TestAdminReply:
-    def test_reply_requires_auth(self, api):
+    def test_reply_requires_auth(self, api: requests.Session) -> None:
         r = api.post(f"{BASE_URL}/api/admin/support/chats/anysid/reply",
                      json={"text": "hi"})
         assert r.status_code in (401, 403)
 
-    def test_reply_unknown_session_404(self, api):
+    def test_reply_unknown_session_404(self, api: requests.Session) -> None:
         r = api.post(f"{BASE_URL}/api/admin/support/chats/does_not_exist_xyz/reply",
                      json={"text": "hi there"}, headers=_hdr(ADMIN_TOKEN))
         assert r.status_code == 404
 
-    def test_reply_empty_text_400(self, api, anon_sid):
+    def test_reply_empty_text_400(self, api: requests.Session, anon_sid: str) -> None:
         # First seed a real anon chat so the sid exists (this triggers ONE new-chat email)
         r0 = api.post(f"{BASE_URL}/api/support/chat",
                       json={"session_id": anon_sid, "message": "Hi, testing iter26 pls ignore"},
@@ -106,7 +106,7 @@ class TestAdminReply:
                      json={"text": "   "}, headers=_hdr(ADMIN_TOKEN))
         assert r.status_code == 400
 
-    def test_reply_success_returns_admin_message(self, api, anon_sid):
+    def test_reply_success_returns_admin_message(self, api: requests.Session, anon_sid: str) -> None:
         text = f"TEST_iter26 admin reply {uuid.uuid4().hex[:6]}"
         r = api.post(f"{BASE_URL}/api/admin/support/chats/{anon_sid}/reply",
                      json={"text": text}, headers=_hdr(ADMIN_TOKEN))
@@ -118,7 +118,7 @@ class TestAdminReply:
         assert "at" in msg
         self.__class__.reply_text = text
 
-    def test_reply_visible_in_admin_and_public_transcripts(self, api, anon_sid):
+    def test_reply_visible_in_admin_and_public_transcripts(self, api: requests.Session, anon_sid: str) -> None:
         text = getattr(self.__class__, "reply_text", None)
         if not text:
             pytest.skip("reply was not sent")
@@ -133,7 +133,7 @@ class TestAdminReply:
         public_msgs = r3.json().get("messages", [])
         assert any(m["role"] == "admin" and m["text"] == text for m in public_msgs)
 
-    def test_reply_to_resolved_reopens(self, api, anon_sid):
+    def test_reply_to_resolved_reopens(self, api: requests.Session, anon_sid: str) -> None:
         # Resolve first
         r = api.put(f"{BASE_URL}/api/admin/support/chats/{anon_sid}/status",
                     json={"status": "resolved"}, headers=_hdr(ADMIN_TOKEN))
@@ -156,7 +156,7 @@ class TestOrderLookupBot:
     """Verify signed-in buyer with SP-TRACK1 gets the order data in the reply,
     and anonymous visitor does NOT."""
 
-    def test_signed_in_buyer_gets_order_data(self, api, buyer_sid):
+    def test_signed_in_buyer_gets_order_data(self, api: requests.Session, buyer_sid: str) -> None:
         r = api.post(f"{BASE_URL}/api/support/chat",
                      json={"session_id": buyer_sid,
                            "message": "What is the status of my order?"},
@@ -169,7 +169,7 @@ class TestOrderLookupBot:
             f"Buyer reply missing order fields ({needles}): {reply!r}"
 
     @staticmethod
-    def _recent_order_needles() -> list:
+    def _recent_order_needles() -> list[str]:
         """Order + tracking numbers from the buyer's 5 most recent orders
         (prior suite runs may have created newer orders than SP-TRACK1)."""
         ro = requests.get(f"{BASE_URL}/api/orders/my", headers=_hdr(BUYER_TOKEN), timeout=15)
@@ -179,7 +179,7 @@ class TestOrderLookupBot:
         needles += [(o.get("tracking_number") or "").lower() for o in recent if o.get("tracking_number")]
         return needles
 
-    def test_anon_visitor_no_leak(self, api):
+    def test_anon_visitor_no_leak(self, api: requests.Session) -> None:
         sid = f"iter26anonlookup_{uuid.uuid4().hex[:10]}"
         try:
             r = api.post(f"{BASE_URL}/api/support/chat",

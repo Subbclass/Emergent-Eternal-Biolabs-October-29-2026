@@ -23,12 +23,12 @@ ADMIN_TOKEN = os.environ["TEST_ADMIN_SESSION_TOKEN"]
 ORDER_ID = "test-track-order-001"
 
 
-def _admin_headers():
+def _admin_headers() -> dict:
     return {"Authorization": f"Bearer {ADMIN_TOKEN}"}
 
 
 @pytest.fixture(scope="module")
-def api():
+def api() -> requests.Session:
     s = requests.Session()
     s.headers.update({"Content-Type": "application/json"})
     return s
@@ -57,12 +57,12 @@ def anon_session_id():
 
 # ---------------------- Support chat (public) ----------------------
 class TestSupportChatPublic:
-    def test_chat_missing_fields_400(self, api):
+    def test_chat_missing_fields_400(self, api: requests.Session) -> None:
         r = api.post(f"{BASE_URL}/api/support/chat",
                      json={"session_id": "", "message": ""})
         assert r.status_code == 400
 
-    def test_chat_stream_reply_and_persist(self, api, anon_session_id):
+    def test_chat_stream_reply_and_persist(self, api: requests.Session, anon_session_id: str) -> None:
         payload = {"session_id": anon_session_id,
                    "message": "Do you offer free shipping?",
                    "email": f"{anon_session_id}@example.com"}
@@ -80,7 +80,7 @@ class TestSupportChatPublic:
         pytest.chat_reply = reply
         pytest.chat_email = payload["email"]
 
-    def test_chat_session_restore(self, api, anon_session_id):
+    def test_chat_session_restore(self, api: requests.Session, anon_session_id: str) -> None:
         r = api.get(f"{BASE_URL}/api/support/chat/{anon_session_id}")
         assert r.status_code == 200
         data = r.json()
@@ -93,7 +93,7 @@ class TestSupportChatPublic:
         # Email captured (fixture seeds the conversation with this deterministic email)
         assert data.get("email") == f"{anon_session_id}@example.com"
 
-    def test_chat_missing_session_returns_empty(self, api):
+    def test_chat_missing_session_returns_empty(self, api: requests.Session) -> None:
         r = api.get(f"{BASE_URL}/api/support/chat/never_existed_{uuid.uuid4().hex[:8]}")
         assert r.status_code == 200
         assert r.json() == {"messages": [], "email": None}
@@ -101,12 +101,12 @@ class TestSupportChatPublic:
 
 # ---------------------- Admin inbox ----------------------
 class TestAdminInbox:
-    def test_list_requires_admin(self, api):
+    def test_list_requires_admin(self, api: requests.Session) -> None:
         r = api.get(f"{BASE_URL}/api/admin/support/chats")
         # 401 or 403 acceptable
         assert r.status_code in (401, 403)
 
-    def test_list_contains_our_session(self, api, anon_session_id):
+    def test_list_contains_our_session(self, api: requests.Session, anon_session_id: str) -> None:
         r = api.get(f"{BASE_URL}/api/admin/support/chats",
                     headers=_admin_headers())
         assert r.status_code == 200
@@ -120,7 +120,7 @@ class TestAdminInbox:
         assert row["email"] == f"{anon_session_id}@example.com"
         assert row["last_message"]
 
-    def test_get_full_transcript(self, api, anon_session_id):
+    def test_get_full_transcript(self, api: requests.Session, anon_session_id: str) -> None:
         r = api.get(f"{BASE_URL}/api/admin/support/chats/{anon_session_id}",
                     headers=_admin_headers())
         assert r.status_code == 200
@@ -128,7 +128,7 @@ class TestAdminInbox:
         assert d["session_id"] == anon_session_id
         assert len(d["messages"]) >= 2
 
-    def test_filter_open_vs_resolved(self, api, anon_session_id):
+    def test_filter_open_vs_resolved(self, api: requests.Session, anon_session_id: str) -> None:
         r_open = api.get(f"{BASE_URL}/api/admin/support/chats?status=open",
                          headers=_admin_headers())
         assert r_open.status_code == 200
@@ -139,7 +139,7 @@ class TestAdminInbox:
         assert r_res.status_code == 200
         assert anon_session_id not in [row["session_id"] for row in r_res.json()]
 
-    def test_resolve_and_reopen(self, api, anon_session_id):
+    def test_resolve_and_reopen(self, api: requests.Session, anon_session_id: str) -> None:
         r = api.put(f"{BASE_URL}/api/admin/support/chats/{anon_session_id}/status",
                     json={"status": "resolved"}, headers=_admin_headers())
         assert r.status_code == 200
@@ -156,12 +156,12 @@ class TestAdminInbox:
         assert r.status_code == 200
         assert r.json()["status"] == "open"
 
-    def test_invalid_status_400(self, api, anon_session_id):
+    def test_invalid_status_400(self, api: requests.Session, anon_session_id: str) -> None:
         r = api.put(f"{BASE_URL}/api/admin/support/chats/{anon_session_id}/status",
                     json={"status": "unknown"}, headers=_admin_headers())
         assert r.status_code == 400
 
-    def test_delete_conversation(self, api, anon_session_id):
+    def test_delete_conversation(self, api: requests.Session, anon_session_id: str) -> None:
         r = api.delete(f"{BASE_URL}/api/admin/support/chats/{anon_session_id}",
                        headers=_admin_headers())
         assert r.status_code == 200
@@ -175,27 +175,27 @@ class TestAdminInbox:
 
 # ---------------------- Order notes ----------------------
 class TestOrderNotes:
-    def test_list_requires_admin(self, api):
+    def test_list_requires_admin(self, api: requests.Session) -> None:
         r = api.get(f"{BASE_URL}/api/admin/orders/{ORDER_ID}/notes")
         assert r.status_code in (401, 403)
 
-    def test_add_note_empty_400(self, api):
+    def test_add_note_empty_400(self, api: requests.Session) -> None:
         r = api.post(f"{BASE_URL}/api/admin/orders/{ORDER_ID}/notes",
                      json={"text": "   "}, headers=_admin_headers())
         assert r.status_code == 400
 
-    def test_add_note_bad_order_404(self, api):
+    def test_add_note_bad_order_404(self, api: requests.Session) -> None:
         r = api.post(f"{BASE_URL}/api/admin/orders/does-not-exist/notes",
                      json={"text": "hello"}, headers=_admin_headers())
         assert r.status_code == 404
 
-    def test_add_list_delete_note_and_summary(self, api):
+    def test_add_list_delete_note_and_summary(self, api: requests.Session) -> None:
         note = self._add_note(api)
         self._assert_note_listed(api, note)
         self._assert_summary_counts(api)
         self._delete_note_and_verify(api, note["id"])
 
-    def _add_note(self, api) -> dict:
+    def _add_note(self, api: requests.Session) -> dict:
         text = f"TEST_iter25 note {uuid.uuid4().hex[:6]}"
         r = api.post(f"{BASE_URL}/api/admin/orders/{ORDER_ID}/notes",
                      json={"text": text}, headers=_admin_headers())
@@ -206,7 +206,7 @@ class TestOrderNotes:
         assert "id" in note and "created_at" in note
         return note
 
-    def _assert_note_listed(self, api, note: dict) -> None:
+    def _assert_note_listed(self, api: requests.Session, note: dict) -> None:
         r = api.get(f"{BASE_URL}/api/admin/orders/{ORDER_ID}/notes",
                     headers=_admin_headers())
         assert r.status_code == 200
@@ -220,7 +220,7 @@ class TestOrderNotes:
         assert isinstance(summary, dict)
         assert summary.get(ORDER_ID, 0) >= 1
 
-    def _delete_note_and_verify(self, api, note_id: str) -> None:
+    def _delete_note_and_verify(self, api: requests.Session, note_id: str) -> None:
         r = api.delete(f"{BASE_URL}/api/admin/orders/{ORDER_ID}/notes/{note_id}",
                        headers=_admin_headers())
         assert r.status_code == 200
@@ -230,7 +230,7 @@ class TestOrderNotes:
         assert r.status_code == 200
         assert not any(n["id"] == note_id for n in r.json())
 
-    def test_delete_missing_note_404(self, api):
+    def test_delete_missing_note_404(self, api: requests.Session) -> None:
         r = api.delete(f"{BASE_URL}/api/admin/orders/{ORDER_ID}/notes/{uuid.uuid4()}",
                        headers=_admin_headers())
         assert r.status_code == 404
