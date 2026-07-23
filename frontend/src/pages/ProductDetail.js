@@ -10,6 +10,26 @@ import { NotifyMe } from "../components/NotifyMe";
 import { ProductReviews } from "../components/ProductReviews";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 
+const URL_REGEX = /(https?:\/\/[^\s<>"')\]]+)/g;
+
+const linkify = (text) =>
+  String(text).split(URL_REGEX).map((part, i) =>
+    /^https?:\/\//.test(part) ? (
+      <a
+        key={`${i}-${part.slice(0, 40)}`}
+        href={part}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-[#8C7B6B] underline underline-offset-2 hover:text-[#5F544A] break-all transition-colors"
+        data-testid="reference-link"
+      >
+        {part}
+      </a>
+    ) : (
+      part
+    )
+  );
+
 export default function ProductDetail() {
   const { id } = useParams();
   const [product, setProduct] = useState(null);
@@ -192,7 +212,7 @@ export default function ProductDetail() {
                 {product.references.map((ref, i) => (
                   <li key={`${i}-${ref.slice(0, 30)}`} className="flex gap-3 text-sm text-[#6E675F]">
                     <FileText className="w-4 h-4 text-[#8C7B6B] shrink-0 mt-0.5" />
-                    <span>{ref}</span>
+                    <span className="whitespace-pre-line">{linkify(ref)}</span>
                   </li>
                 ))}
               </ul>

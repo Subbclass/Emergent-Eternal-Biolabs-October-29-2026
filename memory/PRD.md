@@ -355,3 +355,11 @@ Test order for tracking flows: id test-track-order-001 / SP-TRACK1 (buyer test-b
 2. **Bundles min = 1 product type** with bulk units: backend _validate_bundle (routes/store.py) + AdminBundles.js save validation + dialog copy updated. Verified: single product ×5 bundle prices correctly (total=price*5, percent off applied); empty components → 400 'at least 1'.
 3. tests: test_iteration24_batch2 updated (single-bulk allowed + zero rejected); conftest.py now loads frontend/.env too (fixes standalone-run KeyError).
 - NOTE: production (eternalbiolabs.ca) needs a redeploy to receive these fixes.
+
+### 2026-06 fork (batch 11) — Reference hyperlinks + verifications (TESTED via screenshots + curl)
+1. **Research & References linkify** (user-reported P0): URLs in reference entries now render as clickable <a target="_blank" rel="noopener noreferrer"> links (brand-colored, underlined, break-all). Implemented via URL_REGEX split helper in ProductDetail.js; whitespace-pre-line kept on ref text. testid: reference-link. Verified on Retatrutide product (2 live links, correct hrefs/target).
+2. **Syringe visual**: confirmed ALREADY implemented + working in ReconstitutionCalculator.js (SyringeVisual SVG, fills to units, red >100 warning). Verified 10mg/2mL/500mcg → 10 IU, plunger at 10-unit mark, "Draw to the 10 unit mark" label.
+3. **Bundle image upload**: verified end-to-end via curl — POST /api/admin/upload returns url_path, file serves 200, PUT /api/admin/bundles/{id} persists image_url. Frontend ImageUploader (shared with products) correctly prefixes BACKEND_URL. Test image reverted after verification.
+- Data note: Retatrutide (8eb1ae6b) references updated to real citations (NEJM PubMed + clinicaltrials.gov) to demonstrate live links.
+- Pytest: 283 passed; 12 failed + 8 errors are ALL pre-existing Turnstile-gated order tests (need TURNSTILE_SECRET_KEY blanked to run; live key active → "Human verification failed"). Not regressions; changes were frontend-only.
+- NOTE: production (eternalbiolabs.ca) needs a redeploy to receive the hyperlink fix.
