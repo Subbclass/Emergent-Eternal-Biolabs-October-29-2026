@@ -2,7 +2,7 @@ const TOKEN_RE = /(\{[A-Z_]+\})/g;
 
 function StepText({ text, values }) {
   return (
-    <p className="text-base leading-relaxed text-[#1A1A1A]">
+    <p className="text-base leading-relaxed text-[#1A1A1A] whitespace-pre-line">
       {text.split(TOKEN_RE).map((part, i) => {
         const isToken = part.startsWith("{") && part.endsWith("}");
         const v = isToken ? values[part.slice(1, -1)] : null;

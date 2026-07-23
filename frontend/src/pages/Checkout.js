@@ -222,7 +222,7 @@ export default function Checkout() {
                 }}
               />
               {settings?.instructions && (
-                <p className="text-sm text-[#6E675F] mt-6 pt-6 border-t border-[#DDD7CF]" data-testid="checkout-custom-instructions">
+                <p className="text-sm text-[#6E675F] mt-6 pt-6 border-t border-[#DDD7CF] whitespace-pre-line" data-testid="checkout-custom-instructions">
                   {settings.instructions}
                 </p>
               )}

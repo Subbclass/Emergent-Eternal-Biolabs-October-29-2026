@@ -63,7 +63,7 @@ def _steps_list(order: dict, settings: dict) -> str:
     }
     items = []
     for s in steps:
-        text = html.escape(s)
+        text = html.escape(s).replace("\n", "<br>")
         for k, v in values.items():
             text = text.replace("{" + k + "}", f"<strong style='color:#6B5D50;'>{html.escape(str(v))}</strong>")
         items.append(f"<li style='margin:0 0 10px 0;line-height:1.5;'>{text}</li>")
@@ -102,7 +102,7 @@ def _build(kind: str, order: dict, settings: dict, base_url: str = "") -> tuple[
             + _items_table(order)
             + "<h2 style='font-size:15px;margin:20px 0 6px 0;'>How to pay</h2>"
             + _steps_list(order, settings)
-            + f"<p style='font-size:13px;color:#6E675F;line-height:1.6;'>{html.escape(settings.get('instructions', ''))}</p>"
+            + f"<p style='font-size:13px;color:#6E675F;line-height:1.6;'>{html.escape(settings.get('instructions', '')).replace(chr(10), '<br>')}</p>"
             + _order_link(base_url, order)
             + _address_block(order)
         )

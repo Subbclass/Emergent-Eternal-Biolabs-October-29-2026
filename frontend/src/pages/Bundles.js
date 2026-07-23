@@ -22,7 +22,7 @@ function BundleCard({ bundle, onAdd }) {
       )}
       <div className="p-6 flex flex-col flex-1">
         <h2 className="font-product text-base uppercase tracking-wide text-[#1A1A1A]" data-testid={`bundle-name-${bundle.id}`}>{bundle.name}</h2>
-        {bundle.description && <p className="text-sm text-[#6E675F] mt-2 leading-relaxed">{bundle.description}</p>}
+        {bundle.description && <p className="text-sm text-[#6E675F] mt-2 leading-relaxed whitespace-pre-line">{bundle.description}</p>}
 
         <div className="mt-4 space-y-2" data-testid={`bundle-components-${bundle.id}`}>
           {bundle.components_detail.map((c) => (

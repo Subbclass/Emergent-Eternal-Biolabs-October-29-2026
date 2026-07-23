@@ -164,7 +164,7 @@ export default function OrderConfirmation() {
             }}
           />
           {settings?.instructions && (
-            <p className="text-sm text-[#6E675F] mt-6 pt-6 border-t border-[#DDD7CF]">{settings.instructions}</p>
+            <p className="text-sm text-[#6E675F] mt-6 pt-6 border-t border-[#DDD7CF] whitespace-pre-line">{settings.instructions}</p>
           )}
           <div className="flex items-center gap-2 mt-6 text-sm text-[#6E675F]">
             <Clock className="w-4 h-4 text-[#8C7B6B]" />

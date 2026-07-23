@@ -56,15 +56,30 @@ class TestBundles:
             except Exception:
                 pass
 
-    def test_one_component_rejected(self):
+    def test_single_product_bulk_bundle_allowed(self):
+        # Bundles may contain just 1 product type with bulk units (per user request)
         p = _pick_two_products()[0]
-        body = {"name": "TEST_bad_single", "description": "one comp",
-                "components": [{"product_id": p["id"], "quantity": 1}],
+        body = {"name": "TEST_single_bulk", "description": "one product, 5 units",
+                "components": [{"product_id": p["id"], "quantity": 5}],
+                "pricing_mode": "percent", "percent_off": 10.0}
+        r = requests.post(f"{API}/admin/bundles", json=body,
+                          headers=_h(GEN_TOKEN), timeout=15)
+        assert r.status_code == 200, r.text
+        d = r.json()
+        try:
+            assert d["components_total"] == round(p["price"] * 5, 2)
+            assert d["bundle_price"] == round(p["price"] * 5 * 0.9, 2)
+        finally:
+            requests.delete(f"{API}/admin/bundles/{d['id']}", headers=_h(GEN_TOKEN), timeout=15)
+
+    def test_zero_components_rejected(self):
+        body = {"name": "TEST_bad_empty", "description": "no comps",
+                "components": [],
                 "pricing_mode": "percent", "percent_off": 10.0}
         r = requests.post(f"{API}/admin/bundles", json=body,
                           headers=_h(GEN_TOKEN), timeout=15)
         assert r.status_code == 400, r.text
-        assert "at least 2" in r.text.lower()
+        assert "at least 1" in r.text.lower()
 
     def test_percent_bundle_pricing(self):
         a, b = _pick_two_products()

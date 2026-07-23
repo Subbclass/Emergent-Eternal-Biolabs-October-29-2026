@@ -221,8 +221,8 @@ async def list_admin_logs(limit: int = 100, skip: int = 0, su: User = Depends(re
 def _validate_bundle(body: BundleCreate) -> None:
     if not body.name.strip():
         raise HTTPException(status_code=400, detail="Bundle name is required")
-    if len(body.components) < 2:
-        raise HTTPException(status_code=400, detail="A bundle needs at least 2 products")
+    if len(body.components) < 1:
+        raise HTTPException(status_code=400, detail="A bundle needs at least 1 product")
     if body.pricing_mode not in ("fixed", "percent"):
         raise HTTPException(status_code=400, detail="Pricing mode must be 'fixed' or 'percent'")
     if body.pricing_mode == "fixed" and body.fixed_price <= 0:

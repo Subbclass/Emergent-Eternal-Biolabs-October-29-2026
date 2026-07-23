@@ -56,7 +56,7 @@ export const AdminBundles = () => {
   const save = async () => {
     const comps = form.components.filter((c) => c.product_id);
     if (!form.name.trim()) return toast.error("Bundle name is required");
-    if (comps.length < 2) return toast.error("Pick at least 2 products for the bundle");
+    if (comps.length < 1) return toast.error("Pick at least 1 product for the bundle");
     setSaving(true);
     const payload = {
       name: form.name.trim(), description: form.description.trim(),

@@ -1,0 +1,36 @@
+{
+  "summary": "Verified BUG FIXES (multi-line rendering) + FEATURE (single-product bulk bundle). All 5 review items PASS end-to-end. (1) Settings PUT with 3-line \\n instructions → GET /api/settings preserves \\n exactly → /checkout renders [data-testid=checkout-custom-instructions] with computed-style whitespace='pre-line' + 2 \\n characters in innerText + clientHeight=84px (~3 lines); classList confirms 'whitespace-pre-line'. Original settings restored exactly. (2) Product PUT with 3-line description → /product/{id} short description under price renders whitespace='pre-line' with 3 visible lines (PROD-DESC-LINE1/2/3). Original description restored. (3) POST /api/admin/bundles with multi-line description → GET /api/bundles preserves \\n → /bundles page renders bundle description <p> with whitespace='pre-line' + 3 lines visible (BUNDLE-DESC-LINE1/2/3). Bundle deleted. (4) FEATURE single-product bulk bundle: POST /api/admin/bundles with components=[{product_id, quantity:5}] → 200 with components_total=$500 (price*5) and bundle_price=$450 (10% off); components=[] → 400 with detail 'A bundle needs at least 1 product' (matches iter24_batch2 assertion 'at least 1'). Admin UI (/admin → Bundles): create form with ONE component (3×Retatrutide) → 'Bundle created' toast, dialog closes, bundle appears in list; NO 'Pick at least 2' error message anywhere. (5) Regression pytest tests/test_iteration24_batch2.py → 16 passed, 3 skipped (order-flow skips because Turnstile is ACTIVE — expected). Existing multi-component Recovery Stack bundle still renders correctly on /bundles.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/admin → Bundles → New Bundle dialog", "issues": ["DialogDescription (AdminBundles.js line 155) still reads 'Curate 2 or more products into a stack with combined pricing.' — copy is now stale since single-product bulk bundles are supported. Non-blocking cosmetic mismatch with the new save-validation error ('at least 1 product'). Suggest updating to 'Curate one or more products into a stack…'."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/test_reports/pytest/iteration29.xml",
+    "/app/backend/tests/test_iteration24_batch2.py"
+  ],
+  "action_items": [
+    "OPTIONAL/cosmetic: update AdminBundles.js DialogDescription copy from 'Curate 2 or more products…' to '…one or more products…' to match the new minimum. Not a functional bug."
+  ],
+  "critical_code_review_comments": [
+    "Fix is minimal and surgical — 'whitespace-pre-line' Tailwind class added only on the customer-facing render sites (Checkout instructions <p>, Bundles description <p>, ProductDetail short description <p>). Confirmed via computed style at runtime (whitespace='pre-line').",
+    "AdminBundles.js line 155 DialogDescription is stale copy ('2 or more products') vs the new backend + save-validation minimum of 1 — see design_issues.",
+    "Backend _validate_bundle error string 'at least 1' matches the pytest assertion in test_iteration24_batch2.py::test_zero_components_rejected — good consistency.",
+    "AdminBundles.js save() correctly changed comps.length < 1 with error 'Pick at least 1 product for the bundle' — this is what the user actually sees on submit-with-zero, so the fix is complete on the client too.",
+    "No regressions to existing multi-component bundle flow: Recovery Stack (2 components) still renders and is priced correctly on /bundles."
+  ],
+  "updated_files": [],
+  "success_rate": {
+    "backend": "100% (pytest 16/16 pass, 3 skip; direct API smoke: settings PUT+GET+RESTORE, product PUT+GET+RESTORE, single-comp POST 200, empty POST 400 'at least 1', public /bundles preserves \\n — all pass)",
+    "frontend": "100% (product detail short desc pre-line, /bundles description pre-line, /checkout instructions pre-line with 3 lines, admin bundle form saves 1-product bundle with 'Bundle created' toast — no 'Pick at least 2' error)"
+  },
+  "test_credentials": "general_test_session_token_001 (Bearer + session_token cookie) for settings PUT and admin bundle create/delete; buyer_test_session_token_001 for /checkout render check with a cart item.",
+  "seed_data_creation": "Temporary: PUT settings with 3-line instructions, PUT product Retatrutide 10mg description to 3-line, POST 2 TEST_iter29_* bundles (one API single-component with multi-line desc, one UI single-component). ALL cleaned up at end: settings restored to original ('FOLLOW THESE INSTRUCTIONS CAREFULLY…'), product description restored to 'A triple receptor agonist…', both TEST bundles deleted. Verified 0 TEST bundles remain and both original values match byte-for-byte post-restore. Turnstile key NOT modified — remained active throughout.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Iteration 29 fully green — both the multi-line rendering bug fix (whitespace-pre-line on Checkout/OrderConfirmation/EtransferSteps/ProductDetail/Bundles) and the single-product bulk bundle feature (backend + AdminBundles.js save validation now min 1) work end-to-end. One tiny cosmetic follow-up: AdminBundles.js line 155 DialogDescription still says 'Curate 2 or more products…' — not a blocker but should be updated for consistency. All test artefacts cleaned up. iter24_batch2 pytest is the canonical regression file for this feature — 16 pass / 3 skip with Turnstile ACTIVE. Preview URL: https://reconstitute-calc.preview.emergentagent.com. Turnstile is ACTIVE — do NOT place orders in browser tests; checkout page rendering is verifiable without submitting.",
+  "rca of the issue": "N/A — no product bugs found. Bug fix (whitespace-pre-line) is applied correctly on all 4 customer-facing render sites and confirmed via computed-style at runtime. Feature (min components 1) is applied on both backend (_validate_bundle) and admin UI (AdminBundles.js save())."
+}

@@ -10,6 +10,7 @@ import pymongo
 from dotenv import load_dotenv
 
 load_dotenv("/app/backend/.env")
+load_dotenv("/app/frontend/.env")
 
 
 def _iso(days: int = 0) -> str:

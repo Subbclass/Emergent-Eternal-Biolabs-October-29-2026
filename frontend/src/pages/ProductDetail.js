@@ -127,7 +127,7 @@ export default function ProductDetail() {
               </div>
             );
           })()}
-          <p className="text-base leading-relaxed text-[#6E675F] mt-6 max-w-lg">{product.description}</p>
+          <p className="text-base leading-relaxed text-[#6E675F] mt-6 max-w-lg whitespace-pre-line">{product.description}</p>
 
           {product.in_stock ? (
             <>
