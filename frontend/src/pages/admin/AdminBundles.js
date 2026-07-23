@@ -152,7 +152,7 @@ export const AdminBundles = () => {
         <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto" data-testid="bundle-dialog">
           <DialogHeader>
             <DialogTitle className="font-display uppercase tracking-wide">{editing ? "Edit Bundle" : "New Bundle"}</DialogTitle>
-            <DialogDescription>Curate 2 or more products into a stack with combined pricing.</DialogDescription>
+            <DialogDescription>Curate one or more products into a stack with combined pricing — bulk units of a single product work too.</DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4">

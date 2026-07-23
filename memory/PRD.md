@@ -349,3 +349,9 @@ Test order for tracking flows: id test-track-order-001 / SP-TRACK1 (buyer test-b
 - tests/test_iteration26: buyer lookup test re-split with _read_stream/_recent_order_needles (iteration_27's git diff had reverted it).
 - tests/test_iteration25: anon_session_id fixture now tears down its own conversation (fixes per-run chat + admin-email leak under xdist loadscope). Verified zero leftovers.
 - Testing agent iteration_28: all 4 touched paths behave identically; frontend gate + chat smoke 100%. New test file: tests/test_iteration28_review_batch2.py.
+
+### 2026-07-20 (batch 10) — Formatting bug fix + single-product bundles (VERIFIED, iteration_29: 100% pass)
+1. **Multi-line formatting preserved** (user-reported bug): added whitespace-pre-line at customer-facing render sites — Checkout instructions (checkout-custom-instructions), OrderConfirmation instructions, EtransferSteps step text, ProductDetail short description, Bundles page description (long_description already had it). Order emails: instructions + steps newlines → <br>. Data was always saved with \n intact; HTML rendering was collapsing it.
+2. **Bundles min = 1 product type** with bulk units: backend _validate_bundle (routes/store.py) + AdminBundles.js save validation + dialog copy updated. Verified: single product ×5 bundle prices correctly (total=price*5, percent off applied); empty components → 400 'at least 1'.
+3. tests: test_iteration24_batch2 updated (single-bulk allowed + zero rejected); conftest.py now loads frontend/.env too (fixes standalone-run KeyError).
+- NOTE: production (eternalbiolabs.ca) needs a redeploy to receive these fixes.
