@@ -1,10 +1,11 @@
-import { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { Ticket, Plus, Trash2, RefreshCw, Pencil } from "lucide-react";
 import api from "../../lib/api";
 import { Input } from "../../components/ui/input";
 import { Button } from "../../components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
+import { StatusBadge } from "../../components/StatusBadge";
 
 const money = (v) => `$${(v ?? 0).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -132,12 +133,56 @@ function CouponForm({ editing, onSaved, onCancelEdit, formRef }) {
   );
 }
 
+function CouponOrders({ coupon }) {
+  const [orders, setOrders] = useState(null);
+
+  useEffect(() => {
+    api.get(`/admin/coupons/${coupon.id}/orders`)
+      .then(({ data }) => setOrders(data.orders))
+      .catch(() => {
+        toast.error("Failed to load coupon orders");
+        setOrders([]);
+      });
+  }, [coupon.id]);
+
+  if (!orders) {
+    return <p className="text-xs text-[#6E675F] py-3 px-4">Loading orders…</p>;
+  }
+  if (orders.length === 0) {
+    return (
+      <p className="text-xs text-[#6E675F] py-3 px-4" data-testid={`coupon-orders-empty-${coupon.code}`}>
+        No orders have used {coupon.code} yet.
+      </p>
+    );
+  }
+  return (
+    <div className="px-4 py-3" data-testid={`coupon-orders-${coupon.code}`}>
+      <p className="text-[10px] tracking-[0.2em] uppercase font-semibold text-[#6E675F] mb-2">
+        Orders that used {coupon.code} ({orders.length})
+      </p>
+      <div className="space-y-1.5">
+        {orders.map((o) => (
+          <div key={o.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs bg-white border border-[#DDD7CF] rounded-md px-3 py-2" data-testid={`coupon-order-row-${o.order_number}`}>
+            <span className="font-mono font-semibold text-[#1A1A1A]">{o.order_number}</span>
+            <span className="text-[#6E675F]">{o.customer_name || o.email}</span>
+            <span className="text-[#6E675F]">{new Date(o.created_at).toLocaleDateString("en-CA", { dateStyle: "medium" })}</span>
+            <StatusBadge status={o.status} />
+            <span className="ml-auto text-[#B42318]">−{money(o.coupon_discount)}</span>
+            <span className="font-medium text-[#1A1A1A]">{money(o.total)}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export const AdminCoupons = () => {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("all");
   const [deletingId, setDeletingId] = useState(null);
   const [editing, setEditing] = useState(null);
+  const [expandedId, setExpandedId] = useState(null);
   const formRef = useRef(null);
 
   const startEdit = (c) => {
@@ -241,7 +286,12 @@ export const AdminCoupons = () => {
             </TableHeader>
             <TableBody>
               {visible.map((c) => (
-                <TableRow key={c.id} data-testid={`coupon-row-${c.code}`}>
+                <React.Fragment key={c.id}>
+                <TableRow
+                  data-testid={`coupon-row-${c.code}`}
+                  onClick={() => setExpandedId((id) => (id === c.id ? null : c.id))}
+                  className={`cursor-pointer ${expandedId === c.id ? "bg-[#F7F5F2]" : ""}`}
+                >
                   <TableCell className="font-mono font-semibold text-[#1A1A1A]">{c.code}</TableCell>
                   <TableCell>
                     {c.discount_type === "percent" ? `${c.discount_value}% off` : `${money(c.discount_value)} off`}
@@ -262,7 +312,7 @@ export const AdminCoupons = () => {
                   <TableCell className="text-right whitespace-nowrap">
                     <button
                       data-testid={`coupon-edit-${c.code}`}
-                      onClick={() => startEdit(c)}
+                      onClick={(e) => { e.stopPropagation(); startEdit(c); }}
                       className="text-[#8C7B6B] hover:bg-[#EFEBE6] rounded-md p-2 transition-colors"
                       title={`Edit ${c.code}`}
                     >
@@ -270,7 +320,7 @@ export const AdminCoupons = () => {
                     </button>
                     <button
                       data-testid={`coupon-delete-${c.code}`}
-                      onClick={() => remove(c)}
+                      onClick={(e) => { e.stopPropagation(); remove(c); }}
                       disabled={deletingId === c.id}
                       className="text-[#B42318] hover:bg-[#FBEAEA] rounded-md p-2 transition-colors disabled:opacity-50"
                       title={`Delete ${c.code}`}
@@ -279,6 +329,14 @@ export const AdminCoupons = () => {
                     </button>
                   </TableCell>
                 </TableRow>
+                {expandedId === c.id && (
+                  <TableRow className="bg-[#F7F5F2] hover:bg-[#F7F5F2]">
+                    <TableCell colSpan={8} className="p-0">
+                      <CouponOrders coupon={c} />
+                    </TableCell>
+                  </TableRow>
+                )}
+                </React.Fragment>
               ))}
             </TableBody>
           </Table>

@@ -172,6 +172,19 @@ async def update_coupon(coupon_id: str, body: CouponCreate, admin: User = Depend
     return Coupon(**{**existing, **changes})
 
 
+@router.get("/admin/coupons/{coupon_id}/orders")
+async def coupon_orders(coupon_id: str, admin: User = Depends(require_admin)) -> dict:
+    coupon = await db.coupons.find_one({"id": coupon_id}, {"_id": 0})
+    if not coupon:
+        raise HTTPException(status_code=404, detail="Coupon not found")
+    docs = await db.orders.find(
+        {"coupon_code": coupon["code"]},
+        {"_id": 0, "id": 1, "order_number": 1, "customer_name": 1, "email": 1,
+         "status": 1, "total": 1, "coupon_discount": 1, "created_at": 1},
+    ).sort("created_at", -1).to_list(500)
+    return {"code": coupon["code"], "orders": docs}
+
+
 COUPON_PAID_STATUSES = ["verified", "shipped", "completed"]
 
 async def _coupon_order_stats() -> dict:

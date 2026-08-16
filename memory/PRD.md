@@ -375,3 +375,9 @@ Test order for tracking flows: id test-track-order-001 / SP-TRACK1 (buyer test-b
 - Frontend (AdminCoupons.js): pencil edit button per row → same form switches to edit mode ("Editing CODE" header, code field locked, Save Changes + Cancel, highlight ring, scrolls into view). expires_at ISO→datetime-local via toLocalInput. testids: coupon-edit-{CODE}, coupon-form-cancel-edit.
 - Verified E2E: create → edit (form pre-populates, code disabled) → save → row shows updated 22% off, 0/10. Regression: iteration19 coupon suite green.
 - NOTE: production (eternalbiolabs.ca) needs a redeploy to receive this.
+
+### 2026-06 fork (batch 14) — Coupon usage detail (VERIFIED: curl + UI expand/collapse flow + coupon suite green)
+- Backend: GET /api/admin/coupons/{id}/orders (routes/store.py) — returns {code, orders[]} for orders with matching coupon_code (order_number, customer_name, email, status, total, coupon_discount, created_at; newest first). 404 on bogus id.
+- Frontend (AdminCoupons.js): coupon rows now clickable → expands inline panel "Orders that used CODE (n)" with order #, customer, date, StatusBadge, −discount, total. Click again collapses. Edit/delete buttons stopPropagation. Empty state: "No orders have used CODE yet." testids: coupon-orders-{CODE}, coupon-order-row-{ORDER#}, coupon-orders-empty-{CODE}.
+- Verified E2E: tagged SP-TRACK1 with TRACE10 → panel showed correct row; collapse works; test data cleaned up after.
+- NOTE: production (eternalbiolabs.ca) needs a redeploy to receive this.
