@@ -96,6 +96,14 @@ class StockAlertCreate(BaseModel):
     product_id: str
     email: Optional[str] = None
 
+class BulletinPostIn(BaseModel):
+    title: str
+    summary: str
+    journal: str = ""
+    year: Optional[int] = None
+    source_url: str = ""
+    peptide: str = ""
+
 DEFAULT_ETRANSFER_STEPS = [
     "Send {AMOUNT} to {ETRANSFER_EMAIL} (recipient: {RECIPIENT_NAME})",
     "Send it from {YOUR_EMAIL} — the email on your account. We match the sender email and exact amount to verify your payment.",

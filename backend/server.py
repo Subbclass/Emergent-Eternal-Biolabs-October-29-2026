@@ -12,10 +12,11 @@ from routes.store import router as store_router
 from routes.orders import router as orders_router, review_reminder_loop
 from routes.users import router as users_router
 from routes.support import router as support_router
+from routes.bulletin import router as bulletin_router, bulletin_autogen_loop
 
 app = FastAPI()
 
-for r in (auth_router, catalog_router, store_router, orders_router, users_router, support_router):
+for r in (auth_router, catalog_router, store_router, orders_router, users_router, support_router, bulletin_router):
     app.include_router(r, prefix="/api")
 
 
@@ -35,6 +36,7 @@ async def startup() -> None:
     except Exception as e:
         logger.error(f"Index creation failed: {e}")
     asyncio.create_task(review_reminder_loop())
+    asyncio.create_task(bulletin_autogen_loop())
     await seed_initial_data()
 
 

@@ -189,10 +189,18 @@ async def _validate_payment_method(method: str) -> None:
 
 
 async def _price_order(body: OrderCreate, user: User) -> dict:
-    """Compute line items and every money component (discounts, coupon, rewards, shipping, fees)."""
-    items, subtotal, discount_amount = await build_order_items(body.items)
+    """Compute line items and every money component (discounts, coupon, rewards, shipping, fees).
+    Discounts do NOT stack: the bigger of coupon vs bulk/volume discount applies."""
+    items, subtotal, volume_discount = await build_order_items(body.items)
+    coupon, coupon_discount = await _resolve_coupon(body.coupon_code, subtotal)
+    if coupon and coupon_discount > volume_discount:
+        discount_amount = 0.0
+        for it in items:
+            it.discount_percent = 0.0
+    else:
+        coupon, coupon_discount = None, 0.0
+        discount_amount = volume_discount
     merch_total = round(subtotal - discount_amount, 2)
-    coupon, coupon_discount = await _resolve_coupon(body.coupon_code, merch_total)
     after_coupon = round(merch_total - coupon_discount, 2)
     rewards_discount, points_used = await _resolve_rewards(user, body.redeem_points, after_coupon)
     shipping = await shipping_for(merch_total)

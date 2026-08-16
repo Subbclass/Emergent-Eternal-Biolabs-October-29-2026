@@ -69,6 +69,8 @@ async def notify_stock_alerts(product_id: str, base_url: str = "") -> None:
 
 
 # ---------- Reviews ----------
+REVIEW_POINTS = 20
+
 async def recompute_rating(product_id: str) -> None:
     reviews = await db.reviews.find({"product_id": product_id}, {"_id": 0, "rating": 1}).to_list(1000)
     count = len(reviews)
@@ -80,29 +82,52 @@ async def list_reviews(product_id: str):
     docs = await db.reviews.find({"product_id": product_id}, {"_id": 0}).sort("created_at", -1).to_list(500)
     return [Review(**d) for d in docs]
 
-@router.post("/products/{product_id}/reviews", response_model=Review)
+async def _has_completed_purchase(user_id: str, product_id: str) -> bool:
+    return bool(await db.orders.find_one({
+        "user_id": user_id,
+        "items.product_id": product_id,
+        "status": "completed",
+    }))
+
+
+@router.get("/products/{product_id}/reviews/eligibility")
+async def review_eligibility(product_id: str, user: User = Depends(get_current_user)) -> dict:
+    eligible = await _has_completed_purchase(user.user_id, product_id)
+    awarded = bool(await db.review_points_awarded.find_one(
+        {"user_id": user.user_id, "product_id": product_id}))
+    return {"eligible": eligible, "points_awarded": awarded, "points_value": REVIEW_POINTS}
+
+
+@router.post("/products/{product_id}/reviews")
 async def create_review(product_id: str, body: ReviewCreate, user: User = Depends(get_current_user)):
     if body.rating < 1 or body.rating > 5:
         raise HTTPException(status_code=400, detail="Rating must be between 1 and 5")
     product = await db.products.find_one({"id": product_id}, {"_id": 0})
     if not product:
         raise HTTPException(status_code=404, detail="Product not found")
-    # Verified purchase = user has an order (verified or later) containing this product
-    verified = bool(await db.orders.find_one({
-        "user_id": user.user_id,
-        "items.product_id": product_id,
-        "status": {"$in": ["verified", "shipped", "completed"]},
-    }))
+    if not await _has_completed_purchase(user.user_id, product_id):
+        raise HTTPException(status_code=403,
+                            detail="You can only review products from a completed order.")
     review = Review(
         id=str(uuid.uuid4()), product_id=product_id, user_id=user.user_id,
         user_name=user.name, rating=body.rating, comment=body.comment.strip()[:1000],
-        verified_purchase=verified, created_at=datetime.now(timezone.utc).isoformat(),
+        verified_purchase=True, created_at=datetime.now(timezone.utc).isoformat(),
     )
     # One review per user per product: replace existing
     await db.reviews.delete_many({"product_id": product_id, "user_id": user.user_id})
     await db.reviews.insert_one(review.model_dump())
     await recompute_rating(product_id)
-    return review
+    # Award review points once per user per product
+    points_awarded = 0
+    already = await db.review_points_awarded.find_one(
+        {"user_id": user.user_id, "product_id": product_id})
+    if not already:
+        await db.review_points_awarded.insert_one({
+            "user_id": user.user_id, "product_id": product_id,
+            "points": REVIEW_POINTS, "awarded_at": datetime.now(timezone.utc).isoformat()})
+        await db.users.update_one({"user_id": user.user_id}, {"$inc": {"points": REVIEW_POINTS}})
+        points_awarded = REVIEW_POINTS
+    return {**review.model_dump(), "points_awarded": points_awarded}
 
 @router.delete("/products/{product_id}/reviews/{review_id}")
 async def delete_review(product_id: str, review_id: str, su: User = Depends(require_super_admin)) -> dict:
