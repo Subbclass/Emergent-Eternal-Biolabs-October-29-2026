@@ -214,6 +214,7 @@ class CouponCreate(BaseModel):
     discount_value: float
     max_uses: Optional[int] = None
     expires_at: Optional[str] = None
+    once_per_user: bool = False
 
 class Coupon(BaseModel):
     id: str
@@ -222,6 +223,7 @@ class Coupon(BaseModel):
     discount_value: float
     max_uses: Optional[int] = None
     expires_at: Optional[str] = None
+    once_per_user: bool = False
     uses_count: int = 0
     created_at: str
     created_by: str = ""

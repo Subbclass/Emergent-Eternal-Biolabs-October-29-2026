@@ -1,4 +1,4 @@
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useEffect, useState, useCallback } from "react";
 import { toast } from "sonner";
 import { Construction } from "lucide-react";
@@ -17,6 +17,7 @@ import { AdminCoupons } from "./AdminCoupons";
 import { AdminBundles } from "./AdminBundles";
 import { AdminActivity } from "./AdminActivity";
 import { AdminInbox } from "./AdminInbox";
+import { AdminBulletin } from "./AdminBulletin";
 import { Seo } from "../../components/Seo";
 
 function SiteModeToggle() {
@@ -74,6 +75,8 @@ function SiteModeToggle() {
 export default function AdminPage() {
   const { user, loading } = useAuth();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = searchParams.get("tab") || "orders";
   const [inboxCount, setInboxCount] = useState(0);
 
   const refreshInboxCount = useCallback(() => {
@@ -109,7 +112,7 @@ export default function AdminPage() {
 
       <SiteModeToggle />
 
-      <Tabs defaultValue="orders">
+      <Tabs value={activeTab} onValueChange={(v) => setSearchParams({ tab: v })}>
         <TabsList className="mb-8">
           <TabsTrigger value="orders" data-testid="admin-tab-orders">Orders</TabsTrigger>
           <TabsTrigger value="inbox" data-testid="admin-tab-inbox">
@@ -130,6 +133,7 @@ export default function AdminPage() {
           <TabsTrigger value="bundles" data-testid="admin-tab-bundles">Bundles</TabsTrigger>
           <TabsTrigger value="labresults" data-testid="admin-tab-labresults">Lab Results</TabsTrigger>
           <TabsTrigger value="labels" data-testid="admin-tab-labels">Labels</TabsTrigger>
+          <TabsTrigger value="bulletin" data-testid="admin-tab-bulletin">Bulletin</TabsTrigger>
           <TabsTrigger value="settings" data-testid="admin-tab-settings">Settings</TabsTrigger>
           {user.is_super_admin && (
             <TabsTrigger value="activity" data-testid="admin-tab-activity">Activity</TabsTrigger>
@@ -144,6 +148,7 @@ export default function AdminPage() {
         <TabsContent value="bundles"><AdminBundles /></TabsContent>
         <TabsContent value="labresults"><AdminLabResults /></TabsContent>
         <TabsContent value="labels"><AdminLabels /></TabsContent>
+        <TabsContent value="bulletin"><AdminBulletin /></TabsContent>
         <TabsContent value="settings"><AdminSettings /></TabsContent>
         {user.is_super_admin && (
           <TabsContent value="activity"><AdminActivity /></TabsContent>

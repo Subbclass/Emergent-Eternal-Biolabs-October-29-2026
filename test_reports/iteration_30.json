@@ -1,0 +1,37 @@
+{
+  "summary": "Iteration 30 E2E for the big feature batch (Research Bulletin, Review Rewards, No-Discount-Stacking, Coupon Order Jump-Link, Split Print Buttons, Once-Per-User Coupons, URL-driven Admin Tabs). All 11 requested items PASS end-to-end. Frontend flows validated via Playwright against the public preview URL; supporting backend verifications done via direct API + Mongo. Turnstile left ACTIVE — no orders were placed.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "verified_flows": [
+    "Homepage: [data-testid=research-bulletin-section] renders 2 bulletin cards; each has [data-testid=bulletin-card-link-*] with target=_blank + real NEJM/PMC hrefs. Section HIDES while searching (product-search-input=Retatrutide) and re-appears when cleared.",
+    "Admin URL-driven tabs: /admin?tab=bulletin opens Bulletin tab directly (admin-bulletin-section visible). Clicking admin-tab-coupons updates URL to /admin?tab=coupons.",
+    "Admin Bulletin: 7 draft posts render with approve/reject/edit/delete + generate button (NOT clicked). Approve/reject flow verified via API — /api/bulletin count goes 2→3→2 (draft state restored).",
+    "Coupons create form: coupon-form-once-per-user checkbox creates coupon with once_per_user=true and [data-testid=coupon-once-badge-TESTONCE29] '1 / customer' visible in Uses column.",
+    "Coupons edit: pencil re-opens form with once_per_user checkbox pre-checked; toggling off + save removes the badge.",
+    "Coupon row expansion + order jump-link: coupon-row-TESTONCE29 click expands; coupon-order-row-SP-TRACK1 click navigates to /admin?tab=orders&q=SP-TRACK1 and admin-order-search-input is pre-filled 'SP-TRACK1'.",
+    "Backend once_per_user: with SP-TRACK1 tagged coupon_code=TESTONCE29 and status=shipped, POST /api/coupons/validate → 400 'You have already used this coupon'. After flipping order to cancelled, same call → 200 valid. Restored to shipped.",
+    "Product review gating (frontend): buyer on Tirzepatide (no completed order) → [data-testid=review-gated-message] shown, no incentive badge. On Retatrutide 10mg with seeded completed order → [data-testid=review-points-incentive] 'Earn 20 reward points for your review' shown, no gated message.",
+    "Backend review gating: GET /api/products/{unpurchased}/reviews/eligibility → eligible=false; GET on purchased → eligible=true. POST review on unpurchased → 403 'completed order'. POST first review on purchased → 200 verified_purchase=true, buyer points 500→520 (+20). Re-review → 200, points stay at 520 (0 awarded).",
+    "Checkout non-stacking: cart with 10× Retatrutide ($1000 subtotal, bulk -$120 = 12% tier). Applying TESTFIX1 ($1 fixed) → coupon-not-applied-note visible amber 'Not applied — your bulk discount (−$120.00) is bigger. Discounts don''t stack; the larger one applies.'; totals still show Bulk -$120, Total $880 (coupon amount NOT subtracted). Applying TEST50PCT (50%) → coupon-replaces-bulk-note visible 'Coupon replaces your bulk discount (−$120.00) — discounts don''t stack.'; Bulk row REMOVED from summary; Coupon (TEST50PCT) row shows −$500.00; Total $500.00 CAD.",
+    "Admin Orders print buttons: for SP-TRACK1 both [data-testid=print-label-button-SP-TRACK1] and [data-testid=print-slip-button-SP-TRACK1] render. Clicking print-label triggered no JS error (popup blocked by automation as expected).",
+    "Regression: Product detail page, admin coupons/orders/bulletin tabs all load without console errors (401s in console are harmless — from access-gate probe before cookies loaded)."
+  ],
+  "test_report_links": ["/app/backend/tests/test_iteration19_coupons.py", "/app/backend/tests/test_iteration15_features.py"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Non-stacking math in /app/frontend/src/pages/Checkout.js lines 78-86 is clean: couponRaw computed independently, couponWins = couponRaw > discountAmount, then bulk vs coupon are mutually zeroed. Backend /api/orders/_price_order mirrors identical logic (routes/orders.py L194-203) — parity verified.",
+    "Once-per-user backend check (routes/store.py check_coupon_user_limit + /api/coupons/validate) correctly excludes cancelled orders — verified by toggling SP-TRACK1 status live.",
+    "Review points idempotency: db.review_points_awarded marker per (user_id, product_id) prevents double-award on re-review — confirmed live (points 500→520 on first, stayed 520 on re-review).",
+    "Bulletin admin approve/reject endpoints properly set published_at + approved_by, and /api/bulletin filters status=published — publish/unpublish reflected immediately in public feed.",
+    "URL-driven admin tabs (AdminPage.js) correctly parse ?tab and ?q; deep-linking to /admin?tab=orders&q=SP-TRACK1 both selects the tab AND pre-fills the search box — solid integration.",
+    "NO code changes needed this iteration; all frontend and backend behavior matches the spec."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (7/7 direct API checks: bulletin publish, bulletin unpublish, review gating 403, review success +20, re-review +0, once_per_user 400 while active order, once_per_user 200 after cancel)", "frontend": "100% (11/11 flows above)"},
+  "test_credentials": "general_test_session_token_001 (admin), buyer_test_session_token_001 (buyer, points 500 restored).",
+  "seed_data_creation": "Temporary and fully cleaned up: (1) Completed order TEST-REVIEW-ORDER-001 for buyer with Retatrutide 10mg [DELETED]. (2) Tagged SP-TRACK1 with coupon_code=TESTONCE29 [UNTAGGED, status restored to shipped]. (3) Created 3 test coupons TESTONCE29 / TESTFIX1 / TEST50PCT [ALL DELETED via /api/admin/coupons]. (4) 2 TEST_review_iter30 reviews on Retatrutide + review_points_awarded marker [DELETED]. (5) Buyer points restored 520→500. (6) Bulletin draft 2a69a7c4 briefly approved+rejected and set back to 'draft' [RESTORED]. Final state: 7 draft / 2 published bulletin posts, 0 test coupons, 0 test reviews, buyer.points=500 — matches pre-test state.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Iteration 30 fully green — no fixes needed. All feature-batch items (Research Bulletin homepage+admin, review gating with +20 points + verified-purchase, non-stacking coupon vs bulk, coupon→order jump-link, print-label + print-slip buttons, once-per-user coupons, URL-driven admin tabs) work end-to-end. Turnstile ACTIVE throughout — checkout summary math verified without placing orders. Seed order SP-TRACK1 status=shipped restored. Pytest suites (test_iteration15_features.py, test_iteration19_coupons.py) remain untouched. Preview URL: https://reconstitute-calc.preview.emergentagent.com.",
+  "rca of the issue": "N/A — no bugs discovered."
+}

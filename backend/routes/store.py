@@ -114,9 +114,20 @@ async def claim_coupon_use(coupon: dict) -> None:
         raise HTTPException(status_code=400, detail="This coupon has been fully redeemed")
 
 
+async def check_coupon_user_limit(coupon: dict, user_id: str) -> None:
+    """Reject reuse when the coupon is limited to one use per customer."""
+    if not coupon.get("once_per_user"):
+        return
+    used = await db.orders.find_one({"user_id": user_id, "coupon_code": coupon["code"],
+                                     "status": {"$ne": "cancelled"}})
+    if used:
+        raise HTTPException(status_code=400, detail="You have already used this coupon")
+
+
 @router.post("/coupons/validate")
 async def validate_coupon(body: CouponValidateIn, user: User = Depends(get_current_user)) -> dict:
     c = await get_active_coupon(body.code)
+    await check_coupon_user_limit(c, user.user_id)
     return {"valid": True, "code": c["code"], "discount_type": c["discount_type"],
             "discount_value": c["discount_value"]}
 
@@ -147,7 +158,7 @@ async def create_coupon(body: CouponCreate, admin: User = Depends(require_admin)
     coupon = Coupon(
         id=str(uuid.uuid4()), code=code,
         discount_type=body.discount_type, discount_value=body.discount_value,
-        max_uses=body.max_uses,
+        max_uses=body.max_uses, once_per_user=body.once_per_user,
         expires_at=_parse_expiry(body.expires_at).isoformat() if body.expires_at else None,
         uses_count=0, created_at=datetime.now(timezone.utc).isoformat(), created_by=admin.email)
     await db.coupons.insert_one(coupon.model_dump())
@@ -165,7 +176,8 @@ async def update_coupon(coupon_id: str, body: CouponCreate, admin: User = Depend
     unchanged_expiry = new_expiry == existing.get("expires_at")
     _validate_coupon_terms(body.model_copy(update={"expires_at": None}) if unchanged_expiry else body)
     changes = {"discount_type": body.discount_type, "discount_value": body.discount_value,
-               "max_uses": body.max_uses, "expires_at": new_expiry}
+               "max_uses": body.max_uses, "expires_at": new_expiry,
+               "once_per_user": body.once_per_user}
     await db.coupons.update_one({"id": coupon_id}, {"$set": changes})
     desc = f"{body.discount_value}% off" if body.discount_type == "percent" else f"${body.discount_value} off"
     await log_admin_action(admin, "Updated coupon", existing["code"], desc)

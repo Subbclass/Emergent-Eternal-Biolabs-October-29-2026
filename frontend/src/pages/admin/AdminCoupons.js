@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Ticket, Plus, Trash2, RefreshCw, Pencil } from "lucide-react";
 import api from "../../lib/api";
@@ -15,7 +16,7 @@ const STATUS_STYLES = {
   expired: "bg-[#FBEAEA] text-[#B42318] border-[#B42318]/30",
 };
 
-const EMPTY_FORM = { code: "", discount_type: "percent", discount_value: "", max_uses: "", expires_at: "" };
+const EMPTY_FORM = { code: "", discount_type: "percent", discount_value: "", max_uses: "", expires_at: "", once_per_user: false };
 
 const toLocalInput = (iso) => {
   if (!iso) return "";
@@ -47,6 +48,7 @@ function CouponForm({ editing, onSaved, onCancelEdit, formRef }) {
         discount_value: String(editing.discount_value),
         max_uses: editing.max_uses ? String(editing.max_uses) : "",
         expires_at: toLocalInput(editing.expires_at),
+        once_per_user: !!editing.once_per_user,
       });
     } else {
       setForm(EMPTY_FORM);
@@ -66,6 +68,7 @@ function CouponForm({ editing, onSaved, onCancelEdit, formRef }) {
       discount_value: value,
       max_uses: form.max_uses ? parseInt(form.max_uses, 10) : null,
       expires_at: form.expires_at ? new Date(form.expires_at).toISOString() : null,
+      once_per_user: form.once_per_user,
     };
     try {
       if (editing) {
@@ -129,12 +132,24 @@ function CouponForm({ editing, onSaved, onCancelEdit, formRef }) {
           {saving ? "Saving…" : editing ? "Save Changes" : "Create Coupon"}
         </Button>
       </div>
+      <label className="mt-4 flex items-center gap-2.5 cursor-pointer w-fit">
+        <input
+          type="checkbox"
+          data-testid="coupon-form-once-per-user"
+          checked={form.once_per_user}
+          onChange={(e) => setForm((f) => ({ ...f, once_per_user: e.target.checked }))}
+          className="accent-[#8C7B6B] w-4 h-4"
+        />
+        <span className="text-sm text-[#1A1A1A]">Limit to one use per customer</span>
+        <span className="text-xs text-[#6E675F]">— each account can redeem this code only once</span>
+      </label>
     </div>
   );
 }
 
 function CouponOrders({ coupon }) {
   const [orders, setOrders] = useState(null);
+  const navigate = useNavigate();
 
   useEffect(() => {
     api.get(`/admin/coupons/${coupon.id}/orders`)
@@ -162,14 +177,21 @@ function CouponOrders({ coupon }) {
       </p>
       <div className="space-y-1.5">
         {orders.map((o) => (
-          <div key={o.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs bg-white border border-[#DDD7CF] rounded-md px-3 py-2" data-testid={`coupon-order-row-${o.order_number}`}>
-            <span className="font-mono font-semibold text-[#1A1A1A]">{o.order_number}</span>
+          <button
+            type="button"
+            key={o.id}
+            onClick={() => navigate(`/admin?tab=orders&q=${encodeURIComponent(o.order_number)}`)}
+            title={`Open ${o.order_number} in Orders`}
+            className="w-full flex flex-wrap items-center gap-x-4 gap-y-1 text-xs bg-white border border-[#DDD7CF] rounded-md px-3 py-2 text-left cursor-pointer hover:border-[#8C7B6B] transition-colors"
+            data-testid={`coupon-order-row-${o.order_number}`}
+          >
+            <span className="font-mono font-semibold text-[#8C7B6B] underline underline-offset-2">{o.order_number}</span>
             <span className="text-[#6E675F]">{o.customer_name || o.email}</span>
             <span className="text-[#6E675F]">{new Date(o.created_at).toLocaleDateString("en-CA", { dateStyle: "medium" })}</span>
             <StatusBadge status={o.status} />
             <span className="ml-auto text-[#B42318]">−{money(o.coupon_discount)}</span>
             <span className="font-medium text-[#1A1A1A]">{money(o.total)}</span>
-          </div>
+          </button>
         ))}
       </div>
     </div>
@@ -303,6 +325,9 @@ export const AdminCoupons = () => {
                   </TableCell>
                   <TableCell className="text-right" data-testid={`coupon-uses-${c.code}`}>
                     {c.uses_count}{c.max_uses ? ` / ${c.max_uses}` : " / ∞"}
+                    {c.once_per_user && (
+                      <span className="block text-[10px] text-[#8A6D2F] font-semibold" data-testid={`coupon-once-badge-${c.code}`}>1 / customer</span>
+                    )}
                   </TableCell>
                   <TableCell className="text-sm text-[#6E675F]">
                     {c.expires_at ? new Date(c.expires_at).toLocaleString("en-CA", { dateStyle: "medium", timeStyle: "short" }) : "Never"}

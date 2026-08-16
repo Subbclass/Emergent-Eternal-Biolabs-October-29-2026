@@ -295,7 +295,7 @@ def _coupon_by_id(admin_h: dict, cid: str) -> dict:
 
 @requires_turnstile_off
 class TestCouponOrders:
-    def test_percent_coupon_applied_after_volume_discount(self, admin_h: dict, buyer_h: dict) -> None:
+    def test_percent_coupon_wins_over_no_volume_discount(self, admin_h: dict, buyer_h: dict) -> None:
         code = _rand("TESTPCT")
         # 10% off
         r = requests.post(f"{BASE_URL}/api/admin/coupons", headers=admin_h,
@@ -314,15 +314,16 @@ class TestCouponOrders:
         o = rr.json()
         _register_order(o["id"])
 
-        subtotal = prod["price"] * qty
-        merch = round(subtotal - o["discount_amount"], 2)
-        expected_coupon = round(merch * 0.10, 2)
+        subtotal = round(prod["price"] * qty, 2)
+        # No stacking: when the coupon wins, the bulk discount is dropped entirely
         assert o["coupon_code"] == code
+        assert o["discount_amount"] == 0.0, "bulk discount must be dropped when coupon wins"
+        expected_coupon = round(subtotal * 0.10, 2)
         assert o["coupon_discount"] == expected_coupon
-        expected_total = round(merch - expected_coupon - o["rewards_discount"] + o["shipping_fee"], 2)
+        expected_total = round(subtotal - expected_coupon - o["rewards_discount"] + o["shipping_fee"], 2)
         assert o["total"] == expected_total, f"total {o['total']} != expected {expected_total}"
 
-    def test_fixed_coupon_capped_at_merch_total(self, admin_h: dict, buyer_h: dict) -> None:
+    def test_fixed_coupon_capped_at_subtotal(self, admin_h: dict, buyer_h: dict) -> None:
         time.sleep(32)  # respect per-user cooldown
         # Coupon larger than order total to test cap
         code = _rand("TESTBIG")
@@ -341,8 +342,9 @@ class TestCouponOrders:
         o = rr.json()
         _register_order(o["id"])
 
-        merch = round(prod["price"] - o["discount_amount"], 2)
-        assert o["coupon_discount"] == merch, f"coupon_discount {o['coupon_discount']} != merch {merch}"
+        # Coupon wins (bulk dropped): capped at the full subtotal
+        assert o["discount_amount"] == 0.0
+        assert o["coupon_discount"] == round(prod["price"], 2)
         # Merch fully covered; total = shipping only (rewards=0 since after_coupon=0)
         assert o["total"] == round(o["shipping_fee"], 2)
 
@@ -398,6 +400,117 @@ class TestCouponOrders:
         # rewards_discount must be <= after_coupon (never exceed)
         assert o["rewards_discount"] <= after_coupon + 0.005, \
             f"rewards_discount {o['rewards_discount']} > after_coupon {after_coupon}"
+
+
+# ---------- Once-per-user coupon limit (no order placement needed) ----------
+
+class TestOncePerUserCoupon:
+    def test_validate_blocks_second_use(self, admin_h: dict, buyer_h: dict) -> None:
+        from pymongo import MongoClient
+        db = MongoClient(_env["MONGO_URL"])[_env["DB_NAME"]]
+        code = _rand("TESTONCEPU")
+        r = requests.post(f"{BASE_URL}/api/admin/coupons", headers=admin_h,
+                          json={"code": code, "discount_type": "percent",
+                                "discount_value": 10, "once_per_user": True}, timeout=10)
+        assert r.status_code == 200, r.text
+        assert r.json()["once_per_user"] is True
+        _register_coupon(r.json()["id"])
+
+        # First validate passes (no prior use)
+        v1 = requests.post(f"{BASE_URL}/api/coupons/validate", headers=buyer_h,
+                           json={"code": code}, timeout=10)
+        assert v1.status_code == 200, v1.text
+
+        # Simulate a prior order that used the coupon
+        oid = f"TEST_oncepu_{uuid.uuid4().hex[:8]}"
+        db.orders.insert_one({"id": oid, "order_number": f"SP-OPU{uuid.uuid4().hex[:4].upper()}",
+                              "user_id": "test-buyer-001", "email": "buyer.tester@example.com",
+                              "items": [], "subtotal": 10.0, "total": 10.0, "status": "pending",
+                              "coupon_code": code, "coupon_discount": 1.0,
+                              "created_at": "2026-01-01T00:00:00+00:00"})
+        try:
+            v2 = requests.post(f"{BASE_URL}/api/coupons/validate", headers=buyer_h,
+                               json={"code": code}, timeout=10)
+            assert v2.status_code == 400
+            assert "already used" in v2.json().get("detail", "").lower()
+            # Cancelled orders free the coupon again
+            db.orders.update_one({"id": oid}, {"$set": {"status": "cancelled"}})
+            v3 = requests.post(f"{BASE_URL}/api/coupons/validate", headers=buyer_h,
+                               json={"code": code}, timeout=10)
+            assert v3.status_code == 200
+        finally:
+            db.orders.delete_one({"id": oid})
+
+    def test_toggle_editable_on_existing_coupon(self, admin_h: dict) -> None:
+        code = _rand("TESTOPUED")
+        r = requests.post(f"{BASE_URL}/api/admin/coupons", headers=admin_h,
+                          json={"code": code, "discount_type": "fixed", "discount_value": 5}, timeout=10)
+        cid = r.json()["id"]
+        _register_coupon(cid)
+        assert r.json()["once_per_user"] is False
+        r2 = requests.put(f"{BASE_URL}/api/admin/coupons/{cid}", headers=admin_h,
+                          json={"discount_type": "fixed", "discount_value": 5,
+                                "once_per_user": True}, timeout=10)
+        assert r2.status_code == 200, r2.text
+        assert r2.json()["once_per_user"] is True
+
+
+# ---------- No discount stacking: bigger of coupon vs bulk wins ----------
+
+@requires_turnstile_off
+class TestNoDiscountStacking:
+    def test_bulk_bigger_drops_coupon_and_preserves_use(self, admin_h: dict, buyer_h: dict) -> None:
+        """Volume discount beats a tiny coupon → coupon is NOT consumed or recorded."""
+        time.sleep(32)
+        code = _rand("TESTTINY")
+        r = requests.post(f"{BASE_URL}/api/admin/coupons", headers=admin_h,
+                          json={"code": code, "discount_type": "fixed",
+                                "discount_value": 0.5}, timeout=10)
+        cid = r.json()["id"]
+        _register_coupon(cid)
+
+        prod = _pick_product()
+        qty = 10  # default tiers give 12% at 10+
+        payload = {"items": [{"product_id": prod["id"], "quantity": qty}],
+                   "shipping_address": _base_shipping(),
+                   "coupon_code": code, "elapsed_ms": 5000}
+        rr = post_order_with_retry(f"{BASE_URL}/api/orders", payload,
+                                    headers=buyer_h, timeout=20)
+        assert rr.status_code == 200, rr.text
+        o = rr.json()
+        _register_order(o["id"])
+
+        assert o["discount_amount"] > 0.5, "bulk discount should apply and beat the tiny coupon"
+        assert o["coupon_code"] is None, "losing coupon must not be recorded on the order"
+        assert o["coupon_discount"] == 0.0
+        # Coupon must not be consumed
+        assert _coupon_by_id(admin_h, cid)["uses_count"] == 0
+
+    def test_coupon_bigger_drops_bulk(self, admin_h: dict, buyer_h: dict) -> None:
+        """A 50% coupon beats the volume discount → bulk dropped, line discount_percent zeroed."""
+        time.sleep(32)
+        code = _rand("TESTHALF")
+        r = requests.post(f"{BASE_URL}/api/admin/coupons", headers=admin_h,
+                          json={"code": code, "discount_type": "percent",
+                                "discount_value": 50}, timeout=10)
+        _register_coupon(r.json()["id"])
+
+        prod = _pick_product()
+        qty = 10
+        payload = {"items": [{"product_id": prod["id"], "quantity": qty}],
+                   "shipping_address": _base_shipping(),
+                   "coupon_code": code, "elapsed_ms": 5000}
+        rr = post_order_with_retry(f"{BASE_URL}/api/orders", payload,
+                                    headers=buyer_h, timeout=20)
+        assert rr.status_code == 200, rr.text
+        o = rr.json()
+        _register_order(o["id"])
+
+        subtotal = round(prod["price"] * qty, 2)
+        assert o["coupon_code"] == code
+        assert o["discount_amount"] == 0.0
+        assert all(it["discount_percent"] == 0.0 for it in o["items"])
+        assert o["coupon_discount"] == round(subtotal * 0.5, 2)
 
 
 # ---------- max_uses lifecycle: unused -> live/expired -> rejected ----------

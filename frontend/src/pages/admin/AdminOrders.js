@@ -1,10 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from "react";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { CheckCircle2, Truck, XCircle, PackageCheck, Pencil, Printer, Search, Trash2, Camera } from "lucide-react";
+import { CheckCircle2, Truck, XCircle, PackageCheck, Pencil, Printer, Search, Trash2, Camera, FileText } from "lucide-react";
 import api from "../../lib/api";
 import { useAuth } from "../../context/AuthContext";
 import { Checkbox } from "../../components/ui/checkbox";
-import { printShippingDocs } from "../../lib/printDocs";
+import { printShippingLabel, printPackingSlip } from "../../lib/printDocs";
 import { StatusBadge } from "../../components/StatusBadge";
 import { OrderNotesButton } from "./OrderNotes";
 import { SortableHead } from "../../components/SortableHead";
@@ -30,8 +31,10 @@ export const AdminOrders = () => {
   const scanFileRef = useRef(null);
   const [printPromptOrder, setPrintPromptOrder] = useState(null);
   const [shipFrom, setShipFrom] = useState("");
-  const [search, setSearch] = useState("");
-  const [q, setQ] = useState("");
+  const [searchParams] = useSearchParams();
+  const initialQ = searchParams.get("q") || "";
+  const [search, setSearch] = useState(initialQ);
+  const [q, setQ] = useState(initialQ);
   const [sort, setSort] = useState("date_desc");
   const [selected, setSelected] = useState(new Set());
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -343,9 +346,14 @@ export const AdminOrders = () => {
                         </>
                       )}
                       {["verified", "shipped", "completed"].includes(o.status) && (
-                        <Button size="sm" variant="outline" data-testid={`print-docs-button-${o.order_number}`} onClick={() => printShippingDocs(o, shipFrom)} title="Print shipping label & packing slip">
-                          <Printer className="w-4 h-4" />
-                        </Button>
+                        <>
+                          <Button size="sm" variant="outline" data-testid={`print-label-button-${o.order_number}`} onClick={() => printShippingLabel(o, shipFrom)} title="Print shipping label (57×32mm)">
+                            <Printer className="w-4 h-4" />
+                          </Button>
+                          <Button size="sm" variant="outline" data-testid={`print-slip-button-${o.order_number}`} onClick={() => printPackingSlip(o)} title="Print packing slip">
+                            <FileText className="w-4 h-4" />
+                          </Button>
+                        </>
                       )}
                       {o.status === "verified" && (
                         <Button size="sm" variant="outline" data-testid={`admin-ship-order-button-${o.order_number}`} onClick={() => openShipDialog(o)}>
@@ -376,17 +384,24 @@ export const AdminOrders = () => {
           <DialogHeader>
             <DialogTitle className="font-display uppercase tracking-wide">Order Verified</DialogTitle>
             <DialogDescription>
-              Do you want to print the shipping label and packing slip for {printPromptOrder?.order_number}?
+              Print the shipping label (57×32mm) or packing slip for {printPromptOrder?.order_number}?
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" data-testid="print-prompt-no" onClick={() => setPrintPromptOrder(null)}>No</Button>
             <Button
-              data-testid="print-prompt-yes"
-              onClick={() => { printShippingDocs(printPromptOrder, shipFrom); setPrintPromptOrder(null); }}
+              variant="outline"
+              data-testid="print-prompt-slip"
+              onClick={() => printPackingSlip(printPromptOrder)}
+            >
+              <FileText className="w-4 h-4 mr-1" /> Packing Slip
+            </Button>
+            <Button
+              data-testid="print-prompt-label"
+              onClick={() => printShippingLabel(printPromptOrder, shipFrom)}
               className="bg-[#8C7B6B] text-white hover:bg-[#75665A]"
             >
-              <Printer className="w-4 h-4 mr-1" /> Yes, Print
+              <Printer className="w-4 h-4 mr-1" /> Shipping Label
             </Button>
           </DialogFooter>
         </DialogContent>

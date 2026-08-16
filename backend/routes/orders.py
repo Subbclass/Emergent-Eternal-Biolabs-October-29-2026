@@ -17,7 +17,7 @@ from deps import get_current_user, require_admin, require_super_admin, log_admin
 from models import (User, Order, OrderCreate, OrderItem, OrderItemIn, ShippingAddress,
                     StatusUpdate, TrackingUpdate, BulkDeleteOrders, PaymentCheckoutIn,
                     CartSyncIn, OrderNoteIn)
-from routes.store import get_active_coupon, coupon_discount_for, claim_coupon_use, _bundle_view
+from routes.store import get_active_coupon, coupon_discount_for, claim_coupon_use, check_coupon_user_limit, _bundle_view
 from routes.catalog import notify_stock_alerts
 from emails import send_order_email, send_low_stock_email, send_review_reminder_email
 
@@ -155,11 +155,12 @@ def validate_shipping_address(sa: ShippingAddress) -> ShippingAddress:
     return sa
 
 
-async def _resolve_coupon(coupon_code: Optional[str], merch_total: float) -> tuple[Optional[dict], float]:
+async def _resolve_coupon(coupon_code: Optional[str], merch_total: float, user: User) -> tuple[Optional[dict], float]:
     """Validate an optional coupon code and compute its discount against the merch total."""
     if not coupon_code or not coupon_code.strip():
         return None, 0.0
     coupon = await get_active_coupon(coupon_code)
+    await check_coupon_user_limit(coupon, user.user_id)
     return coupon, coupon_discount_for(coupon, merch_total)
 
 
@@ -192,7 +193,7 @@ async def _price_order(body: OrderCreate, user: User) -> dict:
     """Compute line items and every money component (discounts, coupon, rewards, shipping, fees).
     Discounts do NOT stack: the bigger of coupon vs bulk/volume discount applies."""
     items, subtotal, volume_discount = await build_order_items(body.items)
-    coupon, coupon_discount = await _resolve_coupon(body.coupon_code, subtotal)
+    coupon, coupon_discount = await _resolve_coupon(body.coupon_code, subtotal, user)
     if coupon and coupon_discount > volume_discount:
         discount_amount = 0.0
         for it in items:

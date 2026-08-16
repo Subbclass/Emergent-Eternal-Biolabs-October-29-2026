@@ -52,7 +52,7 @@ function PaymentMethodPicker({ value, onChange, feePercent, feeFixed }) {
 
 export default function Checkout() {
   const { user, loading: authLoading } = useAuth();
-  const { items, subtotal, discountAmount, merchTotal, shipping, total, clearCart } = useCart();
+  const { items, subtotal, discountAmount, shipping, freeShipThreshold, clearCart } = useCart();
   const [settings, setSettings] = useState(null);
   const [placing, setPlacing] = useState(false);
   const [captchaToken, setCaptchaToken] = useState(null);
@@ -74,17 +74,23 @@ export default function Checkout() {
     if (user?.name) setAddress((a) => (a.name ? a : { ...a, name: user.name }));
   }, [user]);
 
-  const couponDiscount = coupon
+  // Discounts don't stack: the bigger of coupon vs bulk discount applies
+  const couponRaw = coupon
     ? +(coupon.discount_type === "percent"
-        ? (merchTotal * coupon.discount_value) / 100
-        : Math.min(coupon.discount_value, merchTotal)).toFixed(2)
+        ? (subtotal * coupon.discount_value) / 100
+        : Math.min(coupon.discount_value, subtotal)).toFixed(2)
     : 0;
-  const afterCoupon = +(merchTotal - couponDiscount).toFixed(2);
+  const couponWins = !!coupon && couponRaw > discountAmount;
+  const bulkApplied = couponWins ? 0 : discountAmount;
+  const couponDiscount = couponWins ? couponRaw : 0;
+  const afterDiscounts = +(subtotal - bulkApplied - couponDiscount).toFixed(2);
+  const shipBase = +(subtotal - bulkApplied).toFixed(2);
+  const shippingDue = shipping > 0 && shipBase >= freeShipThreshold ? 0 : shipping;
   const redeemRate = settings?.rewards_redeem_rate || 100;
   const rewardsAvailable = !!settings?.rewards_enabled && (user?.points || 0) > 0;
-  const rewardsValue = rewardsAvailable ? +Math.min(user.points / redeemRate, afterCoupon).toFixed(2) : 0;
+  const rewardsValue = rewardsAvailable ? +Math.min(user.points / redeemRate, afterDiscounts).toFixed(2) : 0;
   const rewardsApplied = redeem && rewardsValue > 0 ? rewardsValue : 0;
-  const payTotal = +(total - couponDiscount - rewardsApplied).toFixed(2);
+  const payTotal = +(afterDiscounts - rewardsApplied + shippingDue).toFixed(2);
   const feePercent = settings?.card_fee_percent ?? 2.9;
   const feeFixed = settings?.card_fee_fixed ?? 0.3;
   const cardFee = paymentMethod === "card" ? +((payTotal * feePercent) / 100 + feeFixed).toFixed(2) : 0;
@@ -262,11 +268,12 @@ export default function Checkout() {
 
             <div className="mt-5" data-testid="coupon-box">
               {coupon ? (
-                <div className="flex items-center justify-between bg-[#EAF2EC] border border-[#2D6A4F]/30 rounded-lg px-4 py-3">
+                <>
+                <div className={`flex items-center justify-between rounded-lg px-4 py-3 border ${couponWins ? "bg-[#EAF2EC] border-[#2D6A4F]/30" : "bg-[#FEF3E2] border-[#B45309]/30"}`}>
                   <span className="text-sm text-[#1A1A1A] flex items-center gap-2 min-w-0">
-                    <Ticket className="w-4 h-4 text-[#2D6A4F] shrink-0" />
+                    <Ticket className={`w-4 h-4 shrink-0 ${couponWins ? "text-[#2D6A4F]" : "text-[#B45309]"}`} />
                     <strong data-testid="applied-coupon-code">{coupon.code}</strong>
-                    <span className="text-[#2D6A4F] truncate">
+                    <span className={`truncate ${couponWins ? "text-[#2D6A4F]" : "text-[#B45309]"}`}>
                       ({coupon.discount_type === "percent" ? `${coupon.discount_value}% off` : `$${coupon.discount_value.toFixed(2)} off`})
                     </span>
                   </span>
@@ -274,6 +281,17 @@ export default function Checkout() {
                     <X className="w-4 h-4" />
                   </button>
                 </div>
+                {!couponWins && (
+                  <p className="text-xs text-[#B45309] mt-2" data-testid="coupon-not-applied-note">
+                    Not applied — your bulk discount (−${discountAmount.toFixed(2)}) is bigger. Discounts don't stack; the larger one applies.
+                  </p>
+                )}
+                {couponWins && discountAmount > 0 && (
+                  <p className="text-xs text-[#6E675F] mt-2" data-testid="coupon-replaces-bulk-note">
+                    Coupon replaces your bulk discount (−${discountAmount.toFixed(2)}) — discounts don't stack.
+                  </p>
+                )}
+                </>
               ) : (
                 <div className="flex gap-2">
                   <input
@@ -317,10 +335,10 @@ export default function Checkout() {
                 <span className="text-[#6E675F]">Subtotal</span>
                 <span className="text-[#1A1A1A]" data-testid="checkout-subtotal">${subtotal.toFixed(2)}</span>
               </div>
-              {discountAmount > 0 && (
+              {bulkApplied > 0 && (
                 <div className="flex justify-between text-sm" data-testid="checkout-discount-row">
                   <span className="text-[#2D6A4F] font-medium">Bulk discounts</span>
-                  <span className="text-[#2D6A4F] font-medium" data-testid="checkout-discount-amount">−${discountAmount.toFixed(2)}</span>
+                  <span className="text-[#2D6A4F] font-medium" data-testid="checkout-discount-amount">−${bulkApplied.toFixed(2)}</span>
                 </div>
               )}
               {couponDiscount > 0 && (
@@ -337,8 +355,8 @@ export default function Checkout() {
               )}
               <div className="flex justify-between text-sm" data-testid="checkout-shipping-row">
                 <span className="text-[#6E675F]">Shipping</span>
-                {shipping > 0 ? (
-                  <span className="text-[#1A1A1A]" data-testid="checkout-shipping-amount">${shipping.toFixed(2)}</span>
+                {shippingDue > 0 ? (
+                  <span className="text-[#1A1A1A]" data-testid="checkout-shipping-amount">${shippingDue.toFixed(2)}</span>
                 ) : (
                   <span className="text-[#2D6A4F] font-medium" data-testid="checkout-shipping-amount">FREE</span>
                 )}

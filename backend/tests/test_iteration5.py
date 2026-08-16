@@ -1,12 +1,21 @@
 """Iteration 5 backend tests — Reviews, COA fields, Volume Discounts, Product persistence."""
 import os
+import uuid
+from datetime import datetime, timezone
+
+import pymongo
 import pytest
 import requests
 
 BASE_URL = os.environ.get('REACT_APP_BACKEND_URL', 'https://reconstitute-calc.preview.emergentagent.com').rstrip('/')
 ADMIN_TOKEN = os.environ.get('ADMIN_TEST_TOKEN', 'admin_test_session_token_001')
 BUYER_TOKEN = os.environ.get('BUYER_TEST_TOKEN', 'buyer_test_session_token_001')
+BUYER_USER_ID = "test-buyer-001"
 LAB_PRODUCT_ID = "8eb1ae6b-9519-4c1a-bc23-40ce14b2b10b"
+
+
+def _db():
+    return pymongo.MongoClient(os.environ["MONGO_URL"])[os.environ["DB_NAME"]]
 
 DEFAULT_TIERS = [
     {"min_qty": 3, "percent": 5.0},
@@ -85,36 +94,99 @@ class TestReviews:
         assert r.status_code == 400
 
     @staticmethod
-    def _find_purchased_non_lab_product(buyer: requests.Session, api: requests.Session) -> tuple:
-        """Return (product, expected_verified): a product the buyer purchased (verified+) if any, else any non-lab product."""
+    def _pick_non_lab_product(api: requests.Session) -> dict:
         products = api.get(f"{BASE_URL}/api/products").json()
-        my_orders = buyer.get(f"{BASE_URL}/api/orders/my").json()
-        purchased_ids = {it["product_id"]
-                         for o in my_orders if o.get("status") in ("verified", "shipped", "completed")
-                         for it in o.get("items", [])}
-        for p in products:
-            if p["id"] in purchased_ids and p["id"] != LAB_PRODUCT_ID:
-                return p, True
-        return next(prod for prod in products if prod["id"] != LAB_PRODUCT_ID), False
+        return next(p for p in products if p["id"] != LAB_PRODUCT_ID)
+
+
+def _seed_completed_order(product_id: str) -> str:
+    oid = f"TEST_iter5_{uuid.uuid4().hex[:8]}"
+    _db().orders.insert_one({
+        "id": oid, "order_number": f"SP-T5{uuid.uuid4().hex[:4].upper()}",
+        "user_id": BUYER_USER_ID, "email": "buyer.tester@example.com",
+        "customer_name": "Buyer Tester",
+        "items": [{"product_id": product_id, "name": "Test", "dosage": "", "price": 10.0,
+                   "quantity": 1, "discount_percent": 0.0}],
+        "subtotal": 10.0, "total": 10.0, "status": "completed",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    })
+    return oid
+
+
+def _pick_unpurchased_product(api: requests.Session) -> dict:
+    """A product the buyer has never purchased in a completed order."""
+    products = api.get(f"{BASE_URL}/api/products").json()
+    db = _db()
+    for p in products:
+        if p["id"] == LAB_PRODUCT_ID:
+            continue
+        if not db.orders.find_one({"user_id": BUYER_USER_ID, "items.product_id": p["id"],
+                                   "status": "completed"}):
+            return p
+    pytest.skip("buyer has completed orders for every product")
+
+
+class TestReviewGating:
+    """Reviews require a COMPLETED order containing the product."""
+
+    def test_review_without_completed_order_403(self, buyer: requests.Session, api: requests.Session) -> None:
+        target = _pick_unpurchased_product(api)
+        r = buyer.post(f"{BASE_URL}/api/products/{target['id']}/reviews",
+                       json={"rating": 5, "comment": "TEST_should be blocked"})
+        assert r.status_code == 403
+        assert "completed order" in r.json().get("detail", "").lower()
+
+    def test_eligibility_requires_auth(self, api: requests.Session) -> None:
+        r = api.get(f"{BASE_URL}/api/products/{LAB_PRODUCT_ID}/reviews/eligibility")
+        assert r.status_code == 401
+
+    def test_eligibility_false_then_true_after_completed_order(self, buyer: requests.Session, api: requests.Session) -> None:
+        target = _pick_unpurchased_product(api)
+        r1 = buyer.get(f"{BASE_URL}/api/products/{target['id']}/reviews/eligibility")
+        assert r1.status_code == 200
+        assert r1.json()["eligible"] is False
+        oid = _seed_completed_order(target["id"])
+        try:
+            r2 = buyer.get(f"{BASE_URL}/api/products/{target['id']}/reviews/eligibility")
+            assert r2.json()["eligible"] is True
+            assert r2.json()["points_value"] == 20
+        finally:
+            _db().orders.delete_one({"id": oid})
 
 
 class TestReviewCreateAndReplace:
-    """A buyer's first review is created, a second one replaces it (never duplicates)."""
+    """A buyer's first review is created (earning 20 pts once), a second replaces it (no extra pts)."""
 
     @pytest.fixture(scope="class")
     @staticmethod
     def review_state(buyer: requests.Session, api: requests.Session) -> dict:
-        """Create then replace a review once; capture the responses for the focused tests below."""
-        target, expected_verified = TestReviews._find_purchased_non_lab_product(buyer, api)
+        """Seed a completed order, create then replace a review; capture responses; clean up."""
+        target = _pick_unpurchased_product(api)
         pid = target["id"]
+        db = _db()
+        db.reviews.delete_many({"product_id": pid, "user_id": BUYER_USER_ID})
+        db.review_points_awarded.delete_many({"product_id": pid, "user_id": BUYER_USER_ID})
+        points_before = int((db.users.find_one({"user_id": BUYER_USER_ID}) or {}).get("points") or 0)
+        oid = _seed_completed_order(pid)
         first = buyer.post(f"{BASE_URL}/api/products/{pid}/reviews",
                            json={"rating": 5, "comment": "TEST_first review"})
+        points_after_first = int((db.users.find_one({"user_id": BUYER_USER_ID}) or {}).get("points") or 0)
         second = buyer.post(f"{BASE_URL}/api/products/{pid}/reviews",
                             json={"rating": 4, "comment": "TEST_updated review"})
+        points_after_second = int((db.users.find_one({"user_id": BUYER_USER_ID}) or {}).get("points") or 0)
         after = api.get(f"{BASE_URL}/api/products/{pid}/reviews").json()
         prod = api.get(f"{BASE_URL}/api/products/{pid}").json()
-        return {"expected_verified": expected_verified,
-                "first": first, "second": second, "after": after, "prod": prod}
+        # Cleanup: remove seeded order/review/marker and restore points
+        db.orders.delete_one({"id": oid})
+        db.reviews.delete_many({"product_id": pid, "user_id": BUYER_USER_ID})
+        db.review_points_awarded.delete_many({"product_id": pid, "user_id": BUYER_USER_ID})
+        db.users.update_one({"user_id": BUYER_USER_ID}, {"$set": {"points": points_before}})
+        remaining = list(db.reviews.find({"product_id": pid}, {"rating": 1}))
+        avg = round(sum(r["rating"] for r in remaining) / len(remaining), 1) if remaining else 0.0
+        db.products.update_one({"id": pid}, {"$set": {"rating_avg": avg, "rating_count": len(remaining)}})
+        return {"first": first, "second": second, "after": after, "prod": prod,
+                "points_before": points_before, "points_after_first": points_after_first,
+                "points_after_second": points_after_second}
 
     def test_first_review_created(self, review_state: dict) -> None:
         r = review_state["first"]
@@ -125,10 +197,16 @@ class TestReviewCreateAndReplace:
         assert rev["user_id"]  # populated
 
     def test_verified_purchase_flag(self, review_state: dict) -> None:
-        if not review_state["expected_verified"]:
-            pytest.skip("buyer has no verified purchase for this product")
         assert review_state["first"].json()["verified_purchase"], \
-            "verified_purchase must be True when buyer has a completed/verified/shipped order for this product"
+            "verified_purchase must be True — reviews now require a completed order"
+
+    def test_first_review_awards_20_points(self, review_state: dict) -> None:
+        assert review_state["first"].json()["points_awarded"] == 20
+        assert review_state["points_after_first"] == review_state["points_before"] + 20
+
+    def test_second_review_awards_no_points(self, review_state: dict) -> None:
+        assert review_state["second"].json()["points_awarded"] == 0
+        assert review_state["points_after_second"] == review_state["points_after_first"]
 
     def test_second_review_replaces_first(self, review_state: dict) -> None:
         r2 = review_state["second"]

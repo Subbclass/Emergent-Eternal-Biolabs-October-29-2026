@@ -26,8 +26,9 @@ HARVEST_SYSTEM = (
 )
 
 HARVEST_PROMPT = (
-    "Find 5 published academic studies about different research peptides. Prefer recent, "
-    "well-cited work. Respond with STRICT JSON only — a JSON array, no markdown, no commentary:\n"
+    "Search the web for 5 recently published academic studies about different research peptides. "
+    "Prefer recent, well-cited work with a PubMed, journal, or DOI link. "
+    "Respond with STRICT JSON only — a JSON array, no markdown, no commentary:\n"
     '[{"title": "study title", "summary": "2-3 plain-language sentences on what the study found", '
     '"journal": "journal name", "year": 2024, "source_url": "https://pubmed.ncbi.nlm.nih.gov/... or DOI link", '
     '"peptide": "peptide name"}]'
@@ -63,8 +64,8 @@ async def _harvest_posts() -> list[dict]:
     chat = (LlmChat(api_key=os.environ["EMERGENT_LLM_KEY"],
                     session_id=f"bulletin-{uuid.uuid4().hex[:8]}",
                     system_message=HARVEST_SYSTEM)
-            .with_model("openai", "gpt-5.4")
-            .with_params(web_search_options={"search_context_size": "medium"}))
+            .with_model("anthropic", "claude-sonnet-4-6")
+            .with_tools([{"type": "web_search_20250305", "name": "web_search", "max_uses": 5}]))
     text = ""
     async for ev in chat.stream_message(UserMessage(text=HARVEST_PROMPT)):
         if isinstance(ev, TextDelta):

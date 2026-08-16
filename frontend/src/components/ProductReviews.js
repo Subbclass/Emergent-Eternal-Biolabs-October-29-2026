@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, Trash2 } from "lucide-react";
+import { CheckCircle2, Trash2, Gift } from "lucide-react";
 import api from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { StarRating, StarInput } from "./StarRating";
@@ -18,7 +18,15 @@ export const ProductReviews = ({ productId, onRatingChange }) => {
   const [submitting, setSubmitting] = useState(false);
   const [deleteReview, setDeleteReview] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [eligibility, setEligibility] = useState(null);
   const canDelete = !!(user?.is_super_admin || user?.is_general_admin);
+
+  const loadEligibility = useCallback(() => {
+    if (!user) return;
+    api.get(`/products/${productId}/reviews/eligibility`).then(({ data }) => setEligibility(data)).catch(() => {});
+  }, [productId, user]);
+
+  useEffect(() => { loadEligibility(); }, [loadEligibility]);
 
   const load = useCallback(() => {
     api.get(`/products/${productId}/reviews`).then(({ data }) => setReviews(data)).catch(() => {});
@@ -30,11 +38,14 @@ export const ProductReviews = ({ productId, onRatingChange }) => {
     if (rating < 1) { toast.error("Please select a star rating"); return; }
     setSubmitting(true);
     try {
-      await api.post(`/products/${productId}/reviews`, { rating, comment });
-      toast.success("Thanks for your review!");
+      const { data } = await api.post(`/products/${productId}/reviews`, { rating, comment });
+      toast.success(data.points_awarded > 0
+        ? `Review posted — you earned ${data.points_awarded} reward points!`
+        : "Thanks for your review!");
       setComment("");
       setRating(0);
       load();
+      loadEligibility();
       onRatingChange?.();
     } catch (e) {
       toast.error(e.response?.data?.detail || "Failed to submit review");
@@ -71,26 +82,45 @@ export const ProductReviews = ({ productId, onRatingChange }) => {
 
       {/* Write / edit review */}
       {user ? (
-        <div className="border border-[#DDD7CF] rounded-lg bg-white p-6 mb-8" data-testid="review-form">
-          <p className="text-sm font-semibold text-[#1A1A1A] mb-3">{myReview ? "Update your review" : "Write a review"}</p>
-          <StarInput value={rating} onChange={setRating} />
-          <Textarea
-            data-testid="review-comment-input"
-            value={comment}
-            onChange={(e) => setComment(e.target.value)}
-            rows={3}
-            placeholder="Share your experience with this compound (purity, packaging, results in your research)…"
-            className="mt-4"
-          />
-          <button
-            data-testid="submit-review-button"
-            onClick={submit}
-            disabled={submitting}
-            className="mt-4 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-6 py-3 rounded-full hover:bg-[#75665A] transition-colors disabled:opacity-60"
-          >
-            {submitLabel}
-          </button>
-        </div>
+        eligibility?.eligible ? (
+          <div className="border border-[#DDD7CF] rounded-lg bg-white p-6 mb-8" data-testid="review-form">
+            <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
+              <p className="text-sm font-semibold text-[#1A1A1A]">{myReview ? "Update your review" : "Write a review"}</p>
+              {!eligibility.points_awarded && (
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#8A6D2F] bg-[#F6F1E7] border border-[#D4B36A]/50 rounded-full px-3 py-1" data-testid="review-points-incentive">
+                  <Gift className="w-3 h-3" /> Earn {eligibility.points_value} reward points for your review
+                </span>
+              )}
+            </div>
+            <StarInput value={rating} onChange={setRating} />
+            <Textarea
+              data-testid="review-comment-input"
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+              rows={3}
+              placeholder="Share your experience with this compound (purity, packaging, results in your research)…"
+              className="mt-4"
+            />
+            <button
+              data-testid="submit-review-button"
+              onClick={submit}
+              disabled={submitting}
+              className="mt-4 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-6 py-3 rounded-full hover:bg-[#75665A] transition-colors disabled:opacity-60"
+            >
+              {submitLabel}
+            </button>
+          </div>
+        ) : (
+          eligibility && (
+            <div className="border border-[#DDD7CF] rounded-lg bg-white p-6 mb-8" data-testid="review-gated-message">
+              <p className="text-sm text-[#6E675F]">
+                <Gift className="w-3.5 h-3.5 inline mr-1.5 text-[#8C7B6B]" />
+                Reviews are open to verified buyers. Order this product and once your order is completed,
+                you can leave a review and earn <strong className="text-[#1A1A1A]">20 reward points</strong>.
+              </p>
+            </div>
+          )
+        )
       ) : (
         <div className="border border-[#DDD7CF] rounded-lg bg-white p-6 mb-8 text-center">
           <p className="text-sm text-[#6E675F] mb-3">Sign in to leave a review.</p>
