@@ -156,6 +156,22 @@ async def create_coupon(body: CouponCreate, admin: User = Depends(require_admin)
     return coupon
 
 
+@router.put("/admin/coupons/{coupon_id}", response_model=Coupon)
+async def update_coupon(coupon_id: str, body: CouponCreate, admin: User = Depends(require_admin)) -> Coupon:
+    existing = await db.coupons.find_one({"id": coupon_id}, {"_id": 0})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Coupon not found")
+    new_expiry = _parse_expiry(body.expires_at).isoformat() if body.expires_at else None
+    unchanged_expiry = new_expiry == existing.get("expires_at")
+    _validate_coupon_terms(body.model_copy(update={"expires_at": None}) if unchanged_expiry else body)
+    changes = {"discount_type": body.discount_type, "discount_value": body.discount_value,
+               "max_uses": body.max_uses, "expires_at": new_expiry}
+    await db.coupons.update_one({"id": coupon_id}, {"$set": changes})
+    desc = f"{body.discount_value}% off" if body.discount_type == "percent" else f"${body.discount_value} off"
+    await log_admin_action(admin, "Updated coupon", existing["code"], desc)
+    return Coupon(**{**existing, **changes})
+
+
 COUPON_PAID_STATUSES = ["verified", "shipped", "completed"]
 
 async def _coupon_order_stats() -> dict:

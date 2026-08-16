@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
-import { Ticket, Plus, Trash2, RefreshCw } from "lucide-react";
+import { Ticket, Plus, Trash2, RefreshCw, Pencil } from "lucide-react";
 import api from "../../lib/api";
 import { Input } from "../../components/ui/input";
 import { Button } from "../../components/ui/button";
@@ -16,6 +16,13 @@ const STATUS_STYLES = {
 
 const EMPTY_FORM = { code: "", discount_type: "percent", discount_value: "", max_uses: "", expires_at: "" };
 
+const toLocalInput = (iso) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 16);
+};
+
 function SummaryCard({ label, value, sub, testid }) {
   return (
     <div className="border border-[#DDD7CF] rounded-lg bg-white p-5" data-testid={testid}>
@@ -26,10 +33,24 @@ function SummaryCard({ label, value, sub, testid }) {
   );
 }
 
-function CouponForm({ onCreated }) {
+function CouponForm({ editing, onSaved, onCancelEdit, formRef }) {
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+
+  useEffect(() => {
+    if (editing) {
+      setForm({
+        code: editing.code,
+        discount_type: editing.discount_type,
+        discount_value: String(editing.discount_value),
+        max_uses: editing.max_uses ? String(editing.max_uses) : "",
+        expires_at: toLocalInput(editing.expires_at),
+      });
+    } else {
+      setForm(EMPTY_FORM);
+    }
+  }, [editing]);
 
   const submit = async () => {
     const value = parseFloat(form.discount_value);
@@ -38,33 +59,46 @@ function CouponForm({ onCreated }) {
       return;
     }
     setSaving(true);
+    const payload = {
+      code: editing ? null : form.code.trim() || null,
+      discount_type: form.discount_type,
+      discount_value: value,
+      max_uses: form.max_uses ? parseInt(form.max_uses, 10) : null,
+      expires_at: form.expires_at ? new Date(form.expires_at).toISOString() : null,
+    };
     try {
-      const { data } = await api.post("/admin/coupons", {
-        code: form.code.trim() || null,
-        discount_type: form.discount_type,
-        discount_value: value,
-        max_uses: form.max_uses ? parseInt(form.max_uses, 10) : null,
-        expires_at: form.expires_at ? new Date(form.expires_at).toISOString() : null,
-      });
-      toast.success(`Coupon ${data.code} created`);
+      if (editing) {
+        const { data } = await api.put(`/admin/coupons/${editing.id}`, payload);
+        toast.success(`Coupon ${data.code} updated`);
+      } else {
+        const { data } = await api.post("/admin/coupons", payload);
+        toast.success(`Coupon ${data.code} created`);
+      }
       setForm(EMPTY_FORM);
-      onCreated();
+      onSaved();
     } catch (e) {
-      toast.error(e.response?.data?.detail || "Failed to create coupon");
+      toast.error(e.response?.data?.detail || `Failed to ${editing ? "update" : "create"} coupon`);
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <div className="border border-[#DDD7CF] rounded-lg bg-white p-6 mb-8" data-testid="coupon-create-form">
-      <p className="text-xs tracking-[0.2em] uppercase font-semibold text-[#6E675F] mb-4 flex items-center gap-2">
-        <Plus className="w-4 h-4" /> Generate a Coupon
-      </p>
+    <div ref={formRef} className={`border rounded-lg bg-white p-6 mb-8 ${editing ? "border-[#8C7B6B] ring-1 ring-[#8C7B6B]/30" : "border-[#DDD7CF]"}`} data-testid="coupon-create-form">
+      <div className="flex items-center justify-between mb-4">
+        <p className="text-xs tracking-[0.2em] uppercase font-semibold text-[#6E675F] flex items-center gap-2">
+          {editing ? <><Pencil className="w-4 h-4" /> Editing {editing.code}</> : <><Plus className="w-4 h-4" /> Generate a Coupon</>}
+        </p>
+        {editing && (
+          <button data-testid="coupon-form-cancel-edit" onClick={onCancelEdit} className="text-xs text-[#6E675F] font-semibold hover:text-[#1A1A1A] transition-colors">
+            Cancel
+          </button>
+        )}
+      </div>
       <div className="grid grid-cols-2 lg:grid-cols-6 gap-4 items-end">
         <div className="col-span-2 lg:col-span-1">
-          <label className="text-xs text-[#6E675F] block mb-1.5">Code (blank = auto)</label>
-          <Input data-testid="coupon-form-code" value={form.code} onChange={(e) => setForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))} placeholder="SUMMER20" className="uppercase" />
+          <label className="text-xs text-[#6E675F] block mb-1.5">{editing ? "Code (locked)" : "Code (blank = auto)"}</label>
+          <Input data-testid="coupon-form-code" value={form.code} disabled={!!editing} onChange={(e) => setForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))} placeholder="SUMMER20" className="uppercase disabled:opacity-70" />
         </div>
         <div>
           <label className="text-xs text-[#6E675F] block mb-1.5">Type</label>
@@ -91,7 +125,7 @@ function CouponForm({ onCreated }) {
           <Input data-testid="coupon-form-expires" type="datetime-local" value={form.expires_at} onChange={set("expires_at")} />
         </div>
         <Button data-testid="coupon-form-submit" onClick={submit} disabled={saving} className="bg-[#8C7B6B] text-white hover:bg-[#75665A]">
-          {saving ? "Creating…" : "Create Coupon"}
+          {saving ? "Saving…" : editing ? "Save Changes" : "Create Coupon"}
         </Button>
       </div>
     </div>
@@ -103,6 +137,13 @@ export const AdminCoupons = () => {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("all");
   const [deletingId, setDeletingId] = useState(null);
+  const [editing, setEditing] = useState(null);
+  const formRef = useRef(null);
+
+  const startEdit = (c) => {
+    setEditing(c);
+    formRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
 
   const load = () => {
     api.get("/admin/coupons")
@@ -162,7 +203,7 @@ export const AdminCoupons = () => {
         <SummaryCard label="Coupons" value={summary.total} sub={`${summary.live} live · ${summary.unused} unused · ${summary.expired} expired`} testid="coupons-stat-count" />
       </div>
 
-      <CouponForm onCreated={load} />
+      <CouponForm editing={editing} formRef={formRef} onSaved={() => { setEditing(null); load(); }} onCancelEdit={() => setEditing(null)} />
 
       <div className="flex flex-wrap gap-2 mb-6">
         {filters.map((f) => (
@@ -218,7 +259,15 @@ export const AdminCoupons = () => {
                   </TableCell>
                   <TableCell className="text-right">{money(c.discount_given)}</TableCell>
                   <TableCell className="text-right font-medium">{money(c.revenue)}</TableCell>
-                  <TableCell className="text-right">
+                  <TableCell className="text-right whitespace-nowrap">
+                    <button
+                      data-testid={`coupon-edit-${c.code}`}
+                      onClick={() => startEdit(c)}
+                      className="text-[#8C7B6B] hover:bg-[#EFEBE6] rounded-md p-2 transition-colors"
+                      title={`Edit ${c.code}`}
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
                     <button
                       data-testid={`coupon-delete-${c.code}`}
                       onClick={() => remove(c)}

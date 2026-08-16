@@ -369,3 +369,9 @@ Test order for tracking flows: id test-track-order-001 / SP-TRACK1 (buyer test-b
 2. `is` comparisons flagged in test_iteration22/23: FALSE POSITIVES — every flagged line is `is None`/`is not None` (canonical usage the report itself endorses). Left unchanged.
 3. Type hints: added `-> None` + param hints (api: requests.Session, etc.) across test_iteration23/24/25/26/28 (63 test defs annotated) + fixtures/helpers typed. iteration28 rewritten fully typed.
 4. Bonus consistency fix: iteration23 TestCardOrderFlow/TestStripeCheckout now use the suite's `requires_turnstile_off` skipif convention (matches iteration19/24) — they skip cleanly instead of failing when the live Turnstile key is active. Remaining Turnstile failures live only in iteration12/16/17 (pre-existing, documented "assumes key blanked").
+
+### 2026-06 fork (batch 13) — Coupon editing (VERIFIED: curl full matrix + UI screenshot flow + coupon suite 20 passed)
+- Backend: PUT /api/admin/coupons/{id} (routes/store.py) — edits discount_type/value, max_uses, expires_at. Code is IMMUTABLE (preserves order-stats join by coupon_code). Reuses _validate_coupon_terms; past expiry allowed only when unchanged (so expired coupons can still be edited without forcing a new date). Logs "Updated coupon" admin action. 404 bogus id, 403 non-admin verified.
+- Frontend (AdminCoupons.js): pencil edit button per row → same form switches to edit mode ("Editing CODE" header, code field locked, Save Changes + Cancel, highlight ring, scrolls into view). expires_at ISO→datetime-local via toLocalInput. testids: coupon-edit-{CODE}, coupon-form-cancel-edit.
+- Verified E2E: create → edit (form pre-populates, code disabled) → save → row shows updated 22% off, 0/10. Regression: iteration19 coupon suite green.
+- NOTE: production (eternalbiolabs.ca) needs a redeploy to receive this.
