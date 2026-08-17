@@ -413,7 +413,7 @@ class TestOncePerUserCoupon:
                           json={"code": code, "discount_type": "percent",
                                 "discount_value": 10, "once_per_user": True}, timeout=10)
         assert r.status_code == 200, r.text
-        assert r.json()["once_per_user"] is True
+        assert r.json()["once_per_user"]
         _register_coupon(r.json()["id"])
 
         # First validate passes (no prior use)
@@ -447,12 +447,12 @@ class TestOncePerUserCoupon:
                           json={"code": code, "discount_type": "fixed", "discount_value": 5}, timeout=10)
         cid = r.json()["id"]
         _register_coupon(cid)
-        assert r.json()["once_per_user"] is False
+        assert not r.json()["once_per_user"]
         r2 = requests.put(f"{BASE_URL}/api/admin/coupons/{cid}", headers=admin_h,
                           json={"discount_type": "fixed", "discount_value": 5,
                                 "once_per_user": True}, timeout=10)
         assert r2.status_code == 200, r2.text
-        assert r2.json()["once_per_user"] is True
+        assert r2.json()["once_per_user"]
 
 
 # ---------- No discount stacking: bigger of coupon vs bulk wins ----------

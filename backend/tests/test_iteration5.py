@@ -144,11 +144,11 @@ class TestReviewGating:
         target = _pick_unpurchased_product(api)
         r1 = buyer.get(f"{BASE_URL}/api/products/{target['id']}/reviews/eligibility")
         assert r1.status_code == 200
-        assert r1.json()["eligible"] is False
+        assert not r1.json()["eligible"]
         oid = _seed_completed_order(target["id"])
         try:
             r2 = buyer.get(f"{BASE_URL}/api/products/{target['id']}/reviews/eligibility")
-            assert r2.json()["eligible"] is True
+            assert r2.json()["eligible"]
             assert r2.json()["points_value"] == 20
         finally:
             _db().orders.delete_one({"id": oid})

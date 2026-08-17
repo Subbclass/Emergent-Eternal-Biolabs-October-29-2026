@@ -35,7 +35,7 @@ HARVEST_PROMPT = (
 )
 
 
-def _parse_posts(text: str) -> list[dict]:
+def _extract_json_array(text: str) -> list:
     cleaned = re.sub(r"```(?:json)?", "", text).strip()
     m = re.search(r"\[.*\]", cleaned, re.DOTALL)
     if not m:
@@ -44,19 +44,26 @@ def _parse_posts(text: str) -> list[dict]:
         raw = json.loads(m.group(0))
     except json.JSONDecodeError:
         return []
-    posts = []
-    for p in raw:
-        if not isinstance(p, dict) or not p.get("title") or not p.get("summary"):
-            continue
-        posts.append({
-            "title": str(p["title"]).strip()[:300],
-            "summary": str(p["summary"]).strip()[:1200],
-            "journal": str(p.get("journal") or "").strip()[:200],
-            "year": int(p["year"]) if str(p.get("year") or "").isdigit() else None,
-            "source_url": str(p.get("source_url") or "").strip()[:500],
-            "peptide": str(p.get("peptide") or "").strip()[:100],
-        })
-    return posts
+    return raw if isinstance(raw, list) else []
+
+
+def _normalize_post(p) -> Optional[dict]:
+    if not isinstance(p, dict) or not p.get("title") or not p.get("summary"):
+        return None
+    year = str(p.get("year") or "")
+    return {
+        "title": str(p["title"]).strip()[:300],
+        "summary": str(p["summary"]).strip()[:1200],
+        "journal": str(p.get("journal") or "").strip()[:200],
+        "year": int(year) if year.isdigit() else None,
+        "source_url": str(p.get("source_url") or "").strip()[:500],
+        "peptide": str(p.get("peptide") or "").strip()[:100],
+    }
+
+
+def _parse_posts(text: str) -> list[dict]:
+    posts = (_normalize_post(p) for p in _extract_json_array(text))
+    return [p for p in posts if p]
 
 
 async def _harvest_posts() -> list[dict]:

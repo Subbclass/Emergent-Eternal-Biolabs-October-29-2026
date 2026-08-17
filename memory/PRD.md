@@ -422,3 +422,7 @@ Test order for tracking flows: id test-track-order-001 / SP-TRACK1 (buyer test-b
 1. Points in verified email: ALREADY EXISTED (plain line) — upgraded to prominent amber gift box "🎁 You earned X reward points…" (emails.py verified template). Unit-tested: box renders with pts>0, absent at 0.
 2. "New this week" tag: green pill on bulletin cards published <7 days — Home (bulletin-new-tag-*) + /research (research-new-tag-*). Verified on all 6 current studies.
 - NOTE: production redeploy needed.
+
+### 2026-06 fork (batch 21) — Code review pass 4 (VERIFIED: parse unit test + 43 tests green)
+1. _parse_posts (routes/bulletin.py) split into _extract_json_array + _normalize_post + slim _parse_posts (CC <10 each). Unit-tested: fenced JSON, invalid entries skipped, non-digit year → None, garbage input → [].
+2. `is True/False` boolean literal asserts fixed → truthiness asserts (test_iteration5 lines 147/151, test_iteration19 lines 416/450/455). The `is None`/`is not None` lines flagged in iteration19/22/23 are canonical None checks — false positives, unchanged (same as review pass 3).
