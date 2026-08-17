@@ -445,3 +445,8 @@ Test order for tracking flows: id test-track-order-001 / SP-TRACK1 (buyer test-b
 ### 2026-06 fork (batch 25) — Code review pass 5 (VERIFIED by testing agent iteration_31: 17/17 pass)
 1. Fixed flagged _extract_json_array pattern in routes/bulletin.py: return moved inside try so `raw` can never be referenced unbound. Testing agent ran 12 edge-case unit tests (fenced/object/truncated/empty/no-array/missing-fields/non-dict/bad-year) — none raise; full bulletin API + admin lifecycle + frontend smoke all pass.
 2. The 11 flagged `is` comparisons are ALL `is None`/`is not None` — the canonical usage the report itself prescribes. Third consecutive false-positive flag; unchanged.
+
+### 2026-06 fork (batch 26) — Deployment readiness (STATUS: PASS)
+- Deployment agent first run: WARN on CORS allowlist. Fixed: backend/.env CORS_ORIGINS="*" + new SITE_BASE_URL="https://eternalbiolabs.ca". Added deps.py public_base_url() (SITE_BASE_URL → fallback first CORS origin) and replaced the 5 inline CORS_ORIGINS[0] base-url derivations in routes/orders.py + routes/support.py. This ALSO fixes a latent prod bug where email links pointed to the preview domain.
+- Verified: auth cookie flow 200, CORS header "*", public_base_url() = https://eternalbiolabs.ca, 37 regression tests pass, homepage smoke green.
+- Deployment agent re-run: PASS, zero findings. App is READY TO REDEPLOY.

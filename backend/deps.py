@@ -1,3 +1,4 @@
+import os
 import uuid
 from datetime import datetime, timezone
 from typing import Optional
@@ -82,6 +83,15 @@ async def log_admin_action(admin: User, action: str, target: str = "", details: 
 def base_url_from(request: Request) -> str:
     host = request.headers.get("x-forwarded-host") or request.headers.get("host", "")
     return f"https://{host}" if host else ""
+
+
+def public_base_url() -> str:
+    """Canonical site URL for links in emails/background tasks (no request context)."""
+    base = os.environ.get("SITE_BASE_URL", "").strip().rstrip("/")
+    if base.startswith("http"):
+        return base
+    first = (os.environ.get("CORS_ORIGINS", "").split(",")[0] or "").strip().rstrip("/")
+    return first if first.startswith("http") else ""
 
 
 def client_ip(request: Request) -> str:

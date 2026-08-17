@@ -13,7 +13,7 @@ import stripe
 
 from core import db, logger
 from storage import MAX_UPLOAD_BYTES
-from deps import get_current_user, require_admin, require_super_admin, log_admin_action, base_url_from, rewards_config
+from deps import get_current_user, require_admin, require_super_admin, log_admin_action, base_url_from, rewards_config, public_base_url
 from models import (User, Order, OrderCreate, OrderItem, OrderItemIn, ShippingAddress,
                     StatusUpdate, TrackingUpdate, BulkDeleteOrders, PaymentCheckoutIn,
                     CartSyncIn, OrderNoteIn)
@@ -301,7 +301,7 @@ async def _maybe_send_low_stock_alert(prod: dict, old_qty: int, new_qty: int) ->
     recipients = [a["email"] for a in admins if a.get("email")]
     if not recipients:
         return
-    base_url = (os.environ.get("CORS_ORIGINS", "").split(",")[0] or "").strip().rstrip("/")
+    base_url = public_base_url()
     send_low_stock_email(prod, new_qty, threshold, recipients, base_url)
 
 
@@ -331,7 +331,7 @@ async def _award_referral(user_id: str) -> None:
     if claimed:
         await db.users.update_one({"email": claimed["referred_by"]},
                                   {"$inc": {"points": REFERRAL_POINTS}})
-        base_url = (os.environ.get("CORS_ORIGINS", "").split(",")[0] or "").strip().rstrip("/")
+        base_url = public_base_url()
         send_referral_reward_email(claimed["referred_by"], claimed.get("name") or "Your friend", base_url)
 
 
@@ -698,7 +698,7 @@ async def _review_reminder_pass(base_url: str) -> int:
 
 
 async def review_reminder_loop() -> None:
-    base_url = (os.environ.get("CORS_ORIGINS", "").split(",")[0] or "").strip().rstrip("/")
+    base_url = public_base_url()
     while True:
         try:
             n = await _review_reminder_pass(base_url)

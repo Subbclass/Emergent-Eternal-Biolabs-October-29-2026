@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Request, Depends
 from fastapi.responses import StreamingResponse
 
 from core import db, logger
-from deps import get_optional_user, require_admin, log_admin_action, client_ip
+from deps import get_optional_user, require_admin, log_admin_action, client_ip, public_base_url
 from models import User, SupportChatIn, SupportStatusIn, SupportReplyIn
 from emails import send_new_chat_email, send_chat_reply_email
 
@@ -83,7 +83,7 @@ async def _notify_admins_new_chat(who: str, preview: str) -> None:
     recipients = [a["email"] for a in admins if a.get("email")]
     if not recipients:
         return
-    base_url = (os.environ.get("CORS_ORIGINS", "").split(",")[0] or "").strip().rstrip("/")
+    base_url = public_base_url()
     send_new_chat_email(who, preview, recipients, base_url)
 
 
@@ -228,7 +228,7 @@ async def admin_reply_support_chat(session_id: str, body: SupportReplyIn, admin:
         {"session_id": session_id},
         {"$push": {"messages": msg}, "$set": {"updated_at": now, "status": "open"}})
     if doc.get("email"):
-        base_url = (os.environ.get("CORS_ORIGINS", "").split(",")[0] or "").strip().rstrip("/")
+        base_url = public_base_url()
         send_chat_reply_email(doc["email"], admin.name or "Eternal Biolabs team", text, base_url)
     await log_admin_action(admin, "Replied to conversation", doc.get("email") or session_id, text[:80])
     return msg
