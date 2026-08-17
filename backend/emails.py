@@ -233,6 +233,9 @@ def send_review_reminder_email(order: dict, base_url: str = "") -> None:
     inner = (
         "<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'>It's been about a week since your order was delivered — "
         "we'd love to hear how it's working out. A quick rating helps other researchers choose with confidence.</p>"
+        "<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;background:#F6F1E7;border:1px solid #D4B36A;"
+        "border-radius:8px;padding:10px 14px;'><strong>Bonus:</strong> every product you review earns "
+        "<strong>20 reward points</strong> toward a discount on your next order.</p>"
         + _review_items_table(order, base_url)
         + "<p style='font-size:12px;color:#6E675F;line-height:1.6;'>Sign in with the account you ordered with to post your review. "
           "This is a one-time reminder — you won't receive another email about this order.</p>"

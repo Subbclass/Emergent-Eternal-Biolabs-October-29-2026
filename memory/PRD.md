@@ -392,3 +392,9 @@ Test order for tracking flows: id test-track-order-001 / SP-TRACK1 (buyer test-b
 7. Tests updated: test_iteration5 (review gating/points, seeds completed orders), test_iteration19 (non-stacking tests, once-per-user tests). Full order-path suites verified with Turnstile temporarily blanked: 38/38 passed; key RESTORED after.
 - Munbyn research delivered: mobile printing needs Munbyn Print app via Bluetooth (not system print); label PDFs recommended.
 - NOTE: production (eternalbiolabs.ca) needs a redeploy to receive all of this.
+
+### 2026-06 fork (batch 16) — Bulletin curation + badge + email points (VERIFIED: curl + screenshot)
+1. Curated drafts: published 4 favourites (BPC-157 sports-medicine systematic review, Tirzepatide SURMOUNT-1, GHK-Cu colitis study, MOTS-c mitochondrial) → 6 total live on homepage across 5 peptides. Left 3 drafts (2 Semaglutide + GHK anti-wrinkle) for owner review.
+2. Bulletin tab badge: GET /api/admin/bulletin/draft-count (admin-only, 401 unauth verified) + amber badge on Bulletin tab (admin-bulletin-badge), refreshed with the same 30s poll as inbox badge. Verified showing "3".
+3. Review reminder email (emails.py) now includes highlighted "Bonus: every product you review earns 20 reward points" box. Template-only change, compiles clean.
+- NOTE: production redeploy needed for badge + email changes (published posts are DB-side and appear once prod redeploys the bulletin feature from batch 15).

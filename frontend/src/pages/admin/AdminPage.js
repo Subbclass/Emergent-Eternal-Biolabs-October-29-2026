@@ -78,10 +78,14 @@ export default function AdminPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = searchParams.get("tab") || "orders";
   const [inboxCount, setInboxCount] = useState(0);
+  const [bulletinDrafts, setBulletinDrafts] = useState(0);
 
   const refreshInboxCount = useCallback(() => {
     api.get("/admin/support/chats/open-count")
       .then(({ data }) => setInboxCount(data.count))
+      .catch(() => {});
+    api.get("/admin/bulletin/draft-count")
+      .then(({ data }) => setBulletinDrafts(data.count))
       .catch(() => {});
   }, []);
 
@@ -133,7 +137,17 @@ export default function AdminPage() {
           <TabsTrigger value="bundles" data-testid="admin-tab-bundles">Bundles</TabsTrigger>
           <TabsTrigger value="labresults" data-testid="admin-tab-labresults">Lab Results</TabsTrigger>
           <TabsTrigger value="labels" data-testid="admin-tab-labels">Labels</TabsTrigger>
-          <TabsTrigger value="bulletin" data-testid="admin-tab-bulletin">Bulletin</TabsTrigger>
+          <TabsTrigger value="bulletin" data-testid="admin-tab-bulletin">
+            Bulletin
+            {bulletinDrafts > 0 && (
+              <span
+                data-testid="admin-bulletin-badge"
+                className="ml-1.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#B8860B] text-white text-[10px] font-bold"
+              >
+                {bulletinDrafts}
+              </span>
+            )}
+          </TabsTrigger>
           <TabsTrigger value="settings" data-testid="admin-tab-settings">Settings</TabsTrigger>
           {user.is_super_admin && (
             <TabsTrigger value="activity" data-testid="admin-tab-activity">Activity</TabsTrigger>

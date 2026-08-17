@@ -146,6 +146,11 @@ async def admin_generate_bulletin(admin: User = Depends(require_admin)) -> dict:
     return {"created": created}
 
 
+@router.get("/admin/bulletin/draft-count")
+async def admin_bulletin_draft_count(admin: User = Depends(require_admin)) -> dict:
+    return {"count": await db.bulletin_posts.count_documents({"status": "draft"})}
+
+
 async def _get_post_or_404(post_id: str) -> dict:
     doc = await db.bulletin_posts.find_one({"id": post_id}, {"_id": 0})
     if not doc:
