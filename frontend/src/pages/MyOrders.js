@@ -13,6 +13,7 @@ export default function MyOrders() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [rewards, setRewards] = useState(null);
+  const [refStats, setRefStats] = useState(null);
 
   useEffect(() => {
     if (!user) return;
@@ -23,6 +24,7 @@ export default function MyOrders() {
     api.get("/settings")
       .then(({ data }) => setRewards({ enabled: !!data.rewards_enabled, redeemRate: data.rewards_redeem_rate || 100 }))
       .catch(() => {});
+    api.get("/referrals/my").then(({ data }) => setRefStats(data)).catch(() => {});
   }, [user]);
 
   if (authLoading || (user && loading)) {
@@ -67,6 +69,22 @@ export default function MyOrders() {
           <p className="text-xs text-[#6E675F] mt-1.5">
             Share your link. When your friend creates an account and their first order is paid, you each receive 100 reward points.
           </p>
+          {refStats && (refStats.completed > 0 || refStats.pending > 0) && (
+            <div className="flex items-center gap-4 mt-3 flex-wrap text-xs" data-testid="referral-stats">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[#1A1A1A]" data-testid="referral-stats-completed">
+                <span className="text-[#2D6A4F] text-sm font-bold">{refStats.completed}</span>
+                friend{refStats.completed === 1 ? "" : "s"} referred
+              </span>
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[#8A6D2F]" data-testid="referral-stats-points">
+                <Gift className="w-3.5 h-3.5" /> {refStats.points_earned.toLocaleString()} points earned
+              </span>
+              {refStats.pending > 0 && (
+                <span className="text-[#6E675F]" data-testid="referral-stats-pending">
+                  {refStats.pending} signed up — awaiting first order
+                </span>
+              )}
+            </div>
+          )}
           <div className="flex items-center gap-2 mt-3 flex-wrap">
             <code className="text-xs bg-[#EFEBE6] rounded-md px-3 py-2 break-all" data-testid="referral-link">
               {`${window.location.origin}/login?ref=${encodeURIComponent(user.email)}`}

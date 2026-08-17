@@ -435,3 +435,9 @@ Test order for tracking flows: id test-track-order-001 / SP-TRACK1 (buyer test-b
 - Frontend: signup form "Referred by (optional)" field (signup-referral-input) prefilled from ?ref= URL param; ref stored in sessionStorage (eb_ref) so Google signups honor the link (AuthCallback sends it, clears after). My Orders "Refer a friend" card (referral-card) with copyable link {origin}/login?ref={email} (referral-copy-button), shown when rewards enabled.
 - integration_expert consulted (Emergent Auth playbook) before modifying auth. Test users cleaned up; buyer restored to 500 pts. New TestReferralProgram in test_iteration23.
 - NOTE: production redeploy needed.
+
+### 2026-06 fork (batch 24) — Referral email + stats (VERIFIED: real Resend delivery + curl E2E + screenshot + pytest green)
+1. send_referral_reward_email (emails.py): "You earned 100 reward points!" with gift box + Shop & Redeem button, sent to referrer inside _award_referral (fire-and-forget, retry x2). DELIVERY CONFIRMED to delivered@resend.dev (Resend id logged).
+2. GET /api/referrals/my (routes/orders.py): {completed, pending, points_earned} based on referred_by/referral_awarded. 401 unauth.
+3. My Orders referral card now shows stats row (referral-stats): "N friends referred · X points earned · M signed up awaiting first order" (only when non-zero).
+- All test users/orders cleaned; buyer restored to 500 pts. NOTE: production redeploy needed.

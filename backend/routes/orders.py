@@ -19,7 +19,7 @@ from models import (User, Order, OrderCreate, OrderItem, OrderItemIn, ShippingAd
                     CartSyncIn, OrderNoteIn)
 from routes.store import get_active_coupon, coupon_discount_for, claim_coupon_use, check_coupon_user_limit, _bundle_view
 from routes.catalog import notify_stock_alerts
-from emails import send_order_email, send_low_stock_email, send_review_reminder_email
+from emails import send_order_email, send_low_stock_email, send_review_reminder_email, send_referral_reward_email
 
 router = APIRouter()
 
@@ -327,10 +327,21 @@ async def _award_referral(user_id: str) -> None:
     claimed = await db.users.find_one_and_update(
         {"user_id": user_id, "referred_by": {"$nin": [None, ""]}, "referral_awarded": {"$ne": True}},
         {"$set": {"referral_awarded": True}, "$inc": {"points": REFERRAL_POINTS}},
-        projection={"_id": 0, "referred_by": 1})
+        projection={"_id": 0, "referred_by": 1, "name": 1})
     if claimed:
         await db.users.update_one({"email": claimed["referred_by"]},
                                   {"$inc": {"points": REFERRAL_POINTS}})
+        base_url = (os.environ.get("CORS_ORIGINS", "").split(",")[0] or "").strip().rstrip("/")
+        send_referral_reward_email(claimed["referred_by"], claimed.get("name") or "Your friend", base_url)
+
+
+@router.get("/referrals/my")
+async def my_referral_stats(user: User = Depends(get_current_user)) -> dict:
+    completed = await db.users.count_documents({"referred_by": user.email, "referral_awarded": True})
+    pending = await db.users.count_documents(
+        {"referred_by": user.email, "referral_awarded": {"$ne": True}})
+    return {"completed": completed, "pending": pending,
+            "points_earned": completed * REFERRAL_POINTS}
 
 
 async def _apply_verification(existing: dict, update: dict) -> None:

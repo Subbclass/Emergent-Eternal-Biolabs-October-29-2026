@@ -169,6 +169,45 @@ def send_stock_alert_email(to: str, product: dict, base_url: str = "") -> None:
     asyncio.create_task(_send())
 
 
+def send_referral_reward_email(to: str, friend_name: str, base_url: str = "") -> None:
+    """Tell the referrer they just earned referral points. No-op without RESEND_API_KEY."""
+    api_key = os.environ.get("RESEND_API_KEY", "").strip()
+    if not api_key:
+        logger.info(f"RESEND_API_KEY not set — skipping referral reward email for {to}")
+        return
+    sender = os.environ.get("SENDER_EMAIL", "").strip() or "onboarding@resend.dev"
+    resend.api_key = api_key
+    subject = "You earned 100 reward points!"
+    friend = html.escape(friend_name or "Your friend")
+    button = (f"<p style='margin:20px 0;'><a href='{base_url}' style='background:#8C7B6B;color:#ffffff;text-decoration:none;"
+              f"padding:12px 28px;border-radius:999px;font-size:12px;letter-spacing:2px;text-transform:uppercase;"
+              f"font-weight:bold;display:inline-block;'>Shop &amp; Redeem</a></p>") if base_url else ""
+    inner = (
+        f"<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'>Great news — <strong>{friend}</strong> "
+        "signed up with your referral and their first order was just paid.</p>"
+        "<p style='font-size:14px;line-height:1.6;margin:12px 0;background:#F6F1E7;border:1px solid #D4B36A;"
+        "border-radius:8px;padding:10px 14px;'>🎁 <strong style='color:#8A6D2F;'>100 reward points</strong> "
+        "have been added to your account — apply them for a discount at checkout.</p>"
+        + button
+        + "<p style='font-size:12px;color:#6E675F;line-height:1.6;'>Keep sharing your referral link — "
+          "you earn 100 points every time a friend's first order is paid.</p>"
+    )
+    params = {"from": f"Eternal Biolabs <{sender}>", "to": [to], "subject": subject, "html": _wrap(subject, inner)}
+
+    async def _send() -> None:
+        for attempt in (1, 2):
+            try:
+                result = await asyncio.to_thread(resend.Emails.send, params)
+                logger.info(f"Sent referral reward email to {to} (id={result.get('id')})")
+                return
+            except Exception as e:
+                logger.error(f"Referral reward email failed for {to} (attempt {attempt}): {e}")
+                if attempt == 1:
+                    await asyncio.sleep(5)
+
+    asyncio.create_task(_send())
+
+
 def send_low_stock_email(product: dict, new_qty: int, threshold: int, recipients: list, base_url: str = "") -> None:
     """Alert the admin team when a product drops to/below the low-stock threshold. No-op without RESEND_API_KEY."""
     api_key = os.environ.get("RESEND_API_KEY", "").strip()
