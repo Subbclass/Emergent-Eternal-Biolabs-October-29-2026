@@ -1,0 +1,28 @@
+{
+  "summary": "Verified _extract_json_array bug fix in routes/bulletin.py. Wrote 12 unit tests exercising valid/fenced/object/truncated/empty/no-array/missing-fields/non-dict/year edge cases — none raise NameError/UnboundLocalError, all return list. API regression: GET /api/bulletin returns 6 published posts with title/summary/source_url (+ shop_product_id enrichment on peptide match); GET /api/admin/bulletin returns counts {draft:3, published:6, rejected:0}; draft-count=3; unauth returns 401. Full lifecycle on a temp TEST_TEMP draft: PUT edit, POST approve (appears in public feed), POST reject (disappears), DELETE (removed) — temp doc fully cleaned up. Frontend smoke: /research page renders 6 bulletin cards with Read-the-study links and Shop buttons; homepage Research Bulletin preview also renders correctly. Console 401s observed are from /api/auth/me for unauthenticated visitor (unrelated to bulletin). 17/17 backend tests passed.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration31_bulletin.py",
+    "/app/test_reports/pytest/iteration31.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Fix is correct: return json.loads() is now inside try/except in _extract_json_array so `raw` is bound only after successful parse; JSONDecodeError path returns [] explicitly. No unbound-variable path remains.",
+    "Minor: regex r'\\[.*\\]' with DOTALL greedy-matches; on text containing multiple arrays it grabs the outermost span — acceptable for LLM output but worth noting."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration31_bulletin.py (new)"
+  ],
+  "success_rate": {"backend": "100% (17/17)", "frontend": "100% smoke"},
+  "test_credentials": "Admin Bearer general_test_session_token_001 (from /app/memory/test_credentials.md)",
+  "seed_data_creation": "Inserted+deleted a single TEST_TEMP draft (uuid, peptide=BPC-157) during lifecycle test; cleaned up fully.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Bulletin bug fix verified end-to-end. Test suite at tests/test_iteration31_bulletin.py can be re-run any time; only touches its own temp doc. Do NOT hit POST /api/admin/bulletin/generate (LLM cost).",
+  "rca of the issue": "Original code had `raw = ...` inside try and `return raw` outside — if json.loads threw and except returned, no unbound reference occurred, BUT the pattern was fragile: any future refactor moving the assignment could cause NameError. Fix: assignment + return both inside try; explicit `return []` in except path. Safer and clearer."
+}

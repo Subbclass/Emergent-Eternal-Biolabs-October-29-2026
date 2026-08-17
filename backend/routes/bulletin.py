@@ -42,9 +42,9 @@ def _extract_json_array(text: str) -> list:
         return []
     try:
         raw = json.loads(m.group(0))
+        return raw if isinstance(raw, list) else []
     except json.JSONDecodeError:
         return []
-    return raw if isinstance(raw, list) else []
 
 
 def _normalize_post(p) -> Optional[dict]:
