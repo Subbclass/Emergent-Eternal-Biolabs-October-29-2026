@@ -97,6 +97,8 @@ function CategorySection({ category, products, onAdd, defaultOpen, forceOpen }) 
   );
 }
 
+const isNewStudy = (iso) => iso && Date.now() - new Date(iso).getTime() < 7 * 24 * 3600 * 1000;
+
 function ResearchBulletin({ posts }) {
   if (!posts.length) return null;
   return (
@@ -118,6 +120,11 @@ function ResearchBulletin({ posts }) {
         {posts.slice(0, 6).map((p) => (
           <article key={p.id} className="border border-[#DDD7CF] rounded-lg bg-white p-5 sm:p-6 flex flex-col hover:border-[#8C7B6B] transition-colors" data-testid={`bulletin-card-${p.id}`}>
             <div className="flex items-center gap-2 flex-wrap">
+              {isNewStudy(p.published_at) && (
+                <span className="inline-flex text-[10px] tracking-[0.1em] uppercase font-bold bg-[#EAF2EC] text-[#2D6A4F] border border-[#2D6A4F]/25 rounded-full px-2.5 py-1" data-testid={`bulletin-new-tag-${p.id}`}>
+                  New this week
+                </span>
+              )}
               {p.peptide && (
                 <span className="inline-flex text-[10px] tracking-[0.1em] uppercase font-bold bg-[#EFEBE6] text-[#8C7B6B] rounded-full px-2.5 py-1">
                   {p.peptide}

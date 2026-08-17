@@ -4,6 +4,8 @@ import { Newspaper, ExternalLink, ArrowLeft, ArrowRight } from "lucide-react";
 import api from "../lib/api";
 import { Seo } from "../components/Seo";
 
+const isNewStudy = (iso) => iso && Date.now() - new Date(iso).getTime() < 7 * 24 * 3600 * 1000;
+
 export default function Research() {
   const [posts, setPosts] = useState(null);
 
@@ -38,6 +40,11 @@ export default function Research() {
           {posts.map((p) => (
             <article key={p.id} className="border border-[#DDD7CF] rounded-lg bg-white p-5 sm:p-6 flex flex-col hover:border-[#8C7B6B] transition-colors" data-testid={`research-card-${p.id}`}>
               <div className="flex items-center gap-2 flex-wrap">
+                {isNewStudy(p.published_at) && (
+                  <span className="inline-flex text-[10px] tracking-[0.1em] uppercase font-bold bg-[#EAF2EC] text-[#2D6A4F] border border-[#2D6A4F]/25 rounded-full px-2.5 py-1" data-testid={`research-new-tag-${p.id}`}>
+                    New this week
+                  </span>
+                )}
                 {p.peptide && (
                   <span className="inline-flex text-[10px] tracking-[0.1em] uppercase font-bold bg-[#EFEBE6] text-[#8C7B6B] rounded-full px-2.5 py-1">
                     {p.peptide}

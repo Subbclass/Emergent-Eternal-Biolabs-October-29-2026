@@ -417,3 +417,8 @@ Test order for tracking flows: id test-track-order-001 / SP-TRACK1 (buyer test-b
 2. Study auto-tagging (ProductDetail.js): "Research on this peptide" section (product-studies-section) below tabs — filters GET /api/bulletin by shop_product_id === product id, shows up to 3 study cards with Read-the-study links + View all → /research. Verified on BPC-157.
 3. Lab links backfill: NOT DONE — requires the owner's real Janoshik certificate URLs (won't fabricate). Requested from user: paste "Product name → URL" list to bulk-attach, or use the admin Link button.
 - NOTE: production redeploy needed.
+
+### 2026-06 fork (batch 20) — Email points box + study freshness tags (VERIFIED: python email-build test + screenshots)
+1. Points in verified email: ALREADY EXISTED (plain line) — upgraded to prominent amber gift box "🎁 You earned X reward points…" (emails.py verified template). Unit-tested: box renders with pts>0, absent at 0.
+2. "New this week" tag: green pill on bulletin cards published <7 days — Home (bulletin-new-tag-*) + /research (research-new-tag-*). Verified on all 6 current studies.
+- NOTE: production redeploy needed.

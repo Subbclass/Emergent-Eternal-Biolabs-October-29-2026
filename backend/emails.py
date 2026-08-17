@@ -110,8 +110,9 @@ def _build(kind: str, order: dict, settings: dict, base_url: str = "") -> tuple[
     if kind == "verified":
         subject = f"Payment received — order {num} confirmed"
         pts = order.get("points_earned") or 0
-        pts_html = (f"<p style='font-size:14px;color:#8A6D2F;margin:12px 0;'>You earned <strong>{pts} reward points</strong> "
-                    f"on this order — apply them on your next checkout.</p>") if pts else ""
+        pts_html = (f"<p style='font-size:14px;line-height:1.6;margin:12px 0;background:#F6F1E7;border:1px solid #D4B36A;"
+                    f"border-radius:8px;padding:10px 14px;color:#1A1A1A;'>🎁 You earned <strong style='color:#8A6D2F;'>{pts} reward points</strong> "
+                    f"on this order — apply them for a discount on your next checkout.</p>") if pts else ""
         if order.get("payment_method") == "card":
             intro = "<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'>Your card payment was received and your order is <strong>confirmed</strong>. We're preparing it for shipment.</p>"
         else:
