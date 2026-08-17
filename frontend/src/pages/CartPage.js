@@ -1,11 +1,26 @@
 import { Link, useNavigate } from "react-router-dom";
-import { Minus, Plus, Trash2, ArrowRight, ShoppingBag, Tag, Truck } from "lucide-react";
+import { Minus, Plus, Trash2, ArrowRight, ShoppingBag, Tag, Truck, Gift } from "lucide-react";
+import { useState, useEffect } from "react";
 import { useCart, lineDiscountPercent } from "../context/CartContext";
+import { useAuth } from "../context/AuthContext";
+import api from "../lib/api";
 import { Seo } from "../components/Seo";
 
 export default function CartPage() {
   const { items, updateQuantity, removeItem, subtotal, discountAmount, shipping, total, amountToFreeShip, freeShipThreshold, tiers } = useCart();
+  const { user } = useAuth();
+  const [rewards, setRewards] = useState(null);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    api.get("/settings")
+      .then(({ data }) => setRewards({ enabled: !!data.rewards_enabled, rate: data.rewards_redeem_rate || 100 }))
+      .catch(() => {});
+  }, []);
+
+  const pointsValue = rewards?.enabled && (user?.points || 0) > 0
+    ? +(user.points / rewards.rate).toFixed(2)
+    : 0;
 
   if (items.length === 0) {
     return (
@@ -81,6 +96,16 @@ export default function CartPage() {
         <div className="mt-8 flex items-center gap-3 bg-[#EAF2EC] border border-[#2D6A4F]/30 rounded-lg px-5 py-3" data-testid="free-shipping-unlocked">
           <Truck className="w-4 h-4 text-[#2D6A4F] shrink-0" />
           <p className="text-sm text-[#2D6A4F] font-medium">You've unlocked FREE shipping on this order.</p>
+        </div>
+      )}
+
+      {pointsValue > 0 && (
+        <div className="mt-3 flex items-center gap-3 bg-[#F6F1E7] border border-[#D4B36A]/50 rounded-lg px-5 py-3" data-testid="cart-points-nudge">
+          <Gift className="w-4 h-4 text-[#8A6D2F] shrink-0" />
+          <p className="text-sm text-[#1A1A1A]">
+            You have <strong>{user.points.toLocaleString()} reward points</strong> — worth{" "}
+            <strong className="text-[#8A6D2F]">${pointsValue.toFixed(2)} off</strong> this order. Redeem them at checkout.
+          </p>
         </div>
       )}
 

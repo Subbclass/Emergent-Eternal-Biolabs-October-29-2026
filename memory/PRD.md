@@ -398,3 +398,9 @@ Test order for tracking flows: id test-track-order-001 / SP-TRACK1 (buyer test-b
 2. Bulletin tab badge: GET /api/admin/bulletin/draft-count (admin-only, 401 unauth verified) + amber badge on Bulletin tab (admin-bulletin-badge), refreshed with the same 30s poll as inbox badge. Verified showing "3".
 3. Review reminder email (emails.py) now includes highlighted "Bonus: every product you review earns 20 reward points" box. Template-only change, compiles clean.
 - NOTE: production redeploy needed for badge + email changes (published posts are DB-side and appear once prod redeploys the bulletin feature from batch 15).
+
+### 2026-06 fork (batch 17) — Research archive + cart points nudge + catalog-aware harvest (VERIFIED: screenshots + curl)
+1. /research archive page (Research.js + App.js route): all published studies in card grid, back link, Seo. GET /api/bulletin limit cap raised 50→100. Homepage bulletin header now has "View all →" link (bulletin-view-all-link).
+2. Cart points nudge (CartPage.js): signed-in users with points see amber Gift box "You have X reward points — worth $Y off this order" (cart-points-nudge). Uses /settings rewards_enabled + rewards_redeem_rate; hidden when disabled/0 points/logged out. Verified: buyer 500 pts → "$5.00 off".
+3. Draft freshness (routes/bulletin.py _harvest_posts): stocked product names (in_stock=true) injected into harvest prompt — "Prioritize peptides from our current catalog: ...; at most 1 study may be off-catalog". Query verified against live DB; generation NOT re-run to save LLM credits (pipeline proven in batch 15).
+- NOTE: production redeploy needed.

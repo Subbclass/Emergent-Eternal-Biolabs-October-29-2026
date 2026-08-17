@@ -61,13 +61,19 @@ def _parse_posts(text: str) -> list[dict]:
 
 async def _harvest_posts() -> list[dict]:
     from emergentintegrations.llm.chat import LlmChat, UserMessage, TextDelta, StreamDone
+    names = await db.products.find({"in_stock": True}, {"_id": 0, "name": 1}).to_list(100)
+    catalog = ", ".join(sorted({n["name"] for n in names}))
+    prompt = HARVEST_PROMPT
+    if catalog:
+        prompt += (f"\nPrioritize peptides from our current catalog: {catalog}. "
+                   "At most 1 of the 5 studies may cover a peptide not in this list.")
     chat = (LlmChat(api_key=os.environ["EMERGENT_LLM_KEY"],
                     session_id=f"bulletin-{uuid.uuid4().hex[:8]}",
                     system_message=HARVEST_SYSTEM)
             .with_model("anthropic", "claude-sonnet-4-6")
             .with_tools([{"type": "web_search_20250305", "name": "web_search", "max_uses": 5}]))
     text = ""
-    async for ev in chat.stream_message(UserMessage(text=HARVEST_PROMPT)):
+    async for ev in chat.stream_message(UserMessage(text=prompt)):
         if isinstance(ev, TextDelta):
             text += ev.content
         elif isinstance(ev, StreamDone):
@@ -120,7 +126,7 @@ def _public_view(doc: dict) -> dict:
 
 @router.get("/bulletin")
 async def public_bulletin(limit: int = 12) -> list[dict]:
-    limit = max(1, min(limit, 50))
+    limit = max(1, min(limit, 100))
     docs = await db.bulletin_posts.find({"status": "published"}, {"_id": 0}) \
         .sort("published_at", -1).to_list(limit)
     return [_public_view(d) for d in docs]

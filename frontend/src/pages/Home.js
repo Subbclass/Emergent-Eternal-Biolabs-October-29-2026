@@ -104,8 +104,15 @@ function ResearchBulletin({ posts }) {
       <div className="flex items-center gap-3 mb-6 sm:mb-8">
         <Newspaper className="w-5 h-5 text-[#8C7B6B] shrink-0" />
         <h2 className="font-display text-base sm:text-xl uppercase tracking-wide text-[#1A1A1A]">Research Bulletin</h2>
-        <span className="text-xs font-semibold text-[#8C7B6B] shrink-0">From the academic literature</span>
+        <span className="text-xs font-semibold text-[#8C7B6B] shrink-0 hidden sm:inline">From the academic literature</span>
         <div className="flex-1 h-px bg-[#DDD7CF]" />
+        <Link
+          to="/research"
+          data-testid="bulletin-view-all-link"
+          className="text-xs tracking-[0.15em] uppercase font-semibold text-[#8C7B6B] hover:text-[#75665A] transition-colors shrink-0"
+        >
+          View all →
+        </Link>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
         {posts.slice(0, 6).map((p) => (
