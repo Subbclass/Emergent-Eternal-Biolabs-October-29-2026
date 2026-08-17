@@ -16,6 +16,22 @@ LOGIN_MAX_ATTEMPTS = 5
 LOGIN_LOCKOUT_MINUTES = 15
 
 
+async def _resolve_referrer(referral_email: str | None, new_email: str, strict: bool = False) -> str | None:
+    """Validate a referrer email: must be an existing, different account. strict=True raises 400."""
+    ref = (referral_email or "").strip().lower()
+    if not ref:
+        return None
+    if ref == new_email:
+        if strict:
+            raise HTTPException(status_code=400, detail="You can't refer yourself.")
+        return None
+    if not await db.users.find_one({"email": ref}, {"_id": 0, "user_id": 1}):
+        if strict:
+            raise HTTPException(status_code=400, detail="We couldn't find an account with that referrer email.")
+        return None
+    return ref
+
+
 @router.post("/auth/session")
 async def create_session(body: SessionRequest, response: Response):
     async with httpx.AsyncClient() as hc:
@@ -41,11 +57,13 @@ async def create_session(body: SessionRequest, response: Response):
         }})
     else:
         user_id = f"user_{uuid.uuid4().hex[:12]}"
+        referred_by = await _resolve_referrer(body.referral_email, email)
         await db.users.insert_one({
             "user_id": user_id, "email": email, "name": data["name"],
             "picture": data.get("picture"), "is_admin": is_admin, "is_super_admin": is_super,
             "is_general_admin": is_general, "is_blocked": False,
             "points": 0,
+            "referred_by": referred_by, "referral_awarded": False,
             "created_at": datetime.now(timezone.utc).isoformat()
         })
     session_token = data["session_token"]
@@ -153,9 +171,11 @@ async def register_with_password(body: RegisterIn, response: Response) -> dict:
         user = await db.users.find_one({"user_id": existing["user_id"]}, {"_id": 0})
     else:
         is_admin, is_super, is_general = _env_role_flags(email)
+        referred_by = await _resolve_referrer(body.referral_email, email, strict=True)
         user = {"user_id": f"user_{uuid.uuid4().hex[:12]}", "email": email, "name": name,
                 "picture": None, "is_admin": is_admin, "is_super_admin": is_super,
                 "is_general_admin": is_general, "is_blocked": False, "points": 0,
+                "referred_by": referred_by, "referral_awarded": False,
                 "password_hash": hash_password(body.password),
                 "created_at": datetime.now(timezone.utc).isoformat()}
         await db.users.insert_one(dict(user))

@@ -213,6 +213,61 @@ class TestPasswordAuth:
 
 
 # =====================================================================
+# Referral program: verify referrer, one-time 100/100 award on first paid order
+# =====================================================================
+class TestReferralProgram:
+    def test_register_with_unknown_referrer_400(self) -> None:
+        r = requests.post(f"{API}/auth/register",
+                          json={"name": "R", "email": f"test_refx_{uuid.uuid4().hex[:8]}@example.com",
+                                "password": "GoodPass123!",
+                                "referral_email": "does.not.exist@example.com"}, timeout=15)
+        assert r.status_code == 400
+        assert "couldn't find" in r.json()["detail"].lower()
+
+    def test_register_self_referral_400(self) -> None:
+        email = f"test_refself_{uuid.uuid4().hex[:8]}@example.com"
+        r = requests.post(f"{API}/auth/register",
+                          json={"name": "R", "email": email, "password": "GoodPass123!",
+                                "referral_email": email}, timeout=15)
+        assert r.status_code == 400
+        assert "yourself" in r.json()["detail"].lower()
+
+    def test_referral_awards_100_to_both_once_on_first_verified_order(self, db: object) -> None:
+        referrer_email = "buyer.tester@example.com"
+        before = int(db.users.find_one({"email": referrer_email})["points"])
+        email = f"test_refnew_{uuid.uuid4().hex[:8]}@example.com"
+        r = requests.post(f"{API}/auth/register",
+                          json={"name": "Ref New", "email": email, "password": "GoodPass123!",
+                                "referral_email": referrer_email}, timeout=15)
+        assert r.status_code == 200, r.text
+        uid = r.json()["user_id"]
+        oid = f"TEST_refflow_{uuid.uuid4().hex[:8]}"
+        db.orders.insert_one({"id": oid, "order_number": "SP-REFT", "user_id": uid,
+                              "email": email, "customer_name": "Ref New", "items": [],
+                              "subtotal": 0.0, "total": 0.0, "shipping_fee": 0.0,
+                              "status": "pending", "payment_method": "etransfer",
+                              "created_at": _iso()})
+        try:
+            hdr = {"Authorization": f"Bearer {GENERAL_TOKEN}"}
+            rv = requests.put(f"{API}/admin/orders/{oid}/status",
+                              json={"status": "verified"}, headers=hdr, timeout=15)
+            assert rv.status_code == 200, rv.text
+            newu = db.users.find_one({"user_id": uid})
+            assert newu["points"] == 100 and newu["referral_awarded"]
+            assert int(db.users.find_one({"email": referrer_email})["points"]) == before + 100
+            # Re-verify must NOT double-award
+            requests.put(f"{API}/admin/orders/{oid}/status", json={"status": "pending"}, headers=hdr, timeout=15)
+            requests.put(f"{API}/admin/orders/{oid}/status", json={"status": "verified"}, headers=hdr, timeout=15)
+            assert db.users.find_one({"user_id": uid})["points"] == 100
+            assert int(db.users.find_one({"email": referrer_email})["points"]) == before + 100
+        finally:
+            db.orders.delete_one({"id": oid})
+            db.users.delete_one({"user_id": uid})
+            db.user_sessions.delete_many({"user_id": uid})
+            db.users.update_one({"email": referrer_email}, {"$set": {"points": before}})
+
+
+# =====================================================================
 # 2) Card payment order flow (fees, status, stock)
 # =====================================================================
 def _first_in_stock_product() -> dict:

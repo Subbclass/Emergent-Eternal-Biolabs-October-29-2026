@@ -319,6 +319,20 @@ async def adjust_inventory(order_items: list, direction: int) -> None:
         await _adjust_product_stock(pid, direction * qty)
 
 
+REFERRAL_POINTS = 100
+
+
+async def _award_referral(user_id: str) -> None:
+    """One-time: on the referred user's first verified order, both parties get points."""
+    claimed = await db.users.find_one_and_update(
+        {"user_id": user_id, "referred_by": {"$nin": [None, ""]}, "referral_awarded": {"$ne": True}},
+        {"$set": {"referral_awarded": True}, "$inc": {"points": REFERRAL_POINTS}},
+        projection={"_id": 0, "referred_by": 1})
+    if claimed:
+        await db.users.update_one({"email": claimed["referred_by"]},
+                                  {"$inc": {"points": REFERRAL_POINTS}})
+
+
 async def _apply_verification(existing: dict, update: dict) -> None:
     """Stock decrement + rewards points earn when an order is first verified."""
     update["verified_at"] = datetime.now(timezone.utc).isoformat()
@@ -330,6 +344,7 @@ async def _apply_verification(existing: dict, update: dict) -> None:
         if pts > 0:
             update["points_earned"] = pts
             await db.users.update_one({"user_id": existing["user_id"]}, {"$inc": {"points": pts}})
+    await _award_referral(existing["user_id"])
 
 
 async def _apply_cancellation(existing: dict, update: dict, prev: str) -> None:

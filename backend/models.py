@@ -17,11 +17,13 @@ class User(BaseModel):
 
 class SessionRequest(BaseModel):
     session_id: str
+    referral_email: Optional[str] = None
 
 class RegisterIn(BaseModel):
     name: str
     email: str
     password: str
+    referral_email: Optional[str] = None
 
 class LoginIn(BaseModel):
     email: str

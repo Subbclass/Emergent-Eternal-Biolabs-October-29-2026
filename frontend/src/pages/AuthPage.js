@@ -36,10 +36,15 @@ export default function AuthPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const next = searchParams.get("next") || "/";
+  const refParam = searchParams.get("ref") || "";
   const [signin, setSignin] = useState({ email: "", password: "" });
-  const [signup, setSignup] = useState({ name: "", email: "", password: "" });
+  const [signup, setSignup] = useState({ name: "", email: "", password: "", referral: refParam });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (refParam) sessionStorage.setItem("eb_ref", refParam);
+  }, [refParam]);
 
   useEffect(() => {
     if (user) navigate(next, { replace: true });
@@ -65,7 +70,8 @@ export default function AuthPage() {
     setBusy(true);
     setError("");
     try {
-      await register(signup.name, signup.email, signup.password);
+      await register(signup.name, signup.email, signup.password, signup.referral.trim());
+      sessionStorage.removeItem("eb_ref");
       toast.success("Account created — welcome!");
       navigate(next, { replace: true });
     } catch (err) {
@@ -126,6 +132,14 @@ export default function AuthPage() {
                 <Label htmlFor="su-password">Password (min. 8 characters)</Label>
                 <Input id="su-password" type="password" autoComplete="new-password" required minLength={8} data-testid="signup-password-input"
                   value={signup.password} onChange={(e) => setSignup((f) => ({ ...f, password: e.target.value }))} className={inputClass} />
+              </div>
+              <div>
+                <Label htmlFor="su-referral">Referred by (optional)</Label>
+                <Input id="su-referral" type="email" placeholder="friend@email.com" data-testid="signup-referral-input"
+                  value={signup.referral} onChange={(e) => setSignup((f) => ({ ...f, referral: e.target.value }))} className={inputClass} />
+                <p className="text-[11px] text-[#6E675F] mt-1">
+                  Enter your friend's account email — you both get 100 reward points after your first paid order.
+                </p>
               </div>
               <button type="submit" disabled={busy} data-testid="signup-submit-button"
                 className="w-full bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-8 py-3.5 rounded-full hover:bg-[#75665A] transition-colors disabled:opacity-60">

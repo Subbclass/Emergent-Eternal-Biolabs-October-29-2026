@@ -428,3 +428,10 @@ Test order for tracking flows: id test-track-order-001 / SP-TRACK1 (buyer test-b
 2. `is True/False` boolean literal asserts fixed → truthiness asserts (test_iteration5 lines 147/151, test_iteration19 lines 416/450/455). The `is None`/`is not None` lines flagged in iteration19/22/23 are canonical None checks — false positives, unchanged (same as review pass 3).
 
 ### 2026-06 fork (batch 22) — Removed "Awaiting Payment" filter from Admin Orders (VERIFIED: screenshot). FILTERS now pending/verified/shipped/completed/cancelled/all. Status remains valid backend-side (dormant Stripe flow); such orders still visible under "all". Production redeploy needed.
+
+### 2026-06 fork (batch 23) — Referral program (VERIFIED: curl E2E + screenshots + new pytest class 3 passed + auth regression 33 passed)
+- Award timing (user choice): on referred user's FIRST VERIFIED order — both parties +100 pts (REFERRAL_POINTS in routes/orders.py, atomic find_one_and_update claim prevents double award; re-verify tested no-double).
+- Backend: users get referred_by + referral_awarded at signup. _resolve_referrer (routes/auth.py): must be existing account, not self. /auth/register: strict (400 on unknown referrer / self-referral). /auth/session (Google): accepts referral_email in body, applied ONLY on new-user creation, invalid silently ignored. Models: RegisterIn/SessionRequest + referral_email.
+- Frontend: signup form "Referred by (optional)" field (signup-referral-input) prefilled from ?ref= URL param; ref stored in sessionStorage (eb_ref) so Google signups honor the link (AuthCallback sends it, clears after). My Orders "Refer a friend" card (referral-card) with copyable link {origin}/login?ref={email} (referral-copy-button), shown when rewards enabled.
+- integration_expert consulted (Emergent Auth playbook) before modifying auth. Test users cleaned up; buyer restored to 500 pts. New TestReferralProgram in test_iteration23.
+- NOTE: production redeploy needed.

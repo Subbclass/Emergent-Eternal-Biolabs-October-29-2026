@@ -17,7 +17,9 @@ export default function AuthCallback() {
     const sessionId = params.get("session_id");
     (async () => {
       try {
-        const { data } = await api.post("/auth/session", { session_id: sessionId });
+        const referralEmail = sessionStorage.getItem("eb_ref") || null;
+        const { data } = await api.post("/auth/session", { session_id: sessionId, referral_email: referralEmail });
+        sessionStorage.removeItem("eb_ref");
         setUser(data);
         window.history.replaceState(null, "", window.location.pathname);
         navigate("/", { replace: true, state: { user: data } });

@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Package, Truck, Gift } from "lucide-react";
+import { Package, Truck, Gift, Users, Copy } from "lucide-react";
+import { toast } from "sonner";
 import api from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { StatusBadge } from "../components/StatusBadge";
@@ -55,6 +56,32 @@ export default function MyOrders() {
             You have <strong data-testid="rewards-points-balance">{user.points}</strong> reward points — worth{" "}
             <strong>${(user.points / rewards.redeemRate).toFixed(2)}</strong> off your next order. Apply them at checkout.
           </p>
+        </div>
+      )}
+
+      {rewards?.enabled && (
+        <div className="border border-[#DDD7CF] rounded-lg bg-white px-5 py-4 mb-10" data-testid="referral-card">
+          <p className="text-sm font-semibold text-[#1A1A1A] flex items-center gap-2">
+            <Users className="w-4 h-4 text-[#8C7B6B]" /> Refer a friend — you both get 100 points
+          </p>
+          <p className="text-xs text-[#6E675F] mt-1.5">
+            Share your link. When your friend creates an account and their first order is paid, you each receive 100 reward points.
+          </p>
+          <div className="flex items-center gap-2 mt-3 flex-wrap">
+            <code className="text-xs bg-[#EFEBE6] rounded-md px-3 py-2 break-all" data-testid="referral-link">
+              {`${window.location.origin}/login?ref=${encodeURIComponent(user.email)}`}
+            </code>
+            <button
+              data-testid="referral-copy-button"
+              onClick={() => {
+                navigator.clipboard.writeText(`${window.location.origin}/login?ref=${encodeURIComponent(user.email)}`);
+                toast.success("Referral link copied");
+              }}
+              className="inline-flex items-center gap-1.5 text-xs tracking-[0.1em] uppercase font-semibold text-white bg-[#8C7B6B] hover:bg-[#75665A] rounded-full px-4 py-2 transition-colors"
+            >
+              <Copy className="w-3.5 h-3.5" /> Copy
+            </button>
+          </div>
         </div>
       )}
 

@@ -40,8 +40,10 @@ export function AuthProvider({ children }) {
     return data;
   }, []);
 
-  const register = useCallback(async (name, email, password) => {
-    const { data } = await api.post("/auth/register", { name, email, password });
+  const register = useCallback(async (name, email, password, referralEmail) => {
+    const { data } = await api.post("/auth/register", {
+      name, email, password, referral_email: referralEmail || null,
+    });
     setUser(data);
     return data;
   }, []);
