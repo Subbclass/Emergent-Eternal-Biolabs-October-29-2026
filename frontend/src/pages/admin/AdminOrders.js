@@ -18,7 +18,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from "../../components/ui/dialog";
 
-const FILTERS = ["pending", "awaiting_payment", "verified", "shipped", "completed", "cancelled", "all"];
+const FILTERS = ["pending", "verified", "shipped", "completed", "cancelled", "all"];
 
 export const AdminOrders = () => {
   const [orders, setOrders] = useState([]);
