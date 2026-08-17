@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "react-router-dom";
-import { ShoppingBag, Package, Shield, LogOut, ChevronDown, Menu, Store, FlaskConical, Calculator, Boxes } from "lucide-react";
+import { ShoppingBag, Package, Shield, LogOut, ChevronDown, Menu, Store, FlaskConical, Calculator, Boxes, Newspaper } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import {
@@ -10,6 +10,7 @@ import {
 const NAV_LINKS = [
   { to: "/", label: "Shop", testid: "nav-shop-link", icon: Store },
   { to: "/lab-results", label: "Lab Results", testid: "nav-lab-results-link", icon: FlaskConical },
+  { to: "/research", label: "Research", testid: "nav-research-link", icon: Newspaper },
   { to: "/calculator", label: "Calculator", testid: "nav-calculator-link", icon: Calculator },
 ];
 

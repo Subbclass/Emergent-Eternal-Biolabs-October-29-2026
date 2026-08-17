@@ -124,12 +124,35 @@ def _public_view(doc: dict) -> dict:
             ("id", "title", "summary", "journal", "year", "source_url", "peptide", "published_at")}
 
 
+def _match_product(pep: str, products: list[dict]) -> Optional[dict]:
+    exact = next((p for p in products if p["name"].lower() == pep), None)
+    if exact:
+        return exact
+    contained = [p for p in products if p["name"].lower() in pep]
+    if contained:
+        return max(contained, key=lambda p: len(p["name"]))
+    containing = [p for p in products if pep in p["name"].lower()]
+    if containing:
+        return min(containing, key=lambda p: len(p["name"]))
+    return None
+
+
 @router.get("/bulletin")
 async def public_bulletin(limit: int = 12) -> list[dict]:
     limit = max(1, min(limit, 100))
     docs = await db.bulletin_posts.find({"status": "published"}, {"_id": 0}) \
         .sort("published_at", -1).to_list(limit)
-    return [_public_view(d) for d in docs]
+    products = await db.products.find({"in_stock": True}, {"_id": 0, "id": 1, "name": 1}).to_list(200)
+    out = []
+    for d in docs:
+        view = _public_view(d)
+        pep = (d.get("peptide") or "").strip().lower()
+        match = _match_product(pep, products) if pep else None
+        if match:
+            view["shop_product_id"] = match["id"]
+            view["shop_product_name"] = match["name"]
+        out.append(view)
+    return out
 
 
 @router.get("/admin/bulletin")

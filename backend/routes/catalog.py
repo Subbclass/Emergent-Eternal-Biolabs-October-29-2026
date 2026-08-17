@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Request, Response, Depends, Upload
 from core import db, logger, EMAIL_RE
 from storage import put_object, get_object, MIME_TYPES, APP_NAME, MAX_UPLOAD_BYTES
 from deps import get_current_user, get_optional_user, require_admin, require_super_admin, log_admin_action, base_url_from
-from models import (User, Product, ProductCreate, StockAdjust, Review, ReviewCreate, StockAlertCreate)
+from models import (User, Product, ProductCreate, StockAdjust, Review, ReviewCreate, StockAlertCreate, LabResultLinkIn)
 from emails import send_stock_alert_email
 
 router = APIRouter()
@@ -235,6 +235,20 @@ async def upload_lab_result(product_id: str, file: UploadFile = File(...), admin
     await db.products.update_one({"id": product_id}, {"$set": {"lab_result_url": url}})
     await log_admin_action(admin, "Uploaded lab result", f"{prod.get('name', product_id)} {prod.get('dosage', '')}".strip())
     return {"lab_result_url": url}
+
+
+@router.put("/admin/products/{product_id}/lab-result-link")
+async def set_lab_result_link(product_id: str, body: LabResultLinkIn, admin: User = Depends(require_admin)) -> dict:
+    """Point a product's lab result at an external third-party certificate URL."""
+    url = body.url.strip()
+    if not url.startswith(("http://", "https://")):
+        raise HTTPException(status_code=400, detail="Enter a valid link starting with http:// or https://")
+    prod = await db.products.find_one({"id": product_id}, {"_id": 0, "name": 1, "dosage": 1})
+    if not prod:
+        raise HTTPException(status_code=404, detail="Product not found")
+    await db.products.update_one({"id": product_id}, {"$set": {"lab_result_url": url[:800]}})
+    await log_admin_action(admin, "Linked lab result", f"{prod.get('name', product_id)} {prod.get('dosage', '')}".strip(), url[:120])
+    return {"lab_result_url": url[:800]}
 
 
 @router.delete("/admin/products/{product_id}/lab-result")

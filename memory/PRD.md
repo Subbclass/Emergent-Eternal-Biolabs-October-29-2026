@@ -404,3 +404,10 @@ Test order for tracking flows: id test-track-order-001 / SP-TRACK1 (buyer test-b
 2. Cart points nudge (CartPage.js): signed-in users with points see amber Gift box "You have X reward points — worth $Y off this order" (cart-points-nudge). Uses /settings rewards_enabled + rewards_redeem_rate; hidden when disabled/0 points/logged out. Verified: buyer 500 pts → "$5.00 off".
 3. Draft freshness (routes/bulletin.py _harvest_posts): stocked product names (in_stock=true) injected into harvest prompt — "Prioritize peptides from our current catalog: ...; at most 1 study may be off-catalog". Query verified against live DB; generation NOT re-run to save LLM credits (pipeline proven in batch 15).
 - NOTE: production redeploy needed.
+
+### 2026-06 fork (batch 18) — Nav link + shop buttons + lab result hyperlinks (VERIFIED: curl + screenshots + regression suite green)
+1. Navbar: "Research" link (nav-research-link, Newspaper icon) between Lab Results and Calculator; also in mobile menu (shared NAV_LINKS).
+2. Bulletin shop buttons: GET /api/bulletin now enriches posts with shop_product_id/name via _match_product (exact → contained-longest → containing-shortest; fixed BPC-157 wrongly matching Wolverine blend). "Shop {name}" pill buttons on Home bulletin cards (bulletin-shop-link-*) and /research cards (research-shop-link-*). All 6 published posts matched correct standalone products.
+3. Lab result hyperlinks: PUT /api/admin/products/{id}/lab-result-link (LabResultLinkIn, http(s) validation, 400 invalid, logs "Linked lab result"). AdminLabResults: "Link" button per row → dialog (admin-lab-link-dialog/input/save) for third-party certificate URLs (e.g. Janoshik); Lab Result column shows "External link" vs "Uploaded file" badge. Existing View Report/Replace/Remove flows unchanged.
+- Data note: Retatrutide 10mg lab_result_url restored to original after tests. NOTE: its stored URL points to an old preview domain (cart-central-761...) — pre-existing data, may need re-upload by owner.
+- NOTE: production redeploy needed.

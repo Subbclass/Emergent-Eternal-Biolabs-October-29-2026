@@ -127,17 +127,28 @@ function ResearchBulletin({ posts }) {
             </div>
             <h3 className="text-sm font-semibold text-[#1A1A1A] mt-3 leading-snug">{p.title}</h3>
             <p className="text-sm text-[#6E675F] mt-2 leading-relaxed flex-1">{p.summary}</p>
-            {p.source_url && (
-              <a
-                href={p.source_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-testid={`bulletin-card-link-${p.id}`}
-                className="mt-4 inline-flex items-center gap-1.5 text-xs tracking-[0.15em] uppercase font-semibold text-[#8C7B6B] hover:text-[#75665A] transition-colors"
-              >
-                Read the study <ExternalLink className="w-3.5 h-3.5" />
-              </a>
-            )}
+            <div className="mt-4 flex items-center gap-4 flex-wrap">
+              {p.source_url && (
+                <a
+                  href={p.source_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid={`bulletin-card-link-${p.id}`}
+                  className="inline-flex items-center gap-1.5 text-xs tracking-[0.15em] uppercase font-semibold text-[#8C7B6B] hover:text-[#75665A] transition-colors"
+                >
+                  Read the study <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              )}
+              {p.shop_product_id && (
+                <Link
+                  to={`/product/${p.shop_product_id}`}
+                  data-testid={`bulletin-shop-link-${p.id}`}
+                  className="inline-flex items-center gap-1.5 bg-[#8C7B6B] text-white text-[11px] tracking-[0.12em] uppercase font-semibold px-4 py-2 rounded-full hover:bg-[#75665A] transition-colors"
+                >
+                  Shop {p.shop_product_name} <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              )}
+            </div>
           </article>
         ))}
       </div>

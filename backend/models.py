@@ -96,6 +96,9 @@ class StockAlertCreate(BaseModel):
     product_id: str
     email: Optional[str] = None
 
+class LabResultLinkIn(BaseModel):
+    url: str
+
 class BulletinPostIn(BaseModel):
     title: str
     summary: str

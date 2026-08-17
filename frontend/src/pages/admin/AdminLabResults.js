@@ -1,15 +1,21 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
-import { Upload, Trash2, Search, FileText, FlaskConical } from "lucide-react";
+import { Upload, Trash2, Search, FileText, FlaskConical, Link2 } from "lucide-react";
 import api from "../../lib/api";
 import { Input } from "../../components/ui/input";
 import { Button } from "../../components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
+} from "../../components/ui/dialog";
 
 export const AdminLabResults = () => {
   const [products, setProducts] = useState([]);
   const [search, setSearch] = useState("");
   const [uploadingId, setUploadingId] = useState(null);
+  const [linkTarget, setLinkTarget] = useState(null);
+  const [linkUrl, setLinkUrl] = useState("");
+  const [savingLink, setSavingLink] = useState(false);
   const fileRef = useRef(null);
   const targetRef = useRef(null);
 
@@ -40,6 +46,25 @@ export const AdminLabResults = () => {
       toast.error(err.response?.data?.detail || "Upload failed");
     } finally {
       setUploadingId(null);
+    }
+  };
+
+  const openLink = (p) => {
+    setLinkTarget(p);
+    setLinkUrl(p.lab_result_url?.startsWith("http") ? p.lab_result_url : "");
+  };
+
+  const saveLink = async () => {
+    setSavingLink(true);
+    try {
+      await api.put(`/admin/products/${linkTarget.id}/lab-result-link`, { url: linkUrl.trim() });
+      toast.success(`Lab result linked for ${linkTarget.name} ${linkTarget.dosage}`);
+      setLinkTarget(null);
+      load();
+    } catch (err) {
+      toast.error(err.response?.data?.detail || "Failed to save link");
+    } finally {
+      setSavingLink(false);
     }
   };
 
@@ -107,10 +132,15 @@ export const AdminLabResults = () => {
                 </TableCell>
                 <TableCell>
                   {p.lab_result_url ? (
-                    <a href={p.lab_result_url} target="_blank" rel="noopener noreferrer" data-testid={`admin-lab-view-${p.id}`}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2D6A4F] bg-emerald-50 border border-emerald-200 rounded-full px-3 py-1 hover:bg-emerald-100 transition-colors">
-                      <FileText className="w-3.5 h-3.5" /> View Report
-                    </a>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <a href={p.lab_result_url} target="_blank" rel="noopener noreferrer" data-testid={`admin-lab-view-${p.id}`}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2D6A4F] bg-emerald-50 border border-emerald-200 rounded-full px-3 py-1 hover:bg-emerald-100 transition-colors">
+                        <FileText className="w-3.5 h-3.5" /> View Report
+                      </a>
+                      <span className="text-[10px] uppercase tracking-wide font-semibold text-[#6E675F]" data-testid={`admin-lab-source-${p.id}`}>
+                        {p.lab_result_url.startsWith("http") ? "External link" : "Uploaded file"}
+                      </span>
+                    </div>
                   ) : (
                     <span className="inline-flex items-center gap-1.5 text-xs text-[#6E675F]" data-testid={`admin-lab-missing-${p.id}`}>
                       <FlaskConical className="w-3.5 h-3.5" /> Not uploaded
@@ -122,6 +152,9 @@ export const AdminLabResults = () => {
                     <Button size="sm" variant="outline" disabled={uploadingId === p.id} data-testid={`admin-lab-upload-${p.id}`} onClick={() => pick(p)}>
                       <Upload className="w-4 h-4 mr-1" />
                       {uploadingId === p.id ? "Uploading…" : p.lab_result_url ? "Replace" : "Upload"}
+                    </Button>
+                    <Button size="sm" variant="outline" data-testid={`admin-lab-link-${p.id}`} onClick={() => openLink(p)} title="Link to a third-party certificate URL">
+                      <Link2 className="w-4 h-4 mr-1" /> Link
                     </Button>
                     {p.lab_result_url && (
                       <Button size="sm" variant="outline" data-testid={`admin-lab-remove-${p.id}`} onClick={() => remove(p)} className="text-red-700 border-red-200 hover:bg-red-50">
@@ -135,6 +168,30 @@ export const AdminLabResults = () => {
           </TableBody>
         </Table>
       </div>
+
+      <Dialog open={!!linkTarget} onOpenChange={(open) => !open && setLinkTarget(null)}>
+        <DialogContent data-testid="admin-lab-link-dialog" className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="font-display uppercase tracking-wide">Link Lab Result</DialogTitle>
+            <DialogDescription>
+              Paste the third-party certificate URL for {linkTarget?.name} {linkTarget?.dosage} (e.g. a Janoshik
+              verification link). Customers will open it directly from the Lab Results page.
+            </DialogDescription>
+          </DialogHeader>
+          <Input
+            data-testid="admin-lab-link-input"
+            value={linkUrl}
+            onChange={(e) => setLinkUrl(e.target.value)}
+            placeholder="https://janoshik.com/tests/..."
+          />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setLinkTarget(null)}>Cancel</Button>
+            <Button data-testid="admin-lab-link-save" onClick={saveLink} disabled={savingLink || !linkUrl.trim()} className="bg-[#8C7B6B] text-white hover:bg-[#75665A]">
+              {savingLink ? "Saving…" : "Save Link"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
