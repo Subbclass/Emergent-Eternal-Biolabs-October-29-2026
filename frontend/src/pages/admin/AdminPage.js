@@ -117,7 +117,7 @@ export default function AdminPage() {
       <SiteModeToggle />
 
       <Tabs value={activeTab} onValueChange={(v) => setSearchParams({ tab: v })}>
-        <TabsList className="mb-8">
+        <TabsList className="mb-8 h-auto flex flex-wrap justify-start gap-1 max-w-full">
           <TabsTrigger value="orders" data-testid="admin-tab-orders">Orders</TabsTrigger>
           <TabsTrigger value="inbox" data-testid="admin-tab-inbox">
             Inbox

@@ -450,3 +450,8 @@ Test order for tracking flows: id test-track-order-001 / SP-TRACK1 (buyer test-b
 - Deployment agent first run: WARN on CORS allowlist. Fixed: backend/.env CORS_ORIGINS="*" + new SITE_BASE_URL="https://eternalbiolabs.ca". Added deps.py public_base_url() (SITE_BASE_URL → fallback first CORS origin) and replaced the 5 inline CORS_ORIGINS[0] base-url derivations in routes/orders.py + routes/support.py. This ALSO fixes a latent prod bug where email links pointed to the preview domain.
 - Verified: auth cookie flow 200, CORS header "*", public_base_url() = https://eternalbiolabs.ca, 37 regression tests pass, homepage smoke green.
 - Deployment agent re-run: PASS, zero findings. App is READY TO REDEPLOY.
+
+### 2026-06 fork (batch 27) — Admin tab overflow bug (VERIFIED by testing agent iteration_32: 100% pass)
+- User report (production): Stats + Inbox "disappeared" + tab list runs off-screen. ROOT CAUSE: shadcn TabsList does not wrap; Bulletin tab pushed Stats/Inbox out of view (nothing was deleted).
+- Fix: AdminPage.js TabsList → "h-auto flex flex-wrap justify-start gap-1 max-w-full" — wraps into rows whenever needed. All 12 tabs verified visible/clickable at 1920+1280 widths; Stats + Inbox load fine; URL tab param + badges intact.
+- Production redeploy needed to see the fix on eternalbiolabs.ca.
