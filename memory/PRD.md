@@ -411,3 +411,9 @@ Test order for tracking flows: id test-track-order-001 / SP-TRACK1 (buyer test-b
 3. Lab result hyperlinks: PUT /api/admin/products/{id}/lab-result-link (LabResultLinkIn, http(s) validation, 400 invalid, logs "Linked lab result"). AdminLabResults: "Link" button per row → dialog (admin-lab-link-dialog/input/save) for third-party certificate URLs (e.g. Janoshik); Lab Result column shows "External link" vs "Uploaded file" badge. Existing View Report/Replace/Remove flows unchanged.
 - Data note: Retatrutide 10mg lab_result_url restored to original after tests. NOTE: its stored URL points to an old preview domain (cart-central-761...) — pre-existing data, may need re-upload by owner.
 - NOTE: production redeploy needed.
+
+### 2026-06 fork (batch 19) — Product page points + matching studies (VERIFIED: screenshot)
+1. Points on product pages (ProductDetail.js): "Earn ~X reward points with this purchase" under price (product-points-earn), X = price × qty × rewards_earn_rate, live-updates with qty, hidden when rewards disabled. Verified: $70 → ~70 pts, qty 3 → ~210.
+2. Study auto-tagging (ProductDetail.js): "Research on this peptide" section (product-studies-section) below tabs — filters GET /api/bulletin by shop_product_id === product id, shows up to 3 study cards with Read-the-study links + View all → /research. Verified on BPC-157.
+3. Lab links backfill: NOT DONE — requires the owner's real Janoshik certificate URLs (won't fabricate). Requested from user: paste "Product name → URL" list to bulk-attach, or use the admin Link button.
+- NOTE: production redeploy needed.

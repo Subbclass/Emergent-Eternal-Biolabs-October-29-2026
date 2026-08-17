@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useParams, Link } from "react-router-dom";
-import { ArrowLeft, Minus, Plus, ShoppingBag, BadgeCheck, FlaskConical, FileText, Calculator, ArrowRight } from "lucide-react";
+import { ArrowLeft, Minus, Plus, ShoppingBag, BadgeCheck, FlaskConical, FileText, Calculator, ArrowRight, Gift, Newspaper } from "lucide-react";
 import { toast } from "sonner";
 import api from "../lib/api";
 import { useCart } from "../context/CartContext";
@@ -35,6 +35,8 @@ export default function ProductDetail() {
   const [product, setProduct] = useState(null);
   const [qty, setQty] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [rewards, setRewards] = useState(null);
+  const [studies, setStudies] = useState([]);
   const { addItem, tiers } = useCart();
 
   const loadProduct = useCallback(() => {
@@ -45,6 +47,15 @@ export default function ProductDetail() {
   }, [id]);
 
   useEffect(() => { loadProduct(); }, [loadProduct]);
+
+  useEffect(() => {
+    api.get("/settings")
+      .then(({ data }) => setRewards({ enabled: !!data.rewards_enabled, earnRate: data.rewards_earn_rate || 1 }))
+      .catch(() => {});
+    api.get("/bulletin?limit=100")
+      .then(({ data }) => setStudies(data.filter((p) => p.shop_product_id === id)))
+      .catch(() => {});
+  }, [id]);
 
   if (loading) {
     return (
@@ -134,6 +145,13 @@ export default function ProductDetail() {
             ${product.price.toFixed(2)} <span className="text-sm text-[#6E675F]">CAD</span>
           </p>
 
+          {rewards?.enabled && (
+            <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#8A6D2F]" data-testid="product-points-earn">
+              <Gift className="w-3.5 h-3.5" />
+              Earn ~{Math.round(product.price * qty * rewards.earnRate).toLocaleString()} reward points with this purchase
+            </p>
+          )}
+
           {(() => {
             const productTiers = product.volume_tiers?.length ? product.volume_tiers : tiers;
             if (!productTiers?.length) return null;
@@ -222,6 +240,37 @@ export default function ProductDetail() {
           </TabsContent>
         </Tabs>
       </div>
+
+      {/* Matching published studies */}
+      {studies.length > 0 && (
+        <div className="mt-16 max-w-4xl" data-testid="product-studies-section">
+          <div className="flex items-center gap-3 mb-6">
+            <Newspaper className="w-4 h-4 text-[#8C7B6B] shrink-0" />
+            <h2 className="font-display text-base sm:text-lg uppercase tracking-wide text-[#1A1A1A]">Research on this peptide</h2>
+            <div className="flex-1 h-px bg-[#DDD7CF]" />
+            <Link to="/research" data-testid="product-studies-view-all" className="text-xs tracking-[0.15em] uppercase font-semibold text-[#8C7B6B] hover:text-[#75665A] transition-colors shrink-0">
+              View all →
+            </Link>
+          </div>
+          <div className="space-y-3">
+            {studies.slice(0, 3).map((s) => (
+              <div key={s.id} className="border border-[#DDD7CF] rounded-lg bg-white p-5" data-testid={`product-study-${s.id}`}>
+                <p className="text-sm font-semibold text-[#1A1A1A] leading-snug">{s.title}</p>
+                <p className="text-sm text-[#6E675F] mt-1.5 leading-relaxed">{s.summary}</p>
+                <p className="text-xs text-[#6E675F] mt-2">
+                  {s.journal}{s.year ? ` · ${s.year}` : ""}
+                  {s.source_url && (
+                    <a href={s.source_url} target="_blank" rel="noopener noreferrer" data-testid={`product-study-link-${s.id}`}
+                      className="text-[#8C7B6B] underline underline-offset-2 ml-2 hover:text-[#75665A] transition-colors">
+                      Read the study
+                    </a>
+                  )}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Reviews */}
       <div className="mt-16 max-w-4xl border-t border-[#DDD7CF] pt-12">
