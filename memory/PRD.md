@@ -499,3 +499,10 @@ Security audit verdict was FAIL (1 High, 2 Med, 1 Low). All fixed with user appr
 - Fix: server.py CORSMiddleware now also takes allow_origin_regex from backend/.env CORS_ORIGIN_REGEX (single-quoted): ^https://([a-z0-9-]+\.)?eternalbiolabs\.ca$|^https://[a-z0-9-]+\.emergent\.host$|^https://[a-z0-9-]+\.preview\.emergentagent\.com$
 - Verified curl matrix: eternalbiolabs.ca, www, any *.emergent.host, preview → allowed (exact echo); evil.example + evil.emergent.host.attacker.com (suffix spoof) → blocked.
 - Deployment agent re-run: PASS, zero findings. DO NOT set CORS_ORIGINS="*" ever again; extend CORS_ORIGIN_REGEX instead.
+
+### 2026-06 fork (batch 34) — Code review pass 6 (VERIFIED: 56 pytest incl. bulletin/support/notifications/analytics + live Resend delivery through refactored helpers)
+1. Hardcoded test token: test_iteration31_bulletin.py now load_dotenv + os.environ["TEST_GENERAL_SESSION_TOKEN"] (was literal string + manual .env parsing).
+2. emails.py complexity: extracted shared _resend_sender() (key/recipients gate + sender), _admin_link(base_url,label), _send_to_many(params,recipients,label) fan-out; send_low_stock/new_chat/chat_activity/new_order alert emails all use them; _new_order_alert_content() builds subject+body separately.
+3. support.py _upsert_conversation split into _start_conversation / _refresh_conversation / _convo_who.
+4. analytics.py:119 flag is `r["_id"] is not None` — canonical None identity check, 4th consecutive false positive, unchanged.
+5. Type hints: 18 `-> None` added to test_iteration31_bulletin defs. Boolean-literal asserts (`is True/False`) converted to truthiness in iteration31 + iteration33.

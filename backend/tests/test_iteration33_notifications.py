@@ -109,16 +109,16 @@ class TestChatUnreadLifecycle:
         db = pymongo.MongoClient(os.environ["MONGO_URL"])[os.environ["DB_NAME"]]
         doc = db.support_chats.find_one({"session_id": chat_session}, {"_id": 0, "admin_unread": 1})
         assert doc is not None
-        assert doc.get("admin_unread") is True
+        assert doc.get("admin_unread")
 
     def test_admin_read_resets_unread(self, api: requests.Session, chat_session: str) -> None:
         r = api.get(f"{BASE_URL}/api/admin/support/chats/{chat_session}", headers=_headers(ADMIN_TOKEN))
         assert r.status_code == 200
-        assert r.json().get("admin_unread") is False
+        assert not r.json().get("admin_unread")
         import pymongo
         db = pymongo.MongoClient(os.environ["MONGO_URL"])[os.environ["DB_NAME"]]
         doc = db.support_chats.find_one({"session_id": chat_session}, {"_id": 0, "admin_unread": 1})
-        assert doc.get("admin_unread") is False
+        assert not doc.get("admin_unread")
 
     def test_customer_reply_marks_unread_again(self, api: requests.Session, chat_session: str) -> None:
         r = api.post(f"{BASE_URL}/api/support/chat",
@@ -128,12 +128,12 @@ class TestChatUnreadLifecycle:
         import pymongo
         db = pymongo.MongoClient(os.environ["MONGO_URL"])[os.environ["DB_NAME"]]
         doc = db.support_chats.find_one({"session_id": chat_session}, {"_id": 0, "admin_unread": 1})
-        assert doc.get("admin_unread") is True
+        assert doc.get("admin_unread")
         # Inbox list exposes the flag for the unread dot
         rl = api.get(f"{BASE_URL}/api/admin/support/chats", headers=_headers(ADMIN_TOKEN))
         assert rl.status_code == 200
         row = next(c for c in rl.json() if c["session_id"] == chat_session)
-        assert row["admin_unread"] is True
+        assert row["admin_unread"]
 
     def test_admin_reply_resets_unread(self, api: requests.Session, chat_session: str) -> None:
         r = api.post(f"{BASE_URL}/api/admin/support/chats/{chat_session}/reply",
@@ -142,4 +142,4 @@ class TestChatUnreadLifecycle:
         import pymongo
         db = pymongo.MongoClient(os.environ["MONGO_URL"])[os.environ["DB_NAME"]]
         doc = db.support_chats.find_one({"session_id": chat_session}, {"_id": 0, "admin_unread": 1})
-        assert doc.get("admin_unread") is False
+        assert not doc.get("admin_unread")

@@ -132,6 +132,38 @@ def _build(kind: str, order: dict, settings: dict, base_url: str = "") -> tuple[
     return subject, _wrap(subject, inner)
 
 
+def _resend_sender(recipients: list):
+    """Returns the configured sender address, or None when sending isn't possible."""
+    api_key = os.environ.get("RESEND_API_KEY", "").strip()
+    if not api_key or not recipients:
+        return None
+    resend.api_key = api_key
+    return os.environ.get("SENDER_EMAIL", "").strip() or "onboarding@resend.dev"
+
+
+def _admin_link(base_url: str, label: str) -> str:
+    return (f"<p style='margin:16px 0;'><a href='{base_url}/admin' "
+            f"style='color:#8C7B6B;font-weight:bold;text-decoration:none;'>{label}</a></p>"
+            if base_url else "")
+
+
+def _send_to_many(params_base: dict, recipients: list, label: str) -> None:
+    """Fire-and-forget fan-out of one email to several recipients."""
+    async def _send() -> None:
+        sent = 0
+        for to in recipients:
+            try:
+                result = await asyncio.to_thread(resend.Emails.send, {**params_base, "to": [to]})
+                sent += 1
+                logger.info(f"Sent {label} to {to} (id={result.get('id')})")
+            except Exception as e:
+                logger.error(f"{label} failed -> {to}: {e}")
+            await asyncio.sleep(0.15)
+        logger.info(f"{label}: delivered to {sent}/{len(recipients)} recipient(s)")
+
+    asyncio.create_task(_send())
+
+
 def send_stock_alert_email(to: str, product: dict, base_url: str = "") -> None:
     """One-time back-in-stock notification. No-op when RESEND_API_KEY is not configured."""
     api_key = os.environ.get("RESEND_API_KEY", "").strip()
@@ -210,37 +242,20 @@ def send_referral_reward_email(to: str, friend_name: str, base_url: str = "") ->
 
 def send_low_stock_email(product: dict, new_qty: int, threshold: int, recipients: list, base_url: str = "") -> None:
     """Alert the admin team when a product drops to/below the low-stock threshold. No-op without RESEND_API_KEY."""
-    api_key = os.environ.get("RESEND_API_KEY", "").strip()
-    if not api_key or not recipients:
+    sender = _resend_sender(recipients)
+    if not sender:
         return
-    sender = os.environ.get("SENDER_EMAIL", "").strip() or "onboarding@resend.dev"
-    resend.api_key = api_key
     name = f"{product.get('name', '')} {product.get('dosage', '') or ''}".strip()
     subject = f"Low stock alert: {name} — {new_qty} left"
-    admin_link = (f"<p style='margin:16px 0;'><a href='{base_url}/admin' "
-                  f"style='color:#8C7B6B;font-weight:bold;text-decoration:none;'>Open the admin panel to restock →</a></p>"
-                  if base_url else "")
     inner = (
         f"<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'><strong>{html.escape(name)}</strong> just dropped to "
         f"<strong style='color:#C0392B;'>{new_qty} unit{'s' if new_qty != 1 else ''}</strong> in stock "
         f"(your alert threshold is {threshold}).</p>"
         "<p style='font-size:13px;color:#6E675F;line-height:1.6;'>This alert fires once each time stock crosses the threshold — "
-        "restocking resets it.</p>" + admin_link
+        "restocking resets it.</p>" + _admin_link(base_url, "Open the admin panel to restock →")
     )
-    params_base = {"from": f"Eternal Biolabs <{sender}>", "subject": subject, "html": _wrap(subject, inner)}
-
-    async def _send() -> None:
-        sent = 0
-        for to in recipients:
-            try:
-                result = await asyncio.to_thread(resend.Emails.send, {**params_base, "to": [to]})
-                sent += 1
-                logger.info(f"Sent low stock alert for {name} to {to} (id={result.get('id')})")
-            except Exception as e:
-                logger.error(f"Low stock alert failed for {name} -> {to}: {e}")
-        logger.info(f"Low stock alert for {name}: delivered to {sent}/{len(recipients)} admin(s)")
-
-    asyncio.create_task(_send())
+    _send_to_many({"from": f"Eternal Biolabs <{sender}>", "subject": subject, "html": _wrap(subject, inner)},
+                  recipients, f"low stock alert for {name}")
 
 
 def _review_items_table(order: dict, base_url: str) -> str:
@@ -326,111 +341,62 @@ def send_order_email(kind: str, order: dict, settings: dict, base_url: str = "")
 
 def send_new_chat_email(who: str, preview: str, recipients: list, base_url: str = "") -> None:
     """Alert the admin team when a brand-new support chat conversation starts. No-op without RESEND_API_KEY."""
-    api_key = os.environ.get("RESEND_API_KEY", "").strip()
-    if not api_key or not recipients:
+    sender = _resend_sender(recipients)
+    if not sender:
         return
-    sender = os.environ.get("SENDER_EMAIL", "").strip() or "onboarding@resend.dev"
-    resend.api_key = api_key
     subject = f"New support chat from {who}"
-    admin_link = (f"<p style='margin:16px 0;'><a href='{base_url}/admin' "
-                  f"style='color:#8C7B6B;font-weight:bold;text-decoration:none;'>Open the admin Inbox to reply →</a></p>"
-                  if base_url else "")
     inner = (
         f"<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'><strong>{html.escape(who)}</strong> just started a "
         f"conversation with the support assistant:</p>"
         f"<blockquote style='margin:0 0 8px 0;padding:10px 14px;background:#F7F5F2;border-left:3px solid #8C7B6B;"
         f"font-size:13px;color:#1A1A1A;'>{html.escape(preview)}</blockquote>"
         "<p style='font-size:13px;color:#6E675F;line-height:1.6;'>The AI assistant replies instantly — jump in from the "
-        "admin Inbox if a human touch is needed.</p>" + admin_link
+        "admin Inbox if a human touch is needed.</p>" + _admin_link(base_url, "Open the admin Inbox to reply →")
     )
-    params_base = {"from": f"Eternal Biolabs <{sender}>", "subject": subject, "html": _wrap(subject, inner)}
-
-    async def _send() -> None:
-        sent = 0
-        for to in recipients:
-            try:
-                result = await asyncio.to_thread(resend.Emails.send, {**params_base, "to": [to]})
-                sent += 1
-                logger.info(f"Sent new-chat alert to {to} (id={result.get('id')})")
-            except Exception as e:
-                logger.error(f"New-chat alert failed -> {to}: {e}")
-            await asyncio.sleep(0.15)
-        logger.info(f"New-chat alert from {who}: delivered to {sent}/{len(recipients)} admin(s)")
-
-    asyncio.create_task(_send())
+    _send_to_many({"from": f"Eternal Biolabs <{sender}>", "subject": subject, "html": _wrap(subject, inner)},
+                  recipients, f"new-chat alert from {who}")
 
 
 def send_chat_activity_email(who: str, preview: str, recipients: list, base_url: str = "") -> None:
     """Alert the team when a customer replies to a chat nobody has read yet. No-op without RESEND_API_KEY."""
-    api_key = os.environ.get("RESEND_API_KEY", "").strip()
-    if not api_key or not recipients:
+    sender = _resend_sender(recipients)
+    if not sender:
         return
-    sender = os.environ.get("SENDER_EMAIL", "").strip() or "onboarding@resend.dev"
-    resend.api_key = api_key
     subject = f"New chat message from {who}"
-    admin_link = (f"<p style='margin:16px 0;'><a href='{base_url}/admin' "
-                  f"style='color:#8C7B6B;font-weight:bold;text-decoration:none;'>Open the admin Inbox to reply →</a></p>"
-                  if base_url else "")
     inner = (
         f"<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'><strong>{html.escape(who)}</strong> sent a new "
         f"message in an existing support conversation:</p>"
         f"<blockquote style='margin:0 0 8px 0;padding:10px 14px;background:#F7F5F2;border-left:3px solid #8C7B6B;"
         f"font-size:13px;color:#1A1A1A;'>{html.escape(preview)}</blockquote>"
         "<p style='font-size:13px;color:#6E675F;line-height:1.6;'>You'll get one alert per burst of unread messages — "
-        "opening the conversation in the admin Inbox resets it.</p>" + admin_link
+        "opening the conversation in the admin Inbox resets it.</p>" + _admin_link(base_url, "Open the admin Inbox to reply →")
     )
-    params_base = {"from": f"Eternal Biolabs <{sender}>", "subject": subject, "html": _wrap(subject, inner)}
-
-    async def _send() -> None:
-        sent = 0
-        for to in recipients:
-            try:
-                result = await asyncio.to_thread(resend.Emails.send, {**params_base, "to": [to]})
-                sent += 1
-                logger.info(f"Sent chat-activity alert to {to} (id={result.get('id')})")
-            except Exception as e:
-                logger.error(f"Chat-activity alert failed -> {to}: {e}")
-            await asyncio.sleep(0.15)
-        logger.info(f"Chat-activity alert from {who}: delivered to {sent}/{len(recipients)} recipient(s)")
-
-    asyncio.create_task(_send())
+    _send_to_many({"from": f"Eternal Biolabs <{sender}>", "subject": subject, "html": _wrap(subject, inner)},
+                  recipients, f"chat-activity alert from {who}")
 
 
-def send_new_order_alert_email(order: dict, recipients: list, base_url: str = "") -> None:
-    """Alert the team the moment a new order is placed. No-op without RESEND_API_KEY."""
-    api_key = os.environ.get("RESEND_API_KEY", "").strip()
-    if not api_key or not recipients:
-        return
-    sender = os.environ.get("SENDER_EMAIL", "").strip() or "onboarding@resend.dev"
-    resend.api_key = api_key
+def _new_order_alert_content(order: dict, base_url: str) -> tuple[str, str]:
     num = order.get("order_number", "")
     method = "card" if order.get("payment_method") == "card" else "e-Transfer"
     subject = f"New order {num} — {_money(order.get('total', 0))} ({method})"
     customer = html.escape(order.get("customer_name") or order.get("email") or "A customer")
     email = html.escape(order.get("email") or "")
-    admin_link = (f"<p style='margin:16px 0;'><a href='{base_url}/admin' "
-                  f"style='color:#8C7B6B;font-weight:bold;text-decoration:none;'>Open the admin panel →</a></p>"
-                  if base_url else "")
     inner = (
         f"<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'><strong>{customer}</strong> "
         f"({email}) just placed order <strong>{html.escape(num)}</strong> paying by <strong>{method}</strong>.</p>"
-        + _items_table(order) + _address_block(order) + admin_link
+        + _items_table(order) + _address_block(order) + _admin_link(base_url, "Open the admin panel →")
     )
-    params_base = {"from": f"Eternal Biolabs <{sender}>", "subject": subject, "html": _wrap(subject, inner)}
+    return subject, _wrap(subject, inner)
 
-    async def _send() -> None:
-        sent = 0
-        for to in recipients:
-            try:
-                result = await asyncio.to_thread(resend.Emails.send, {**params_base, "to": [to]})
-                sent += 1
-                logger.info(f"Sent new-order alert for {num} to {to} (id={result.get('id')})")
-            except Exception as e:
-                logger.error(f"New-order alert failed for {num} -> {to}: {e}")
-            await asyncio.sleep(0.15)
-        logger.info(f"New-order alert for {num}: delivered to {sent}/{len(recipients)} recipient(s)")
 
-    asyncio.create_task(_send())
+def send_new_order_alert_email(order: dict, recipients: list, base_url: str = "") -> None:
+    """Alert the team the moment a new order is placed. No-op without RESEND_API_KEY."""
+    sender = _resend_sender(recipients)
+    if not sender:
+        return
+    subject, body = _new_order_alert_content(order, base_url)
+    _send_to_many({"from": f"Eternal Biolabs <{sender}>", "subject": subject, "html": body},
+                  recipients, f"new-order alert for {order.get('order_number', '')}")
 
 
 def send_chat_reply_email(to: str, admin_name: str, reply_text: str, base_url: str = "") -> None:

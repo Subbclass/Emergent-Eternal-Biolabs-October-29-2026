@@ -116,31 +116,42 @@ def _contact_updates(convo: dict, email_in: str, user: Optional[User]) -> dict:
     return sets
 
 
+def _convo_who(convo: dict) -> str:
+    return convo.get("name") or convo.get("email") or "an anonymous visitor"
+
+
+async def _start_conversation(session_id: str, message: str, email_in: str, user: Optional[User], now: str) -> None:
+    convo = {"session_id": session_id,
+             "user_id": user.user_id if user else None,
+             "email": email_in or (user.email if user else None),
+             "name": user.name if user else None,
+             "messages": [], "status": "open", "admin_unread": True,
+             "created_at": now, "updated_at": now}
+    await db.support_chats.insert_one(dict(convo))
+    asyncio.create_task(_notify_admins_new_chat(_convo_who(convo), message))
+
+
+async def _refresh_conversation(convo: dict, message: str, email_in: str, user: Optional[User]) -> None:
+    sets = _contact_updates(convo, email_in, user)
+    if sets:
+        await db.support_chats.update_one({"session_id": convo["session_id"]}, {"$set": sets})
+    if not convo.get("admin_unread"):
+        asyncio.create_task(_notify_admins_chat_activity(_convo_who(convo), message))
+
+
 async def _upsert_conversation(session_id: str, message: str, email_in: str, user: Optional[User]) -> list:
     """Create/refresh the conversation and push the customer message; returns the prior history."""
     now = datetime.now(timezone.utc).isoformat()
     convo = await db.support_chats.find_one({"session_id": session_id}, {"_id": 0})
     if not convo:
-        convo = {"session_id": session_id,
-                 "user_id": user.user_id if user else None,
-                 "email": email_in or (user.email if user else None),
-                 "name": user.name if user else None,
-                 "messages": [], "status": "open", "admin_unread": True,
-                 "created_at": now, "updated_at": now}
-        await db.support_chats.insert_one(dict(convo))
-        asyncio.create_task(_notify_admins_new_chat(convo.get("name") or convo.get("email") or "an anonymous visitor", message))
+        await _start_conversation(session_id, message, email_in, user, now)
     else:
-        sets = _contact_updates(convo, email_in, user)
-        if sets:
-            await db.support_chats.update_one({"session_id": session_id}, {"$set": sets})
-        if not convo.get("admin_unread"):
-            asyncio.create_task(_notify_admins_chat_activity(
-                convo.get("name") or convo.get("email") or "an anonymous visitor", message))
+        await _refresh_conversation(convo, message, email_in, user)
     await db.support_chats.update_one(
         {"session_id": session_id},
         {"$push": {"messages": {"role": "user", "text": message, "at": now}},
          "$set": {"updated_at": now, "status": "open", "admin_unread": True}})
-    return convo.get("messages", [])
+    return (convo or {}).get("messages", [])
 
 
 async def _make_support_llm(session_id: str, user: Optional[User]):
