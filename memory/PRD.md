@@ -493,3 +493,9 @@ Security audit verdict was FAIL (1 High, 2 Med, 1 Low). All fixed with user appr
 - Frontend AdminAnalytics.js: 6th stat card "Conversion Rate" (analytics-conversion, grid now 2/md:3/xl:6); new "Traffic Sources" panel (analytics-sources, bar rows) beside Busiest Times; Top Pages moved beside Most Viewed Products (2-col grid).
 - Tests extended in test_iteration34_analytics.py (13 total): referrer classification (Google + other-domain label), unsourced direct views, sources breakdown w/ Direct, conversion keys/bounds.
 - Production redeploy needed.
+
+### 2026-06 fork (batch 33) — Deployment health check: PASS (after CORS regex fix)
+- First run flagged BLOCKER: explicit CORS allowlist missing the production {app_name}.emergent.host domain (agent suggested reverting to "*" — REFUSED, that reopens the HIGH security hole).
+- Fix: server.py CORSMiddleware now also takes allow_origin_regex from backend/.env CORS_ORIGIN_REGEX (single-quoted): ^https://([a-z0-9-]+\.)?eternalbiolabs\.ca$|^https://[a-z0-9-]+\.emergent\.host$|^https://[a-z0-9-]+\.preview\.emergentagent\.com$
+- Verified curl matrix: eternalbiolabs.ca, www, any *.emergent.host, preview → allowed (exact echo); evil.example + evil.emergent.host.attacker.com (suffix spoof) → blocked.
+- Deployment agent re-run: PASS, zero findings. DO NOT set CORS_ORIGINS="*" ever again; extend CORS_ORIGIN_REGEX instead.
