@@ -133,6 +133,7 @@ class StoreSettings(BaseModel):
     card_fee_percent: float = 2.9
     card_fee_fixed: float = 0.30
     low_stock_threshold: int = 5
+    notification_emails: List[str] = []
 
 class SiteModeUpdate(BaseModel):
     under_construction: bool

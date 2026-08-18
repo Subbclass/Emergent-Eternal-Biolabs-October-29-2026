@@ -76,6 +76,7 @@ DEFAULT_SETTINGS = {
     "card_fee_percent": 2.9,
     "card_fee_fixed": 0.30,
     "low_stock_threshold": 5,
+    "notification_emails": [],
 }
 
 BEST_SELLERS = {

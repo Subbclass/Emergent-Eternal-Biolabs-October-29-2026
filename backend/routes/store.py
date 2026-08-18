@@ -44,12 +44,30 @@ async def get_settings() -> StoreSettings:
     doc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0})
     return StoreSettings(**doc)
 
+NOTIFY_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _clean_notification_emails(emails: list) -> list:
+    cleaned, seen = [], set()
+    for e in emails:
+        e = e.strip().lower()
+        if not e:
+            continue
+        if not NOTIFY_EMAIL_RE.match(e):
+            raise HTTPException(status_code=400, detail=f"Invalid notification email: {e}")
+        if e not in seen:
+            seen.add(e)
+            cleaned.append(e)
+    return cleaned[:10]
+
+
 @router.put("/admin/settings", response_model=StoreSettings)
 async def update_settings(body: StoreSettings, admin: User = Depends(require_admin)) -> StoreSettings:
     current = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or DEFAULT_SETTINGS
     body.etransfer_steps = [s.strip() for s in body.etransfer_steps if s.strip()]
     if not body.etransfer_steps:
         body.etransfer_steps = list(DEFAULT_ETRANSFER_STEPS)
+    body.notification_emails = _clean_notification_emails(body.notification_emails)
     if not admin.is_super_admin:
         current_model = StoreSettings(**{k: v for k, v in current.items() if k != "key"})
         for field in ("etransfer_email", "etransfer_name", "instructions", "etransfer_steps"):

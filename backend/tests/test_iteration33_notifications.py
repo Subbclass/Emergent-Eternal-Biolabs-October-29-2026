@@ -1,0 +1,125 @@
+"""Iteration 33 — Designated notification emails for new orders + chat activity.
+
+Covers:
+  * notification_emails field on GET/PUT /api/settings (validation, dedupe, lowercase)
+  * admin_unread lifecycle on support chats (new chat -> unread; admin read/reply -> resets)
+  * one-alert-per-unread-burst gating (no duplicate notify while already unread)
+"""
+from __future__ import annotations
+
+import os
+import uuid
+
+import pytest
+import requests
+from dotenv import load_dotenv
+
+load_dotenv("/app/frontend/.env")
+load_dotenv("/app/backend/.env")
+BASE_URL = os.environ["REACT_APP_BACKEND_URL"].rstrip("/")
+ADMIN_TOKEN = os.environ["TEST_ADMIN_SESSION_TOKEN"]
+SUPER_TOKEN = os.environ["TEST_SUPERADMIN_SESSION_TOKEN"]
+
+
+def _headers(token: str) -> dict:
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture(scope="module")
+def api() -> requests.Session:
+    s = requests.Session()
+    s.headers.update({"Content-Type": "application/json"})
+    return s
+
+
+@pytest.fixture(scope="module")
+def base_settings(api: requests.Session) -> dict:
+    r = api.get(f"{BASE_URL}/api/settings")
+    assert r.status_code == 200
+    original = r.json()
+    yield original
+    # Teardown: restore original notification_emails
+    api.put(f"{BASE_URL}/api/admin/settings", json=original, headers=_headers(SUPER_TOKEN))
+
+
+class TestNotificationEmailSettings:
+    def test_settings_expose_notification_emails(self, base_settings: dict) -> None:
+        assert isinstance(base_settings.get("notification_emails"), list)
+
+    def test_save_notification_emails(self, api: requests.Session, base_settings: dict) -> None:
+        payload = {**base_settings, "notification_emails": ["Alerts@Example.com", "second@example.com"]}
+        r = api.put(f"{BASE_URL}/api/admin/settings", json=payload, headers=_headers(SUPER_TOKEN))
+        assert r.status_code == 200, r.text
+        assert r.json()["notification_emails"] == ["alerts@example.com", "second@example.com"]
+        # Persisted
+        assert api.get(f"{BASE_URL}/api/settings").json()["notification_emails"] == [
+            "alerts@example.com", "second@example.com"]
+
+    def test_dedupe_and_blank_removal(self, api: requests.Session, base_settings: dict) -> None:
+        payload = {**base_settings,
+                   "notification_emails": ["dup@example.com", " dup@example.com ", "", "other@example.com"]}
+        r = api.put(f"{BASE_URL}/api/admin/settings", json=payload, headers=_headers(SUPER_TOKEN))
+        assert r.status_code == 200, r.text
+        assert r.json()["notification_emails"] == ["dup@example.com", "other@example.com"]
+
+    def test_invalid_email_rejected(self, api: requests.Session, base_settings: dict) -> None:
+        payload = {**base_settings, "notification_emails": ["not-an-email"]}
+        r = api.put(f"{BASE_URL}/api/admin/settings", json=payload, headers=_headers(SUPER_TOKEN))
+        assert r.status_code == 400
+        assert "Invalid notification email" in r.json()["detail"]
+
+    def test_regular_admin_can_edit_notification_emails(self, api: requests.Session, base_settings: dict) -> None:
+        current = api.get(f"{BASE_URL}/api/settings").json()
+        payload = {**current, "notification_emails": ["team@example.com"]}
+        r = api.put(f"{BASE_URL}/api/admin/settings", json=payload, headers=_headers(ADMIN_TOKEN))
+        assert r.status_code == 200, r.text
+        assert r.json()["notification_emails"] == ["team@example.com"]
+
+
+class TestChatUnreadLifecycle:
+    @pytest.fixture(scope="class")
+    def chat_session(self, api: requests.Session):
+        sid = f"testnotif_{uuid.uuid4().hex[:14]}"
+        r = api.post(f"{BASE_URL}/api/support/chat",
+                     json={"session_id": sid, "message": "Hello, first message here.",
+                           "email": f"{sid}@example.com"}, timeout=90)
+        assert r.status_code == 200, r.text
+        r.content  # drain the stream
+        yield sid
+        requests.delete(f"{BASE_URL}/api/admin/support/chats/{sid}",
+                        headers=_headers(ADMIN_TOKEN), timeout=15)
+
+    def test_new_chat_is_admin_unread(self, api: requests.Session, chat_session: str) -> None:
+        import pymongo
+        db = pymongo.MongoClient(os.environ["MONGO_URL"])[os.environ["DB_NAME"]]
+        doc = db.support_chats.find_one({"session_id": chat_session}, {"_id": 0, "admin_unread": 1})
+        assert doc is not None
+        assert doc.get("admin_unread") is True
+
+    def test_admin_read_resets_unread(self, api: requests.Session, chat_session: str) -> None:
+        r = api.get(f"{BASE_URL}/api/admin/support/chats/{chat_session}", headers=_headers(ADMIN_TOKEN))
+        assert r.status_code == 200
+        assert r.json().get("admin_unread") is False
+        import pymongo
+        db = pymongo.MongoClient(os.environ["MONGO_URL"])[os.environ["DB_NAME"]]
+        doc = db.support_chats.find_one({"session_id": chat_session}, {"_id": 0, "admin_unread": 1})
+        assert doc.get("admin_unread") is False
+
+    def test_customer_reply_marks_unread_again(self, api: requests.Session, chat_session: str) -> None:
+        r = api.post(f"{BASE_URL}/api/support/chat",
+                     json={"session_id": chat_session, "message": "Any update on shipping?"}, timeout=90)
+        assert r.status_code == 200, r.text
+        r.content
+        import pymongo
+        db = pymongo.MongoClient(os.environ["MONGO_URL"])[os.environ["DB_NAME"]]
+        doc = db.support_chats.find_one({"session_id": chat_session}, {"_id": 0, "admin_unread": 1})
+        assert doc.get("admin_unread") is True
+
+    def test_admin_reply_resets_unread(self, api: requests.Session, chat_session: str) -> None:
+        r = api.post(f"{BASE_URL}/api/admin/support/chats/{chat_session}/reply",
+                     json={"text": "We ship within 24h of payment."}, headers=_headers(ADMIN_TOKEN))
+        assert r.status_code == 200, r.text
+        import pymongo
+        db = pymongo.MongoClient(os.environ["MONGO_URL"])[os.environ["DB_NAME"]]
+        doc = db.support_chats.find_one({"session_id": chat_session}, {"_id": 0, "admin_unread": 1})
+        assert doc.get("admin_unread") is False

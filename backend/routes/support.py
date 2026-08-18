@@ -8,9 +8,9 @@ from fastapi import APIRouter, HTTPException, Request, Depends
 from fastapi.responses import StreamingResponse
 
 from core import db, logger
-from deps import get_optional_user, require_admin, log_admin_action, client_ip, public_base_url
+from deps import get_optional_user, require_admin, log_admin_action, client_ip, public_base_url, notification_recipients
 from models import User, SupportChatIn, SupportStatusIn, SupportReplyIn
-from emails import send_new_chat_email, send_chat_reply_email
+from emails import send_new_chat_email, send_chat_reply_email, send_chat_activity_email
 
 router = APIRouter()
 
@@ -79,12 +79,19 @@ async def _support_bot_system_message(user: Optional[User] = None) -> str:
 
 
 async def _notify_admins_new_chat(who: str, preview: str) -> None:
-    admins = await db.users.find({"is_admin": True, "is_blocked": {"$ne": True}}, {"_id": 0, "email": 1}).to_list(50)
-    recipients = [a["email"] for a in admins if a.get("email")]
+    recipients = await notification_recipients()
     if not recipients:
         return
     base_url = public_base_url()
     send_new_chat_email(who, preview, recipients, base_url)
+
+
+async def _notify_admins_chat_activity(who: str, preview: str) -> None:
+    recipients = await notification_recipients()
+    if not recipients:
+        return
+    base_url = public_base_url()
+    send_chat_activity_email(who, preview, recipients, base_url)
 
 
 def _support_transcript(messages: list, limit: int = 12) -> str:
@@ -117,17 +124,21 @@ async def _upsert_conversation(session_id: str, message: str, email_in: str, use
                  "user_id": user.user_id if user else None,
                  "email": email_in or (user.email if user else None),
                  "name": user.name if user else None,
-                 "messages": [], "status": "open", "created_at": now, "updated_at": now}
+                 "messages": [], "status": "open", "admin_unread": True,
+                 "created_at": now, "updated_at": now}
         await db.support_chats.insert_one(dict(convo))
         asyncio.create_task(_notify_admins_new_chat(convo.get("name") or convo.get("email") or "an anonymous visitor", message))
     else:
         sets = _contact_updates(convo, email_in, user)
         if sets:
             await db.support_chats.update_one({"session_id": session_id}, {"$set": sets})
+        if not convo.get("admin_unread"):
+            asyncio.create_task(_notify_admins_chat_activity(
+                convo.get("name") or convo.get("email") or "an anonymous visitor", message))
     await db.support_chats.update_one(
         {"session_id": session_id},
         {"$push": {"messages": {"role": "user", "text": message, "at": now}},
-         "$set": {"updated_at": now, "status": "open"}})
+         "$set": {"updated_at": now, "status": "open", "admin_unread": True}})
     return convo.get("messages", [])
 
 
@@ -226,7 +237,7 @@ async def admin_reply_support_chat(session_id: str, body: SupportReplyIn, admin:
     msg = {"role": "admin", "text": text, "at": now, "admin_name": admin.name or admin.email}
     await db.support_chats.update_one(
         {"session_id": session_id},
-        {"$push": {"messages": msg}, "$set": {"updated_at": now, "status": "open"}})
+        {"$push": {"messages": msg}, "$set": {"updated_at": now, "status": "open", "admin_unread": False}})
     if doc.get("email"):
         base_url = public_base_url()
         send_chat_reply_email(doc["email"], admin.name or "Eternal Biolabs team", text, base_url)
@@ -239,6 +250,9 @@ async def admin_get_support_chat(session_id: str, admin: User = Depends(require_
     doc = await db.support_chats.find_one({"session_id": session_id}, {"_id": 0})
     if not doc:
         raise HTTPException(status_code=404, detail="Conversation not found")
+    if doc.get("admin_unread"):
+        await db.support_chats.update_one({"session_id": session_id}, {"$set": {"admin_unread": False}})
+        doc["admin_unread"] = False
     return doc
 
 

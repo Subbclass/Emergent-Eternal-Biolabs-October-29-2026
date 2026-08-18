@@ -13,13 +13,14 @@ import stripe
 
 from core import db, logger
 from storage import MAX_UPLOAD_BYTES
-from deps import get_current_user, require_admin, require_super_admin, log_admin_action, base_url_from, rewards_config, public_base_url
+from deps import get_current_user, require_admin, require_super_admin, log_admin_action, base_url_from, rewards_config, public_base_url, notification_recipients
 from models import (User, Order, OrderCreate, OrderItem, OrderItemIn, ShippingAddress,
                     StatusUpdate, TrackingUpdate, BulkDeleteOrders, PaymentCheckoutIn,
                     CartSyncIn, OrderNoteIn)
 from routes.store import get_active_coupon, coupon_discount_for, claim_coupon_use, check_coupon_user_limit, _bundle_view
 from routes.catalog import notify_stock_alerts
-from emails import send_order_email, send_low_stock_email, send_review_reminder_email, send_referral_reward_email
+from emails import (send_order_email, send_low_stock_email, send_review_reminder_email,
+                    send_referral_reward_email, send_new_order_alert_email)
 
 router = APIRouter()
 
@@ -243,6 +244,9 @@ async def create_order(body: OrderCreate, request: Request, user: User = Depends
     if body.payment_method == "etransfer":
         sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
         send_order_email("placed", order.model_dump(), sdoc, base_url_from(request))
+    recipients = await notification_recipients()
+    if recipients:
+        send_new_order_alert_email(order.model_dump(), recipients, base_url_from(request))
     return order
 
 @router.get("/orders/my", response_model=List[Order])

@@ -104,3 +104,14 @@ async def rewards_config() -> tuple[bool, float, float]:
     return (bool(doc.get("rewards_enabled", True)),
             float(doc.get("rewards_earn_rate", 1.0)),
             float(doc.get("rewards_redeem_rate", 100.0)))
+
+
+
+async def notification_recipients() -> list:
+    """Designated notification emails from settings; falls back to all admin accounts."""
+    sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0, "notification_emails": 1}) or {}
+    emails = [e for e in (sdoc.get("notification_emails") or []) if e]
+    if emails:
+        return emails
+    admins = await db.users.find({"is_admin": True, "is_blocked": {"$ne": True}}, {"_id": 0, "email": 1}).to_list(50)
+    return [a["email"] for a in admins if a.get("email")]

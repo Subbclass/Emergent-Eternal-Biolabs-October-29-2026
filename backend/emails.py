@@ -360,6 +360,79 @@ def send_new_chat_email(who: str, preview: str, recipients: list, base_url: str 
     asyncio.create_task(_send())
 
 
+def send_chat_activity_email(who: str, preview: str, recipients: list, base_url: str = "") -> None:
+    """Alert the team when a customer replies to a chat nobody has read yet. No-op without RESEND_API_KEY."""
+    api_key = os.environ.get("RESEND_API_KEY", "").strip()
+    if not api_key or not recipients:
+        return
+    sender = os.environ.get("SENDER_EMAIL", "").strip() or "onboarding@resend.dev"
+    resend.api_key = api_key
+    subject = f"New chat message from {who}"
+    admin_link = (f"<p style='margin:16px 0;'><a href='{base_url}/admin' "
+                  f"style='color:#8C7B6B;font-weight:bold;text-decoration:none;'>Open the admin Inbox to reply →</a></p>"
+                  if base_url else "")
+    inner = (
+        f"<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'><strong>{html.escape(who)}</strong> sent a new "
+        f"message in an existing support conversation:</p>"
+        f"<blockquote style='margin:0 0 8px 0;padding:10px 14px;background:#F7F5F2;border-left:3px solid #8C7B6B;"
+        f"font-size:13px;color:#1A1A1A;'>{html.escape(preview)}</blockquote>"
+        "<p style='font-size:13px;color:#6E675F;line-height:1.6;'>You'll get one alert per burst of unread messages — "
+        "opening the conversation in the admin Inbox resets it.</p>" + admin_link
+    )
+    params_base = {"from": f"Eternal Biolabs <{sender}>", "subject": subject, "html": _wrap(subject, inner)}
+
+    async def _send() -> None:
+        sent = 0
+        for to in recipients:
+            try:
+                result = await asyncio.to_thread(resend.Emails.send, {**params_base, "to": [to]})
+                sent += 1
+                logger.info(f"Sent chat-activity alert to {to} (id={result.get('id')})")
+            except Exception as e:
+                logger.error(f"Chat-activity alert failed -> {to}: {e}")
+            await asyncio.sleep(0.15)
+        logger.info(f"Chat-activity alert from {who}: delivered to {sent}/{len(recipients)} recipient(s)")
+
+    asyncio.create_task(_send())
+
+
+def send_new_order_alert_email(order: dict, recipients: list, base_url: str = "") -> None:
+    """Alert the team the moment a new order is placed. No-op without RESEND_API_KEY."""
+    api_key = os.environ.get("RESEND_API_KEY", "").strip()
+    if not api_key or not recipients:
+        return
+    sender = os.environ.get("SENDER_EMAIL", "").strip() or "onboarding@resend.dev"
+    resend.api_key = api_key
+    num = order.get("order_number", "")
+    method = "card" if order.get("payment_method") == "card" else "e-Transfer"
+    subject = f"New order {num} — {_money(order.get('total', 0))} ({method})"
+    customer = html.escape(order.get("customer_name") or order.get("email") or "A customer")
+    email = html.escape(order.get("email") or "")
+    admin_link = (f"<p style='margin:16px 0;'><a href='{base_url}/admin' "
+                  f"style='color:#8C7B6B;font-weight:bold;text-decoration:none;'>Open the admin panel →</a></p>"
+                  if base_url else "")
+    inner = (
+        f"<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'><strong>{customer}</strong> "
+        f"({email}) just placed order <strong>{html.escape(num)}</strong> paying by <strong>{method}</strong>.</p>"
+        + _items_table(order) + _address_block(order) + admin_link
+    )
+    params_base = {"from": f"Eternal Biolabs <{sender}>", "subject": subject, "html": _wrap(subject, inner)}
+
+    async def _send() -> None:
+        sent = 0
+        for to in recipients:
+            try:
+                result = await asyncio.to_thread(resend.Emails.send, {**params_base, "to": [to]})
+                sent += 1
+                logger.info(f"Sent new-order alert for {num} to {to} (id={result.get('id')})")
+            except Exception as e:
+                logger.error(f"New-order alert failed for {num} -> {to}: {e}")
+            await asyncio.sleep(0.15)
+        logger.info(f"New-order alert for {num}: delivered to {sent}/{len(recipients)} recipient(s)")
+
+    asyncio.create_task(_send())
+
+
 def send_chat_reply_email(to: str, admin_name: str, reply_text: str, base_url: str = "") -> None:
     """Email the customer a copy of a human support reply. No-op without RESEND_API_KEY."""
     api_key = os.environ.get("RESEND_API_KEY", "").strip()

@@ -21,6 +21,7 @@ export const AdminSettings = () => {
         ...data,
         etransfer_steps: (data.etransfer_steps || []).map((s) => ({ text: s, _key: crypto.randomUUID() })),
         volume_discounts: (data.volume_discounts || []).map((t) => ({ ...t, _key: crypto.randomUUID() })),
+        notification_emails: (data.notification_emails || []).map((e) => ({ email: e, _key: crypto.randomUUID() })),
       }))
       .catch(() => toast.error("Failed to load settings"))
       .finally(() => setLoading(false));
@@ -45,6 +46,7 @@ export const AdminSettings = () => {
       low_stock_threshold: parseInt(form.low_stock_threshold, 10) || 0,
       bundles_visible: !!form.bundles_visible,
       etransfer_steps: form.etransfer_steps.map((s) => s.text.trim()).filter(Boolean),
+      notification_emails: (form.notification_emails || []).map((e) => e.email.trim().toLowerCase()).filter(Boolean),
       volume_discounts: form.volume_discounts
         .map((t) => ({ min_qty: parseInt(t.min_qty, 10) || 0, percent: parseFloat(t.percent) || 0 }))
         .filter((t) => t.min_qty > 0 && t.percent > 0)
@@ -56,10 +58,11 @@ export const AdminSettings = () => {
         ...f,
         etransfer_steps: payload.etransfer_steps.map((s) => ({ text: s, _key: crypto.randomUUID() })),
         volume_discounts: payload.volume_discounts.map((t) => ({ ...t, _key: crypto.randomUUID() })),
+        notification_emails: payload.notification_emails.map((e) => ({ email: e, _key: crypto.randomUUID() })),
       }));
       toast.success("Settings saved — checkout page updated");
-    } catch {
-      toast.error("Failed to save settings");
+    } catch (e) {
+      toast.error(e.response?.data?.detail || "Failed to save settings");
     } finally {
       setSaving(false);
     }
@@ -78,6 +81,12 @@ export const AdminSettings = () => {
   }));
   const addStep = () => setForm((f) => ({ ...f, etransfer_steps: [...f.etransfer_steps, { text: "", _key: crypto.randomUUID() }] }));
   const removeStep = (idx) => setForm((f) => ({ ...f, etransfer_steps: f.etransfer_steps.filter((_, i) => i !== idx) }));
+
+  const setNotifyEmail = (idx, email) => setForm((f) => ({
+    ...f, notification_emails: f.notification_emails.map((e, i) => (i === idx ? { ...e, email } : e)),
+  }));
+  const addNotifyEmail = () => setForm((f) => ({ ...f, notification_emails: [...(f.notification_emails || []), { email: "", _key: crypto.randomUUID() }] }));
+  const removeNotifyEmail = (idx) => setForm((f) => ({ ...f, notification_emails: f.notification_emails.filter((_, i) => i !== idx) }));
 
   if (loading) {
     return (
@@ -203,6 +212,31 @@ export const AdminSettings = () => {
             onCheckedChange={(v) => setForm((f) => ({ ...f, bundles_visible: v }))}
           />
           <Label htmlFor="s-bundles">Show the Bundles page (header link + homepage banner)</Label>
+        </div>
+      </div>
+
+      <div className="border border-[#DDD7CF] rounded-lg bg-white p-8" data-testid="admin-notification-settings">
+        <h2 className="font-display text-lg uppercase tracking-wide text-[#1A1A1A] mb-2">Notification Emails</h2>
+        <p className="text-sm text-[#6E675F] mb-6">
+          These addresses get an email the moment a <strong>new order</strong> is placed, when a <strong>new chat conversation</strong> starts,
+          and when a customer <strong>replies to an unread chat</strong> (one alert per unread burst — opening the conversation in the Inbox resets it).
+          Leave the list empty to notify every admin account instead.
+        </p>
+        <div className="space-y-2">
+          {(form.notification_emails || []).map((e, i) => (
+            <div key={e._key} className="flex gap-2 items-center" data-testid={`notification-email-row-${i}`}>
+              <Input type="email" value={e.email} onChange={(ev) => setNotifyEmail(i, ev.target.value)} data-testid={`notification-email-input-${i}`} placeholder="alerts@example.com" className="flex-1" />
+              <Button size="icon" variant="outline" onClick={() => removeNotifyEmail(i)} data-testid={`notification-email-remove-${i}`} className="text-red-700 border-red-200 hover:bg-red-50">
+                <Trash2 className="w-4 h-4" />
+              </Button>
+            </div>
+          ))}
+          {(form.notification_emails || []).length === 0 && (
+            <p className="text-sm text-[#6E675F]" data-testid="notification-emails-empty">No designated emails — all admin accounts are notified.</p>
+          )}
+          <Button variant="outline" onClick={addNotifyEmail} data-testid="add-notification-email-button" className="mt-1">
+            <Plus className="w-4 h-4 mr-1" /> Add Email
+          </Button>
         </div>
       </div>
 
