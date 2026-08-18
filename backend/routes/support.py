@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from typing import Optional
 from fastapi import APIRouter, HTTPException, Request, Depends
 from fastapi.responses import StreamingResponse
+from pymongo.errors import DuplicateKeyError
 
 from core import db, logger
 from deps import get_optional_user, require_admin, log_admin_action, client_ip, public_base_url, notification_recipients
@@ -120,37 +121,39 @@ def _convo_who(convo: dict) -> str:
     return convo.get("name") or convo.get("email") or "an anonymous visitor"
 
 
-async def _start_conversation(session_id: str, message: str, email_in: str, user: Optional[User], now: str) -> None:
+async def _start_conversation(session_id: str, message: str, email_in: str, user: Optional[User], now: str) -> bool:
     convo = {"session_id": session_id,
              "user_id": user.user_id if user else None,
              "email": email_in or (user.email if user else None),
              "name": user.name if user else None,
              "messages": [], "status": "open", "admin_unread": True,
              "created_at": now, "updated_at": now}
-    await db.support_chats.insert_one(dict(convo))
+    try:
+        await db.support_chats.insert_one(dict(convo))
+    except DuplicateKeyError:
+        return False  # lost a same-instant create race — caller re-reads
     asyncio.create_task(_notify_admins_new_chat(_convo_who(convo), message))
-
-
-async def _refresh_conversation(convo: dict, message: str, email_in: str, user: Optional[User]) -> None:
-    sets = _contact_updates(convo, email_in, user)
-    if sets:
-        await db.support_chats.update_one({"session_id": convo["session_id"]}, {"$set": sets})
-    if not convo.get("admin_unread"):
-        asyncio.create_task(_notify_admins_chat_activity(_convo_who(convo), message))
+    return True
 
 
 async def _upsert_conversation(session_id: str, message: str, email_in: str, user: Optional[User]) -> list:
     """Create/refresh the conversation and push the customer message; returns the prior history."""
     now = datetime.now(timezone.utc).isoformat()
     convo = await db.support_chats.find_one({"session_id": session_id}, {"_id": 0})
-    if not convo:
-        await _start_conversation(session_id, message, email_in, user, now)
-    else:
-        await _refresh_conversation(convo, message, email_in, user)
-    await db.support_chats.update_one(
+    if convo is None and not await _start_conversation(session_id, message, email_in, user, now):
+        convo = await db.support_chats.find_one({"session_id": session_id}, {"_id": 0})
+    if convo:
+        sets = _contact_updates(convo, email_in, user)
+        if sets:
+            await db.support_chats.update_one({"session_id": session_id}, {"$set": sets})
+    # Atomic pre-image read guarantees exactly one activity alert per unread burst.
+    prev = await db.support_chats.find_one_and_update(
         {"session_id": session_id},
         {"$push": {"messages": {"role": "user", "text": message, "at": now}},
-         "$set": {"updated_at": now, "status": "open", "admin_unread": True}})
+         "$set": {"updated_at": now, "status": "open", "admin_unread": True}},
+        projection={"_id": 0, "admin_unread": 1})
+    if convo and prev and not prev.get("admin_unread"):
+        asyncio.create_task(_notify_admins_chat_activity(_convo_who(convo), message))
     return (convo or {}).get("messages", [])
 
 
@@ -212,9 +215,11 @@ async def support_chat(body: SupportChatIn, request: Request, user: Optional[Use
 
 @router.get("/support/chat/{session_id}")
 async def get_support_chat(session_id: str, request: Request) -> dict:
-    if not _support_rate_ok(f"read:{client_ip(request)}", CHAT_READ_RATE_MAX):
-        raise HTTPException(status_code=429, detail="Too many requests — please wait a few minutes.")
     convo = await db.support_chats.find_one({"session_id": session_id}, {"_id": 0})
+    # Only misses count toward the limit: blocks ID enumeration without ever
+    # throttling legitimate widget polling of existing conversations.
+    if not convo and not _support_rate_ok(f"read-miss:{client_ip(request)}", CHAT_READ_RATE_MAX):
+        raise HTTPException(status_code=429, detail="Too many requests — please wait a few minutes.")
     return {"messages": (convo or {}).get("messages", []), "email": (convo or {}).get("email")}
 
 

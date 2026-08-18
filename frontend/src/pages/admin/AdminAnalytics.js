@@ -99,7 +99,7 @@ export const AdminAnalytics = () => {
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4 mb-8" data-testid="analytics-stat-grid">
         <StatCard icon={Users} label="Unique Visitors" value={totals.visitors.toLocaleString()} sub={`${totals.sessions.toLocaleString()} visit${totals.sessions === 1 ? "" : "s"}`} testid="analytics-visitors" />
         <StatCard icon={Eye} label="Page Views" value={totals.views.toLocaleString()} sub={`${totals.avg_pages_per_session} pages / visit`} testid="analytics-views" />
-        <StatCard icon={ShoppingBag} label="Conversion Rate" value={`${totals.conversion_rate}%`} sub={`${totals.orders} order${totals.orders === 1 ? "" : "s"} / ${totals.visitors} visitor${totals.visitors === 1 ? "" : "s"}`} testid="analytics-conversion" />
+        <StatCard icon={ShoppingBag} label="Conversion Rate" value={totals.conversion_rate === null ? "—" : `${totals.conversion_rate}%`} sub={totals.conversion_rate === null ? "tracking too new to compare" : `${totals.orders} order${totals.orders === 1 ? "" : "s"} / ${totals.visitors} visitor${totals.visitors === 1 ? "" : "s"}`} testid="analytics-conversion" />
         <StatCard icon={MousePointerClick} label="Bounce Rate" value={`${totals.bounce_rate}%`} sub="left after one page" testid="analytics-bounce" />
         <StatCard icon={TimerReset} label="Avg Visit Time" value={fmtDuration(totals.avg_session_seconds)} sub="multi-page visits" testid="analytics-duration" />
         <StatCard icon={Activity} label="Views / Day" value={(totals.views / data.days).toFixed(1)} sub={`over ${data.days} days`} testid="analytics-views-per-day" />

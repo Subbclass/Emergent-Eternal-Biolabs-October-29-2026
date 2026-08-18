@@ -506,3 +506,12 @@ Security audit verdict was FAIL (1 High, 2 Med, 1 Low). All fixed with user appr
 3. support.py _upsert_conversation split into _start_conversation / _refresh_conversation / _convo_who.
 4. analytics.py:119 flag is `r["_id"] is not None` — canonical None identity check, 4th consecutive false positive, unchanged.
 5. Type hints: 18 `-> None` added to test_iteration31_bulletin defs. Boolean-literal asserts (`is True/False`) converted to truthiness in iteration31 + iteration33.
+
+### 2026-06 fork (batch 35) — Code review pass 7: READY WITH FIXES → all addressed (VERIFIED: 49 pytest across support/notifications/analytics + curl + unique index confirmed)
+1. MED XFF topology: deps.client_ip now honors TRUSTED_PROXY_HOPS env (default 1 = rightmost); set to N if a CDN adds an extra hop in front of the ingress.
+2. MED chat polling vs read limit: GET /support/chat/{id} now rate-limits ONLY misses (key read-miss:{ip}) — legit widget polling of existing chats is never throttled; enumeration still capped at CHAT_READ_RATE_MAX=120/10min.
+3. MED conversion rate: returns None (frontend shows "—" + "tracking too new to compare") when visitors==0 or orders>visitors; clamp removed. Test updated to allow None.
+4. LOW chat create race: unique index support_chats.session_id (server.py, verified live); _start_conversation returns False on DuplicateKeyError → caller re-reads; unread-burst alert now uses find_one_and_update pre-image → exactly one activity alert per burst; _refresh_conversation removed.
+5. Reviewer open question resolved: general admin CAN edit e-transfer settings — auth.py always sets is_super_admin=True for general admins (lines 45/107). No change needed.
+6. Reviewer "test gap" on public settings hiding notification_emails was WRONG — test_public_settings_hide_notification_emails already exists (iteration33).
+7. LOW tracking-before-age-gate: intentionally NOT changed — gate views are real visits and gating on async siteMode state would double-count.

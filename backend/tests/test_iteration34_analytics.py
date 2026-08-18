@@ -115,7 +115,8 @@ class TestAdminAnalytics:
                     "avg_pages_per_session", "orders", "conversion_rate"):
             assert key in d["totals"]
         assert d["totals"]["views"] == sum(x["views"] for x in d["daily"])
-        assert 0 <= d["totals"]["conversion_rate"] <= 100
+        conv = d["totals"]["conversion_rate"]
+        assert conv is None or 0 <= conv <= 100
         assert d["totals"]["orders"] >= 0
 
     def test_sources_breakdown(self, api: requests.Session) -> None:

@@ -95,10 +95,12 @@ def public_base_url() -> str:
 
 
 def client_ip(request: Request) -> str:
-    # Rightmost X-Forwarded-For entry is appended by the trusted proxy; leftmost is client-controlled.
+    # Real client sits TRUSTED_PROXY_HOPS entries from the right of X-Forwarded-For
+    # (leftmost entries are client-controlled and spoofable).
     fwd = [p.strip() for p in request.headers.get("x-forwarded-for", "").split(",") if p.strip()]
     if fwd:
-        return fwd[-1]
+        hops = int(os.environ.get("TRUSTED_PROXY_HOPS", "1"))
+        return fwd[-hops] if len(fwd) >= hops else fwd[0]
     return request.client.host if request.client else "unknown"
 
 

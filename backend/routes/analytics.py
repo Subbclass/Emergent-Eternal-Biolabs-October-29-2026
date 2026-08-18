@@ -162,7 +162,8 @@ async def admin_analytics(days: int = 30, admin: User = Depends(require_admin)) 
     visitors = len(await db.page_views.distinct("visitor_id", match))
     session_stats, sources = await _session_stats(match, views)
     orders = await db.orders.count_documents({"created_at": {"$gte": since_iso}, "status": {"$ne": "cancelled"}})
-    conversion_rate = round(min(orders / visitors * 100, 100.0), 1) if visitors else 0.0
+    # None = tracking data too thin to compare against orders (e.g. tracking just launched).
+    conversion_rate = round(orders / visitors * 100, 1) if visitors and orders <= visitors else None
 
     return {"days": days,
             "totals": {"visitors": visitors, "views": views, "orders": orders,

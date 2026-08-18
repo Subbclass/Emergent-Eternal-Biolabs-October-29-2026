@@ -36,6 +36,7 @@ async def startup() -> None:
         await db.carts.create_index("user_id")
         await db.page_views.create_index([("day", 1)])
         await db.page_views.create_index("session_id")
+        await db.support_chats.create_index("session_id", unique=True)
     except Exception as e:
         logger.error(f"Index creation failed: {e}")
     asyncio.create_task(review_reminder_loop())
