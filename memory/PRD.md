@@ -485,3 +485,11 @@ Security audit verdict was FAIL (1 High, 2 Med, 1 Low). All fixed with user appr
 - Test fix: test_iteration33 base_settings teardown now atomically $sets ONLY notification_emails via pymongo + per-test fresh settings fetch (its old full-settings PUT raced with test_iteration5 volume-tier test on parallel xdist workers — was an intermittent cross-module clobber).
 - Known env failures remain: iteration12/16 order tests fail when Turnstile armed (by design; blank TURNSTILE_SECRET_KEY to run).
 - PRODUCTION REDEPLOY REQUIRED for all security fixes to protect eternalbiolabs.ca.
+
+### 2026-06 fork (batch 32) — Referrer Sources + Conversion Rate on Analytics tab (VERIFIED: 13 analytics pytest + 49 combined regression + screenshot w/ seeded demo data, removed after)
+- Tracking: TrackIn + App.js now send document.referrer (only when external to the site). Backend _classify_source (routes/analytics.py) maps referrer host → label via SOURCE_RULES (Google/Bing/DuckDuckGo/Yahoo/Facebook/Instagram/X-Twitter/Reddit/TikTok/YouTube/LinkedIn/Telegram/WhatsApp/Discord) or falls back to bare domain; stored as `source` on page_views (None when direct/internal).
+- Aggregation: _session_stats now returns (stats, sources) — per SESSION first non-null source else "Direct"; sources list [{source, sessions, pct}] top 10. NOTE: $group pipeline needs the triple-brace close `}}}])` — a missing brace here broke server import once (SyntaxError), fixed.
+- Conversion: totals now include orders (non-cancelled, created_at in window) + conversion_rate = orders/visitors*100 (capped 100, 0 when no visitors).
+- Frontend AdminAnalytics.js: 6th stat card "Conversion Rate" (analytics-conversion, grid now 2/md:3/xl:6); new "Traffic Sources" panel (analytics-sources, bar rows) beside Busiest Times; Top Pages moved beside Most Viewed Products (2-col grid).
+- Tests extended in test_iteration34_analytics.py (13 total): referrer classification (Google + other-domain label), unsourced direct views, sources breakdown w/ Direct, conversion keys/bounds.
+- Production redeploy needed.

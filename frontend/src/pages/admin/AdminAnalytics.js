@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
-import { Activity, RefreshCw, Eye, Users, TimerReset, MousePointerClick } from "lucide-react";
+import { Activity, RefreshCw, Eye, Users, TimerReset, MousePointerClick, Globe, ShoppingBag } from "lucide-react";
 import { AreaChart, Area, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 import api from "../../lib/api";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
@@ -61,7 +61,7 @@ export const AdminAnalytics = () => {
     );
   }
 
-  const { totals, daily, hourly, top_pages, top_products } = data;
+  const { totals, daily, hourly, sources, top_pages, top_products } = data;
   const chartData = daily.map((d) => ({ ...d, label: fmtDay(d.day) }));
   const hourData = hourly.map((h) => ({ ...h, label: fmtHour(h.hour) }));
 
@@ -96,9 +96,10 @@ export const AdminAnalytics = () => {
         </div>
       )}
 
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8" data-testid="analytics-stat-grid">
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4 mb-8" data-testid="analytics-stat-grid">
         <StatCard icon={Users} label="Unique Visitors" value={totals.visitors.toLocaleString()} sub={`${totals.sessions.toLocaleString()} visit${totals.sessions === 1 ? "" : "s"}`} testid="analytics-visitors" />
         <StatCard icon={Eye} label="Page Views" value={totals.views.toLocaleString()} sub={`${totals.avg_pages_per_session} pages / visit`} testid="analytics-views" />
+        <StatCard icon={ShoppingBag} label="Conversion Rate" value={`${totals.conversion_rate}%`} sub={`${totals.orders} order${totals.orders === 1 ? "" : "s"} / ${totals.visitors} visitor${totals.visitors === 1 ? "" : "s"}`} testid="analytics-conversion" />
         <StatCard icon={MousePointerClick} label="Bounce Rate" value={`${totals.bounce_rate}%`} sub="left after one page" testid="analytics-bounce" />
         <StatCard icon={TimerReset} label="Avg Visit Time" value={fmtDuration(totals.avg_session_seconds)} sub="multi-page visits" testid="analytics-duration" />
         <StatCard icon={Activity} label="Views / Day" value={(totals.views / data.days).toFixed(1)} sub={`over ${data.days} days`} testid="analytics-views-per-day" />
@@ -138,6 +139,29 @@ export const AdminAnalytics = () => {
           </ResponsiveContainer>
         </div>
 
+        <div className="border border-[#DDD7CF] rounded-lg bg-white p-6" data-testid="analytics-sources">
+          <p className="text-xs tracking-[0.2em] uppercase font-semibold text-[#6E675F] mb-4 flex items-center gap-2">
+            <Globe className="w-4 h-4" /> Traffic Sources
+          </p>
+          {sources.length === 0 ? (
+            <p className="text-sm text-[#6E675F]" data-testid="analytics-no-sources">No visits recorded yet.</p>
+          ) : (
+            <div className="space-y-2.5">
+              {sources.map((s) => (
+                <div key={s.source} className="flex items-center gap-3" data-testid={`analytics-source-row-${s.source}`}>
+                  <span className="text-sm text-[#1A1A1A] font-medium truncate flex-1">{s.source}</span>
+                  <div className="w-28 h-2 rounded-full bg-[#EFEBE6] overflow-hidden shrink-0">
+                    <div className="h-full bg-[#8C7B6B]" style={{ width: `${Math.max(6, (s.sessions / sources[0].sessions) * 100)}%` }} />
+                  </div>
+                  <span className="text-xs text-[#6E675F] w-24 text-right shrink-0">{s.sessions} visit{s.sessions === 1 ? "" : "s"} · {s.pct}%</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
         <div className="border border-[#DDD7CF] rounded-lg bg-white p-6" data-testid="analytics-top-pages">
           <p className="text-xs tracking-[0.2em] uppercase font-semibold text-[#6E675F] mb-4">Top Pages</p>
           {top_pages.length === 0 ? (
@@ -156,9 +180,8 @@ export const AdminAnalytics = () => {
             </div>
           )}
         </div>
-      </div>
 
-      <div className="border border-[#DDD7CF] rounded-lg bg-white p-6" data-testid="analytics-top-products">
+        <div className="border border-[#DDD7CF] rounded-lg bg-white p-6" data-testid="analytics-top-products">
         <p className="text-xs tracking-[0.2em] uppercase font-semibold text-[#6E675F] mb-4">Most Viewed Products</p>
         {top_products.length === 0 ? (
           <p className="text-sm text-[#6E675F]" data-testid="analytics-no-products">No product page views yet.</p>
@@ -182,6 +205,7 @@ export const AdminAnalytics = () => {
             </TableBody>
           </Table>
         )}
+        </div>
       </div>
     </div>
   );

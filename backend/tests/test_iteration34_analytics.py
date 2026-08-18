@@ -42,9 +42,10 @@ def api() -> requests.Session:
     _db().page_views.delete_many({"visitor_id": {"$regex": f"^testvis_{RUN}"}})
 
 
-def _track(api, visitor, session, path, **kw):
+def _track(api, visitor, session, path, referrer="", **kw):
     return api.post(f"{BASE_URL}/api/track",
-                    json={"visitor_id": visitor, "session_id": session, "path": path}, **kw)
+                    json={"visitor_id": visitor, "session_id": session, "path": path,
+                          "referrer": referrer}, **kw)
 
 
 class TestTrackEndpoint:
@@ -79,12 +80,24 @@ class TestTrackEndpoint:
         assert r.status_code == 200
         assert _db().page_views.find_one({"visitor_id": f"testvis_{RUN}_bot"}) is None
 
+    def test_track_classifies_referrer_source(self, api: requests.Session) -> None:
+        _track(api, V1, S1, "/bundles", referrer="https://www.google.com/search?q=peptides")
+        doc = _db().page_views.find_one({"visitor_id": V1, "path": "/bundles"})
+        assert doc["source"] == "Google"
+        _track(api, V1, S1, "/research", referrer="https://blog.partner-site.io/post/1")
+        doc = _db().page_views.find_one({"visitor_id": V1, "path": "/research"})
+        assert doc["source"] == "blog.partner-site.io"
+
+    def test_track_empty_referrer_is_unsourced(self, api: requests.Session) -> None:
+        doc = _db().page_views.find_one({"visitor_id": V1, "path": "/"})
+        assert doc["source"] is None
+
 
 class TestAdminAnalytics:
     @pytest.fixture(scope="class", autouse=True)
     def seed_traffic(self, api: requests.Session):
-        # V1/S2: 2-page session (not a bounce). V2/S3: 1-page session (bounce).
-        _track(api, V1, S2, "/lab-results")
+        # V1/S2: 2-page session from Google (not a bounce). V2/S3: 1-page direct session (bounce).
+        _track(api, V1, S2, "/lab-results", referrer="https://www.google.com/")
         _track(api, V1, S2, "/calculator")
         _track(api, V2, S3, "/calculator")
 
@@ -98,9 +111,22 @@ class TestAdminAnalytics:
         assert d["days"] == 7
         assert len(d["daily"]) == 7
         assert len(d["hourly"]) == 24
-        for key in ("visitors", "views", "sessions", "bounce_rate", "avg_session_seconds", "avg_pages_per_session"):
+        for key in ("visitors", "views", "sessions", "bounce_rate", "avg_session_seconds",
+                    "avg_pages_per_session", "orders", "conversion_rate"):
             assert key in d["totals"]
         assert d["totals"]["views"] == sum(x["views"] for x in d["daily"])
+        assert 0 <= d["totals"]["conversion_rate"] <= 100
+        assert d["totals"]["orders"] >= 0
+
+    def test_sources_breakdown(self, api: requests.Session) -> None:
+        d = api.get(f"{BASE_URL}/api/admin/analytics?days=7", headers=_admin_headers()).json()
+        assert isinstance(d["sources"], list)
+        labels = {s["source"]: s for s in d["sources"]}
+        assert "Google" in labels
+        assert labels["Google"]["sessions"] >= 1
+        assert "Direct" in labels
+        for s in d["sources"]:
+            assert 0 <= s["pct"] <= 100
 
     def test_totals_include_seeded_traffic(self, api: requests.Session) -> None:
         d = api.get(f"{BASE_URL}/api/admin/analytics?days=7", headers=_admin_headers()).json()

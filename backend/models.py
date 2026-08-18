@@ -105,6 +105,7 @@ class TrackIn(BaseModel):
     visitor_id: str
     session_id: str
     path: str
+    referrer: str = ""
 
 class BulletinPostIn(BaseModel):
     title: str

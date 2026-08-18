@@ -1,6 +1,7 @@
 import re
 import time as _time
 from datetime import datetime, timezone, timedelta
+from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 from fastapi import APIRouter, HTTPException, Request, Depends
 
@@ -17,6 +18,28 @@ PRODUCT_PATH_RE = re.compile(r"^/product/([\w-]+)")
 _track_rate: dict = {}
 TRACK_RATE_MAX = 60
 TRACK_RATE_WINDOW = 300  # seconds
+
+SOURCE_RULES = [
+    ("google", "Google"), ("bing", "Bing"), ("duckduckgo", "DuckDuckGo"), ("yahoo", "Yahoo"),
+    ("facebook", "Facebook"), ("instagram", "Instagram"), ("t.co", "X / Twitter"), ("twitter", "X / Twitter"),
+    ("x.com", "X / Twitter"), ("reddit", "Reddit"), ("tiktok", "TikTok"), ("youtube", "YouTube"),
+    ("linkedin", "LinkedIn"), ("telegram", "Telegram"), ("whatsapp", "WhatsApp"), ("discord", "Discord"),
+]
+
+
+def _classify_source(referrer: str):
+    """Map an external referrer URL to a friendly source label (or its domain)."""
+    ref = (referrer or "").strip()[:300]
+    if not ref.startswith("http"):
+        return None
+    host = (urlparse(ref).hostname or "").lower()
+    host = host[4:] if host.startswith("www.") else host
+    if not host:
+        return None
+    for frag, label in SOURCE_RULES:
+        if frag in host:
+            return label
+    return host
 
 
 def _track_rate_ok(key: str) -> bool:
@@ -50,6 +73,7 @@ async def track_page_view(body: TrackIn, request: Request) -> dict:
     await db.page_views.insert_one({
         "visitor_id": visitor_id, "session_id": session_id, "path": path,
         "product_id": m.group(1) if m else None,
+        "source": _classify_source(body.referrer),
         "at": now.isoformat(), "day": local.strftime("%Y-%m-%d"), "hour": local.hour})
     return {"ok": True}
 
@@ -64,19 +88,28 @@ async def _daily_series(match: dict, day_list: list) -> list:
              "visitors": by_day.get(d, {}).get("visitors", 0)} for d in day_list]
 
 
-async def _session_stats(match: dict, views: int) -> dict:
+async def _session_stats(match: dict, views: int) -> tuple[dict, list]:
     sessions = await db.page_views.aggregate([
         {"$match": match},
+        {"$sort": {"at": 1}},
         {"$group": {"_id": "$session_id", "views": {"$sum": 1},
-                    "first": {"$min": "$at"}, "last": {"$max": "$at"}}}]).to_list(50000)
+                    "first": {"$min": "$at"}, "last": {"$max": "$at"},
+                    "sources": {"$push": "$source"}}}]).to_list(50000)
     total = len(sessions)
     bounces = sum(1 for s in sessions if s["views"] == 1)
     durations = [(datetime.fromisoformat(s["last"]) - datetime.fromisoformat(s["first"])).total_seconds()
                  for s in sessions if s["views"] > 1]
-    return {"sessions": total,
-            "bounce_rate": round(bounces / total * 100, 1) if total else 0.0,
-            "avg_session_seconds": round(sum(durations) / len(durations)) if durations else 0,
-            "avg_pages_per_session": round(views / total, 1) if total else 0.0}
+    source_counts: dict = {}
+    for s in sessions:
+        label = next((x for x in s["sources"] if x), "Direct")
+        source_counts[label] = source_counts.get(label, 0) + 1
+    sources = [{"source": k, "sessions": v, "pct": round(v / total * 100, 1) if total else 0.0}
+               for k, v in sorted(source_counts.items(), key=lambda kv: -kv[1])][:10]
+    stats = {"sessions": total,
+             "bounce_rate": round(bounces / total * 100, 1) if total else 0.0,
+             "avg_session_seconds": round(sum(durations) / len(durations)) if durations else 0,
+             "avg_pages_per_session": round(views / total, 1) if total else 0.0}
+    return stats, sources
 
 
 async def _hourly_series(match: dict) -> list:
@@ -127,11 +160,15 @@ async def admin_analytics(days: int = 30, admin: User = Depends(require_admin)) 
     daily = await _daily_series(match, day_list)
     views = sum(d["views"] for d in daily)
     visitors = len(await db.page_views.distinct("visitor_id", match))
-    session_stats = await _session_stats(match, views)
+    session_stats, sources = await _session_stats(match, views)
+    orders = await db.orders.count_documents({"created_at": {"$gte": since_iso}, "status": {"$ne": "cancelled"}})
+    conversion_rate = round(min(orders / visitors * 100, 100.0), 1) if visitors else 0.0
 
     return {"days": days,
-            "totals": {"visitors": visitors, "views": views, **session_stats},
+            "totals": {"visitors": visitors, "views": views, "orders": orders,
+                       "conversion_rate": conversion_rate, **session_stats},
             "daily": daily,
             "hourly": await _hourly_series(match),
+            "sources": sources,
             "top_pages": await _top_pages(match),
             "top_products": await _top_products(match, since_iso)}
