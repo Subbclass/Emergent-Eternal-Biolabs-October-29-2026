@@ -53,6 +53,7 @@ export const AdminInbox = ({ onChanged }) => {
       const { data } = await api.get(`/admin/support/chats/${sessionId}`);
       setActive(data);
       setReply("");
+      setChats((list) => list.map((x) => (x.session_id === sessionId ? { ...x, admin_unread: false } : x)));
     } catch {
       toast.error("Failed to load conversation");
     }
@@ -124,7 +125,7 @@ export const AdminInbox = ({ onChanged }) => {
         </div>
       ) : (
         <div className="space-y-3" data-testid="inbox-list">
-          {[...chats].sort((a, b) => isWaiting(b) - isWaiting(a)).map((c) => (
+          {[...chats].sort((a, b) => (b.admin_unread ? 1 : 0) - (a.admin_unread ? 1 : 0) || isWaiting(b) - isWaiting(a)).map((c) => (
             <button
               key={c.session_id}
               data-testid={`inbox-chat-${c.session_id}`}
@@ -136,7 +137,14 @@ export const AdminInbox = ({ onChanged }) => {
               }`}
             >
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="inline-flex items-center gap-1.5 text-sm font-medium text-[#1A1A1A]">
+                {c.admin_unread && (
+                  <span
+                    data-testid={`inbox-unread-dot-${c.session_id}`}
+                    title="Unread customer messages"
+                    className="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0 animate-pulse"
+                  />
+                )}
+                <span className={`inline-flex items-center gap-1.5 text-sm text-[#1A1A1A] ${c.admin_unread ? "font-bold" : "font-medium"}`}>
                   {c.email ? <Mail className="w-3.5 h-3.5 text-[#8C7B6B]" /> : <UserIcon className="w-3.5 h-3.5 text-[#8C7B6B]" />}
                   {c.name || c.email || "Anonymous visitor"}
                 </span>

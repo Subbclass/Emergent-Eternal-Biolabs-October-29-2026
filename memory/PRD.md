@@ -463,3 +463,9 @@ Test order for tracking flows: id test-track-order-001 / SP-TRACK1 (buyer test-b
 - Tests: tests/test_iteration33_notifications.py (9 passed) — settings roundtrip/validation/dedupe/regular-admin-allowed + full admin_unread lifecycle. iteration12+16 order suites rerun with TURNSTILE_SECRET_KEY temporarily blanked: 25/25 passed, 4 real new-order alerts delivered (Resend ids logged). Env restored (Turnstile key back, notification_emails reset to []).
 - KNOWN ENV NOTE: full-suite runs show 5 failed/8 errors in iteration12/16 ONLY when Turnstile is armed ("Human verification failed") — pre-existing, by design; blank TURNSTILE_SECRET_KEY + restart backend to run them.
 - Production redeploy needed for eternalbiolabs.ca to get this feature.
+
+### 2026-06 fork (batch 29) — Unread chat dot in Admin Inbox (VERIFIED: playwright dot before/after + 35 pytest incl. support/inbox regression)
+- Backend: admin_list_support_chats now returns admin_unread (bool) per conversation.
+- Frontend AdminInbox.js: pulsing red dot (inbox-unread-dot-{session_id}) + bold name on unread rows; unread conversations sort to the top (then awaiting-reply); opening a chat clears the dot instantly client-side (backend GET detail already resets admin_unread).
+- test_iteration33 extended: list endpoint exposes admin_unread. Test chats cleaned, notification_emails reset to [].
+- Production redeploy needed.

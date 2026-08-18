@@ -213,6 +213,7 @@ async def admin_list_support_chats(status: Optional[str] = None, admin: User = D
         msgs = d.get("messages", [])
         out.append({"session_id": d["session_id"], "email": d.get("email"), "name": d.get("name"),
                     "user_id": d.get("user_id"), "status": d.get("status", "open"),
+                    "admin_unread": bool(d.get("admin_unread")),
                     "message_count": len(msgs),
                     "last_message": (msgs[-1]["text"][:140] if msgs else ""),
                     "last_role": (msgs[-1]["role"] if msgs else ""),
