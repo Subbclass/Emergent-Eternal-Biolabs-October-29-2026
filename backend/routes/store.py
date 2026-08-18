@@ -42,6 +42,12 @@ async def set_site_mode(body: SiteModeUpdate, admin: User = Depends(require_admi
 @router.get("/settings", response_model=StoreSettings)
 async def get_settings() -> StoreSettings:
     doc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0})
+    doc.pop("notification_emails", None)  # internal alert addresses stay admin-only
+    return StoreSettings(**doc)
+
+@router.get("/admin/settings", response_model=StoreSettings)
+async def get_admin_settings(admin: User = Depends(require_admin)) -> StoreSettings:
+    doc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0})
     return StoreSettings(**doc)
 
 NOTIFY_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")

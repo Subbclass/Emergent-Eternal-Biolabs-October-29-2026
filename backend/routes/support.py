@@ -17,12 +17,13 @@ router = APIRouter()
 _support_rate: dict = {}
 SUPPORT_RATE_MAX = 15
 SUPPORT_RATE_WINDOW = 600  # seconds
+CHAT_READ_RATE_MAX = 120
 
 
-def _support_rate_ok(key: str) -> bool:
+def _support_rate_ok(key: str, max_n: int = SUPPORT_RATE_MAX) -> bool:
     now = _time.time()
     stamps = [t for t in _support_rate.get(key, []) if now - t < SUPPORT_RATE_WINDOW]
-    if len(stamps) >= SUPPORT_RATE_MAX:
+    if len(stamps) >= max_n:
         _support_rate[key] = stamps
         return False
     stamps.append(now)
@@ -199,7 +200,9 @@ async def support_chat(body: SupportChatIn, request: Request, user: Optional[Use
 
 
 @router.get("/support/chat/{session_id}")
-async def get_support_chat(session_id: str) -> dict:
+async def get_support_chat(session_id: str, request: Request) -> dict:
+    if not _support_rate_ok(f"read:{client_ip(request)}", CHAT_READ_RATE_MAX):
+        raise HTTPException(status_code=429, detail="Too many requests — please wait a few minutes.")
     convo = await db.support_chats.find_one({"session_id": session_id}, {"_id": 0})
     return {"messages": (convo or {}).get("messages", []), "email": (convo or {}).get("email")}
 

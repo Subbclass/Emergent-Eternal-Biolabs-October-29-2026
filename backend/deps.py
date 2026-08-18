@@ -95,8 +95,11 @@ def public_base_url() -> str:
 
 
 def client_ip(request: Request) -> str:
-    fwd = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-    return fwd or (request.client.host if request.client else "unknown")
+    # Rightmost X-Forwarded-For entry is appended by the trusted proxy; leftmost is client-controlled.
+    fwd = [p.strip() for p in request.headers.get("x-forwarded-for", "").split(",") if p.strip()]
+    if fwd:
+        return fwd[-1]
+    return request.client.host if request.client else "unknown"
 
 
 async def rewards_config() -> tuple[bool, float, float]:

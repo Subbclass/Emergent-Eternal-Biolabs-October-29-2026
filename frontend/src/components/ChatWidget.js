@@ -9,7 +9,7 @@ const API_BASE = process.env.REACT_APP_BACKEND_URL;
 const getSessionId = () => {
   let sid = localStorage.getItem("support_session_id");
   if (!sid) {
-    sid = `cs_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+    sid = `cs_${crypto.randomUUID()}`;
     localStorage.setItem("support_session_id", sid);
   }
   return sid;

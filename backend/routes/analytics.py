@@ -21,6 +21,9 @@ TRACK_RATE_WINDOW = 300  # seconds
 
 def _track_rate_ok(key: str) -> bool:
     now = _time.time()
+    if len(_track_rate) > 10000:
+        for k in [k for k, v in _track_rate.items() if not v or now - v[-1] > TRACK_RATE_WINDOW]:
+            _track_rate.pop(k, None)
     stamps = [t for t in _track_rate.get(key, []) if now - t < TRACK_RATE_WINDOW]
     if len(stamps) >= TRACK_RATE_MAX:
         _track_rate[key] = stamps

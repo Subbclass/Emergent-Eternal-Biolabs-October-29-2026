@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import uuid
 
+import pymongo
 import pytest
 import requests
 from dotenv import load_dotenv
@@ -34,42 +35,56 @@ def api() -> requests.Session:
 
 @pytest.fixture(scope="module")
 def base_settings(api: requests.Session) -> dict:
-    r = api.get(f"{BASE_URL}/api/settings")
+    r = api.get(f"{BASE_URL}/api/admin/settings", headers=_headers(SUPER_TOKEN))
     assert r.status_code == 200
     original = r.json()
     yield original
-    # Teardown: restore original notification_emails
-    api.put(f"{BASE_URL}/api/admin/settings", json=original, headers=_headers(SUPER_TOKEN))
+    # Teardown: atomically restore ONLY notification_emails (a full-settings PUT here
+    # races with other xdist modules that mutate different settings fields).
+    db = pymongo.MongoClient(os.environ["MONGO_URL"])[os.environ["DB_NAME"]]
+    db.settings.update_one({"key": "store_settings"},
+                           {"$set": {"notification_emails": original.get("notification_emails", [])}})
+
+
+def _fresh_settings(api: requests.Session, token: str) -> dict:
+    return api.get(f"{BASE_URL}/api/admin/settings", headers=_headers(token)).json()
 
 
 class TestNotificationEmailSettings:
     def test_settings_expose_notification_emails(self, base_settings: dict) -> None:
         assert isinstance(base_settings.get("notification_emails"), list)
 
+    def test_public_settings_hide_notification_emails(self, api: requests.Session, base_settings: dict) -> None:
+        payload = {**_fresh_settings(api, SUPER_TOKEN), "notification_emails": ["secret.alerts@example.com"]}
+        r = api.put(f"{BASE_URL}/api/admin/settings", json=payload, headers=_headers(SUPER_TOKEN))
+        assert r.status_code == 200, r.text
+        public = api.get(f"{BASE_URL}/api/settings").json()
+        assert public["notification_emails"] == []
+
     def test_save_notification_emails(self, api: requests.Session, base_settings: dict) -> None:
-        payload = {**base_settings, "notification_emails": ["Alerts@Example.com", "second@example.com"]}
+        payload = {**_fresh_settings(api, SUPER_TOKEN), "notification_emails": ["Alerts@Example.com", "second@example.com"]}
         r = api.put(f"{BASE_URL}/api/admin/settings", json=payload, headers=_headers(SUPER_TOKEN))
         assert r.status_code == 200, r.text
         assert r.json()["notification_emails"] == ["alerts@example.com", "second@example.com"]
-        # Persisted
-        assert api.get(f"{BASE_URL}/api/settings").json()["notification_emails"] == [
-            "alerts@example.com", "second@example.com"]
+        # Persisted (admin-only view)
+        persisted = _fresh_settings(api, SUPER_TOKEN)
+        assert persisted["notification_emails"] == ["alerts@example.com", "second@example.com"]
 
     def test_dedupe_and_blank_removal(self, api: requests.Session, base_settings: dict) -> None:
-        payload = {**base_settings,
+        payload = {**_fresh_settings(api, SUPER_TOKEN),
                    "notification_emails": ["dup@example.com", " dup@example.com ", "", "other@example.com"]}
         r = api.put(f"{BASE_URL}/api/admin/settings", json=payload, headers=_headers(SUPER_TOKEN))
         assert r.status_code == 200, r.text
         assert r.json()["notification_emails"] == ["dup@example.com", "other@example.com"]
 
     def test_invalid_email_rejected(self, api: requests.Session, base_settings: dict) -> None:
-        payload = {**base_settings, "notification_emails": ["not-an-email"]}
+        payload = {**_fresh_settings(api, SUPER_TOKEN), "notification_emails": ["not-an-email"]}
         r = api.put(f"{BASE_URL}/api/admin/settings", json=payload, headers=_headers(SUPER_TOKEN))
         assert r.status_code == 400
         assert "Invalid notification email" in r.json()["detail"]
 
     def test_regular_admin_can_edit_notification_emails(self, api: requests.Session, base_settings: dict) -> None:
-        current = api.get(f"{BASE_URL}/api/settings").json()
+        current = _fresh_settings(api, ADMIN_TOKEN)
         payload = {**current, "notification_emails": ["team@example.com"]}
         r = api.put(f"{BASE_URL}/api/admin/settings", json=payload, headers=_headers(ADMIN_TOKEN))
         assert r.status_code == 200, r.text

@@ -16,7 +16,7 @@ export const AdminSettings = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    api.get("/settings")
+    api.get("/admin/settings")
       .then(({ data }) => setForm({
         ...data,
         etransfer_steps: (data.etransfer_steps || []).map((s) => ({ text: s, _key: crypto.randomUUID() })),
