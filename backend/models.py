@@ -101,6 +101,11 @@ class StockAlertCreate(BaseModel):
 class LabResultLinkIn(BaseModel):
     url: str
 
+class TrackIn(BaseModel):
+    visitor_id: str
+    session_id: str
+    path: str
+
 class BulletinPostIn(BaseModel):
     title: str
     summary: str

@@ -13,6 +13,7 @@ import { AdminLabels } from "./AdminLabels";
 import { AdminLabResults } from "./AdminLabResults";
 import { AdminUsers } from "./AdminUsers";
 import { AdminStats } from "./AdminStats";
+import { AdminAnalytics } from "./AdminAnalytics";
 import { AdminCoupons } from "./AdminCoupons";
 import { AdminBundles } from "./AdminBundles";
 import { AdminActivity } from "./AdminActivity";
@@ -131,6 +132,7 @@ export default function AdminPage() {
             )}
           </TabsTrigger>
           <TabsTrigger value="stats" data-testid="admin-tab-stats">Stats</TabsTrigger>
+          <TabsTrigger value="analytics" data-testid="admin-tab-analytics">Analytics</TabsTrigger>
           <TabsTrigger value="products" data-testid="admin-tab-products">Products</TabsTrigger>
           <TabsTrigger value="users" data-testid="admin-tab-users">Users</TabsTrigger>
           <TabsTrigger value="coupons" data-testid="admin-tab-coupons">Coupons</TabsTrigger>
@@ -156,6 +158,7 @@ export default function AdminPage() {
         <TabsContent value="orders"><AdminOrders /></TabsContent>
         <TabsContent value="inbox"><AdminInbox onChanged={refreshInboxCount} /></TabsContent>
         <TabsContent value="stats"><AdminStats /></TabsContent>
+        <TabsContent value="analytics"><AdminAnalytics /></TabsContent>
         <TabsContent value="products"><AdminProducts /></TabsContent>
         <TabsContent value="users"><AdminUsers /></TabsContent>
         <TabsContent value="coupons"><AdminCoupons /></TabsContent>

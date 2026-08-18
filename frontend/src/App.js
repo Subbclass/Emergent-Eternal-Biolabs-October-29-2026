@@ -38,6 +38,15 @@ function AppRouter() {
       .catch(() => setSiteMode({ under_construction: false }));
   }, []);
 
+  useEffect(() => {
+    if (location.pathname.startsWith("/admin") || location.hash?.includes("session_id=")) return;
+    let vid = localStorage.getItem("eb_vid");
+    if (!vid) { vid = crypto.randomUUID(); localStorage.setItem("eb_vid", vid); }
+    let sid = sessionStorage.getItem("eb_sid");
+    if (!sid) { sid = crypto.randomUUID(); sessionStorage.setItem("eb_sid", sid); }
+    api.post("/track", { visitor_id: vid, session_id: sid, path: location.pathname }).catch(() => {});
+  }, [location.pathname, location.hash]);
+
   // Check URL fragment for session_id BEFORE any routing (auth callback)
   if (location.hash?.includes("session_id=")) {
     return <AuthCallback />;

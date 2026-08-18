@@ -13,10 +13,11 @@ from routes.orders import router as orders_router, review_reminder_loop
 from routes.users import router as users_router
 from routes.support import router as support_router
 from routes.bulletin import router as bulletin_router, bulletin_autogen_loop
+from routes.analytics import router as analytics_router
 
 app = FastAPI()
 
-for r in (auth_router, catalog_router, store_router, orders_router, users_router, support_router, bulletin_router):
+for r in (auth_router, catalog_router, store_router, orders_router, users_router, support_router, bulletin_router, analytics_router):
     app.include_router(r, prefix="/api")
 
 
@@ -33,6 +34,8 @@ async def startup() -> None:
         await db.payment_transactions.create_index("session_id")
         await db.admin_logs.create_index([("created_at", -1)])
         await db.carts.create_index("user_id")
+        await db.page_views.create_index([("day", 1)])
+        await db.page_views.create_index("session_id")
     except Exception as e:
         logger.error(f"Index creation failed: {e}")
     asyncio.create_task(review_reminder_loop())
