@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { CheckCircle2, Truck, XCircle, PackageCheck, Pencil, Printer, Search, Trash2, Camera, FileText } from "lucide-react";
+import { CheckCircle2, Truck, XCircle, PackageCheck, Pencil, Printer, Search, Trash2, Camera, FileText, ChevronLeft, ChevronRight } from "lucide-react";
 import api from "../../lib/api";
 import { useAuth } from "../../context/AuthContext";
 import { Checkbox } from "../../components/ui/checkbox";
@@ -19,6 +19,7 @@ import {
 } from "../../components/ui/dialog";
 
 const FILTERS = ["pending", "verified", "shipped", "completed", "cancelled", "all"];
+const FUNNEL = ["pending", "verified", "shipped", "completed"];
 
 export const AdminOrders = () => {
   const [orders, setOrders] = useState([]);
@@ -330,6 +331,31 @@ export const AdminOrders = () => {
                   <TableCell><StatusBadge status={o.status} /></TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-2">
+                      {FUNNEL.includes(o.status) && (
+                        <div className="flex items-center border border-[#DDD7CF] rounded-md" title="Step this order backward or forward in the funnel">
+                          <button
+                            data-testid={`admin-order-step-back-${o.order_number}`}
+                            disabled={FUNNEL.indexOf(o.status) === 0}
+                            onClick={() => updateStatus(o.id, FUNNEL[FUNNEL.indexOf(o.status) - 1])}
+                            title={FUNNEL.indexOf(o.status) > 0 ? `Move back to ${FUNNEL[FUNNEL.indexOf(o.status) - 1]}` : "Already at the first step"}
+                            className="p-1.5 text-[#6E675F] hover:text-[#1A1A1A] hover:bg-[#EFEBE6] rounded-l-md transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                            aria-label="Move order back one step"
+                          >
+                            <ChevronLeft className="w-4 h-4" />
+                          </button>
+                          <span className="w-px h-4 bg-[#DDD7CF]" />
+                          <button
+                            data-testid={`admin-order-step-forward-${o.order_number}`}
+                            disabled={FUNNEL.indexOf(o.status) === FUNNEL.length - 1}
+                            onClick={() => updateStatus(o.id, FUNNEL[FUNNEL.indexOf(o.status) + 1])}
+                            title={FUNNEL.indexOf(o.status) < FUNNEL.length - 1 ? `Advance to ${FUNNEL[FUNNEL.indexOf(o.status) + 1]}` : "Already at the last step"}
+                            className="p-1.5 text-[#6E675F] hover:text-[#1A1A1A] hover:bg-[#EFEBE6] rounded-r-md transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                            aria-label="Advance order one step"
+                          >
+                            <ChevronRight className="w-4 h-4" />
+                          </button>
+                        </div>
+                      )}
                       <OrderNotesButton
                         order={o}
                         count={notesSummary[o.id] || 0}

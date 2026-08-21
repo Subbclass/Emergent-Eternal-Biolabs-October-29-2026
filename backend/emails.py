@@ -28,20 +28,46 @@ def _wrap(title: str, inner: str) -> str:
 </div>"""
 
 
+def _item_row(i: dict) -> str:
+    qty = i["quantity"]
+    orig = round(i["price"] * qty, 2)
+    pct = float(i.get("discount_percent") or 0)
+    name = (f"{html.escape(i['name'])} "
+            f"<span style='color:#6E675F;'>{html.escape(i.get('dosage', '') or '')}</span>")
+    if pct > 0:
+        saved = round(orig * pct / 100, 2)
+        final = round(orig - saved, 2)
+        name += (f"<br><span style='color:#2D6A4F;font-size:12px;'>−{pct:g}% bulk discount "
+                 f"(save {_money(saved)})</span>")
+        price = (f"<span style='text-decoration:line-through;color:#9A9088;'>{_money(orig)}</span><br>"
+                 f"<strong style='color:#2D6A4F;'>{_money(final)}</strong>")
+    else:
+        price = _money(orig)
+    return (f"<tr><td style='padding:6px 0;border-bottom:1px solid #EFEBE6;'>{name}</td>"
+            f"<td align='center' style='padding:6px 8px;border-bottom:1px solid #EFEBE6;'>×{qty}</td>"
+            f"<td align='right' style='padding:6px 0;border-bottom:1px solid #EFEBE6;'>{price}</td></tr>")
+
+
+def _coupon_lines(order: dict) -> str:
+    applied = order.get("coupons_applied") or []
+    if not applied and order.get("coupon_discount"):
+        applied = [{"code": order.get("coupon_code") or "", "discount": order["coupon_discount"]}]
+    out = ""
+    for a in applied:
+        code = html.escape(a.get("code") or "")
+        out += (f"<tr><td colspan='2' style='padding:6px 0;color:#2D6A4F;'>Coupon {code}</td>"
+                f"<td align='right' style='padding:6px 0;color:#2D6A4F;'>−{_money(a.get('discount', 0))}</td></tr>")
+    return out
+
+
 def _items_table(order: dict) -> str:
-    rows = "".join(
-        f"<tr><td style='padding:6px 0;border-bottom:1px solid #EFEBE6;'>{html.escape(i['name'])} "
-        f"<span style='color:#6E675F;'>{html.escape(i.get('dosage', '') or '')}</span></td>"
-        f"<td align='center' style='padding:6px 8px;border-bottom:1px solid #EFEBE6;'>×{i['quantity']}</td>"
-        f"<td align='right' style='padding:6px 0;border-bottom:1px solid #EFEBE6;'>{_money(i['price'] * i['quantity'])}</td></tr>"
-        for i in order.get("items", [])
-    )
+    items = order.get("items", [])
+    rows = "".join(_item_row(i) for i in items)
     extras = ""
-    if order.get("discount_amount"):
+    per_line_discounts = any(float(i.get("discount_percent") or 0) > 0 for i in items)
+    if order.get("discount_amount") and not per_line_discounts:
         extras += f"<tr><td colspan='2' style='padding:6px 0;color:#2D6A4F;'>Bulk discounts</td><td align='right' style='padding:6px 0;color:#2D6A4F;'>−{_money(order['discount_amount'])}</td></tr>"
-    if order.get("coupon_discount"):
-        code = html.escape(order.get("coupon_code") or "")
-        extras += f"<tr><td colspan='2' style='padding:6px 0;color:#2D6A4F;'>Coupon {code}</td><td align='right' style='padding:6px 0;color:#2D6A4F;'>−{_money(order['coupon_discount'])}</td></tr>"
+    extras += _coupon_lines(order)
     if order.get("rewards_discount"):
         extras += f"<tr><td colspan='2' style='padding:6px 0;color:#8A6D2F;'>Rewards applied</td><td align='right' style='padding:6px 0;color:#8A6D2F;'>−{_money(order['rewards_discount'])}</td></tr>"
     ship = order.get("shipping_fee", 0)

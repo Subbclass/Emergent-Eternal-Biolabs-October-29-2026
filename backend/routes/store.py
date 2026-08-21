@@ -142,7 +142,9 @@ async def check_coupon_user_limit(coupon: dict, user_id: str) -> None:
     """Reject reuse when the coupon is limited to one use per customer."""
     if not coupon.get("once_per_user"):
         return
-    used = await db.orders.find_one({"user_id": user_id, "coupon_code": coupon["code"],
+    used = await db.orders.find_one({"user_id": user_id,
+                                     "$or": [{"coupon_code": coupon["code"]},
+                                             {"coupons_applied.code": coupon["code"]}],
                                      "status": {"$ne": "cancelled"}})
     if used:
         raise HTTPException(status_code=400, detail="You have already used this coupon")
@@ -153,7 +155,7 @@ async def validate_coupon(body: CouponValidateIn, user: User = Depends(get_curre
     c = await get_active_coupon(body.code)
     await check_coupon_user_limit(c, user.user_id)
     return {"valid": True, "code": c["code"], "discount_type": c["discount_type"],
-            "discount_value": c["discount_value"]}
+            "discount_value": c["discount_value"], "stackable": bool(c.get("stackable"))}
 
 
 def _validate_coupon_terms(body: CouponCreate) -> None:
@@ -182,7 +184,7 @@ async def create_coupon(body: CouponCreate, admin: User = Depends(require_admin)
     coupon = Coupon(
         id=str(uuid.uuid4()), code=code,
         discount_type=body.discount_type, discount_value=body.discount_value,
-        max_uses=body.max_uses, once_per_user=body.once_per_user,
+        max_uses=body.max_uses, once_per_user=body.once_per_user, stackable=body.stackable,
         expires_at=_parse_expiry(body.expires_at).isoformat() if body.expires_at else None,
         uses_count=0, created_at=datetime.now(timezone.utc).isoformat(), created_by=admin.email)
     await db.coupons.insert_one(coupon.model_dump())
@@ -201,7 +203,7 @@ async def update_coupon(coupon_id: str, body: CouponCreate, admin: User = Depend
     _validate_coupon_terms(body.model_copy(update={"expires_at": None}) if unchanged_expiry else body)
     changes = {"discount_type": body.discount_type, "discount_value": body.discount_value,
                "max_uses": body.max_uses, "expires_at": new_expiry,
-               "once_per_user": body.once_per_user}
+               "once_per_user": body.once_per_user, "stackable": body.stackable}
     await db.coupons.update_one({"id": coupon_id}, {"$set": changes})
     desc = f"{body.discount_value}% off" if body.discount_type == "percent" else f"${body.discount_value} off"
     await log_admin_action(admin, "Updated coupon", existing["code"], desc)
@@ -214,10 +216,16 @@ async def coupon_orders(coupon_id: str, admin: User = Depends(require_admin)) ->
     if not coupon:
         raise HTTPException(status_code=404, detail="Coupon not found")
     docs = await db.orders.find(
-        {"coupon_code": coupon["code"]},
+        {"$or": [{"coupon_code": coupon["code"]}, {"coupons_applied.code": coupon["code"]}]},
         {"_id": 0, "id": 1, "order_number": 1, "customer_name": 1, "email": 1,
-         "status": 1, "total": 1, "coupon_discount": 1, "created_at": 1},
+         "status": 1, "total": 1, "coupon_discount": 1, "coupons_applied": 1, "created_at": 1},
     ).sort("created_at", -1).to_list(500)
+    for d in docs:
+        portions = [a.get("discount", 0) for a in d.get("coupons_applied", [])
+                    if a.get("code") == coupon["code"]]
+        if portions:
+            d["coupon_discount"] = round(sum(portions), 2)
+        d.pop("coupons_applied", None)
     return {"code": coupon["code"], "orders": docs}
 
 
@@ -226,10 +234,16 @@ COUPON_PAID_STATUSES = ["verified", "shipped", "completed"]
 async def _coupon_order_stats() -> dict:
     stats = {}
     async for row in db.orders.aggregate([
-        {"$match": {"coupon_code": {"$nin": [None, ""]}}},
-        {"$group": {"_id": "$coupon_code",
+        {"$match": {"$or": [{"coupons_applied.0": {"$exists": True}},
+                            {"coupon_code": {"$nin": [None, ""]}}]}},
+        {"$addFields": {"_coupons": {"$cond": [
+            {"$gt": [{"$size": {"$ifNull": ["$coupons_applied", []]}}, 0]},
+            "$coupons_applied",
+            [{"code": "$coupon_code", "discount": {"$ifNull": ["$coupon_discount", 0]}}]]}}},
+        {"$unwind": "$_coupons"},
+        {"$group": {"_id": "$_coupons.code",
                     "orders": {"$sum": 1},
-                    "discount_given": {"$sum": {"$ifNull": ["$coupon_discount", 0]}},
+                    "discount_given": {"$sum": {"$ifNull": ["$_coupons.discount", 0]}},
                     "paid_orders": {"$sum": {"$cond": [{"$in": ["$status", COUPON_PAID_STATUSES]}, 1, 0]}},
                     "revenue": {"$sum": {"$cond": [{"$in": ["$status", COUPON_PAID_STATUSES]}, "$total", 0]}}}},
     ]):

@@ -3,7 +3,7 @@ and inline preservation for product images."""
 import os
 import requests
 
-BASE_URL = os.environ["REACT_APP_BACKEND_URL"].rstrip("/") if os.environ.get("REACT_APP_BACKEND_URL") else "https://reconstitute-calc.preview.emergentagent.com"
+BASE_URL = os.environ["REACT_APP_BACKEND_URL"].rstrip("/") if os.environ.get("REACT_APP_BACKEND_URL") else "https://admin-insights-22.preview.emergentagent.com"
 
 ALL_LABELS = f"{BASE_URL}/api/files/eternal-biolabs/labels/ALL_LABELS.pdf"
 SINGLE_LABEL = f"{BASE_URL}/api/files/eternal-biolabs/labels/retatrutide-10mg.pdf"

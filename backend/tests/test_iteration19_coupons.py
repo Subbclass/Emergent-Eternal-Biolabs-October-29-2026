@@ -21,7 +21,7 @@ for line in ENV_PATH.read_text().splitlines():
         k, v = line.split("=", 1)
         _env[k.strip()] = v.strip().strip('"')
 
-BASE_URL = "https://reconstitute-calc.preview.emergentagent.com"
+BASE_URL = "https://admin-insights-22.preview.emergentagent.com"
 ADMIN_TOKEN = _env.get("TEST_ADMIN_SESSION_TOKEN")
 SUPER_TOKEN = _env.get("TEST_SUPERADMIN_SESSION_TOKEN")
 BUYER_TOKEN = _env.get("TEST_BUYER_SESSION_TOKEN")

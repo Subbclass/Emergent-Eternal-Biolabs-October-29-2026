@@ -218,12 +218,17 @@ export default function OrderConfirmation() {
               <span className="text-[#2D6A4F] font-medium">−${order.discount_amount.toFixed(2)}</span>
             </div>
           )}
-          {(order.coupon_discount || 0) > 0 && (
-            <div className="flex justify-between text-sm" data-testid="confirmation-coupon-row">
-              <span className="text-[#2D6A4F] font-medium">Coupon ({order.coupon_code})</span>
-              <span className="text-[#2D6A4F] font-medium" data-testid="confirmation-coupon-amount">−${order.coupon_discount.toFixed(2)}</span>
+          {(order.coupons_applied?.length
+            ? order.coupons_applied
+            : (order.coupon_discount || 0) > 0
+              ? [{ code: order.coupon_code, discount: order.coupon_discount }]
+              : []
+          ).map((c) => (
+            <div key={c.code} className="flex justify-between text-sm" data-testid="confirmation-coupon-row">
+              <span className="text-[#2D6A4F] font-medium">Coupon ({c.code})</span>
+              <span className="text-[#2D6A4F] font-medium" data-testid="confirmation-coupon-amount">−${c.discount.toFixed(2)}</span>
             </div>
-          )}
+          ))}
           {(order.rewards_discount || 0) > 0 && (
             <div className="flex justify-between text-sm" data-testid="confirmation-rewards-row">
               <span className="text-[#8A6D2F] font-medium">Rewards ({order.rewards_points_used} points)</span>

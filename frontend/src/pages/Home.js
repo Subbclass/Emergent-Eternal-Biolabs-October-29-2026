@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Plus, Star, BadgeCheck, Search, ChevronDown, SlidersHorizontal, Boxes, Tag, Newspaper, ExternalLink } from "lucide-react";
+import { ArrowRight, Plus, Star, BadgeCheck, Search, ChevronDown, SlidersHorizontal, Boxes, Tag } from "lucide-react";
 import { toast } from "sonner";
 import api from "../lib/api";
 import { useCart } from "../context/CartContext";
@@ -97,75 +97,6 @@ function CategorySection({ category, products, onAdd, defaultOpen, forceOpen }) 
   );
 }
 
-const isNewStudy = (iso) => iso && Date.now() - new Date(iso).getTime() < 7 * 24 * 3600 * 1000;
-
-function ResearchBulletin({ posts }) {
-  if (!posts.length) return null;
-  return (
-    <section className="max-w-7xl mx-auto px-6 lg:px-8 pb-12 sm:pb-16" data-testid="research-bulletin-section">
-      <div className="flex items-center gap-3 mb-6 sm:mb-8">
-        <Newspaper className="w-5 h-5 text-[#8C7B6B] shrink-0" />
-        <h2 className="font-display text-base sm:text-xl uppercase tracking-wide text-[#1A1A1A]">Research Bulletin</h2>
-        <span className="text-xs font-semibold text-[#8C7B6B] shrink-0 hidden sm:inline">From the academic literature</span>
-        <div className="flex-1 h-px bg-[#DDD7CF]" />
-        <Link
-          to="/research"
-          data-testid="bulletin-view-all-link"
-          className="text-xs tracking-[0.15em] uppercase font-semibold text-[#8C7B6B] hover:text-[#75665A] transition-colors shrink-0"
-        >
-          View all →
-        </Link>
-      </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-        {posts.slice(0, 6).map((p) => (
-          <article key={p.id} className="border border-[#DDD7CF] rounded-lg bg-white p-5 sm:p-6 flex flex-col hover:border-[#8C7B6B] transition-colors" data-testid={`bulletin-card-${p.id}`}>
-            <div className="flex items-center gap-2 flex-wrap">
-              {isNewStudy(p.published_at) && (
-                <span className="inline-flex text-[10px] tracking-[0.1em] uppercase font-bold bg-[#EAF2EC] text-[#2D6A4F] border border-[#2D6A4F]/25 rounded-full px-2.5 py-1" data-testid={`bulletin-new-tag-${p.id}`}>
-                  New this week
-                </span>
-              )}
-              {p.peptide && (
-                <span className="inline-flex text-[10px] tracking-[0.1em] uppercase font-bold bg-[#EFEBE6] text-[#8C7B6B] rounded-full px-2.5 py-1">
-                  {p.peptide}
-                </span>
-              )}
-              <span className="text-[11px] text-[#6E675F] ml-auto">{p.journal}{p.year ? ` · ${p.year}` : ""}</span>
-            </div>
-            <h3 className="text-sm font-semibold text-[#1A1A1A] mt-3 leading-snug">{p.title}</h3>
-            <p className="text-sm text-[#6E675F] mt-2 leading-relaxed flex-1">{p.summary}</p>
-            <div className="mt-4 flex items-center gap-4 flex-wrap">
-              {p.source_url && (
-                <a
-                  href={p.source_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  data-testid={`bulletin-card-link-${p.id}`}
-                  className="inline-flex items-center gap-1.5 text-xs tracking-[0.15em] uppercase font-semibold text-[#8C7B6B] hover:text-[#75665A] transition-colors"
-                >
-                  Read the study <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              )}
-              {p.shop_product_id && (
-                <Link
-                  to={`/product/${p.shop_product_id}`}
-                  data-testid={`bulletin-shop-link-${p.id}`}
-                  className="inline-flex items-center gap-1.5 bg-[#8C7B6B] text-white text-[11px] tracking-[0.12em] uppercase font-semibold px-4 py-2 rounded-full hover:bg-[#75665A] transition-colors"
-                >
-                  Shop {p.shop_product_name} <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
-              )}
-            </div>
-          </article>
-        ))}
-      </div>
-      <p className="text-[11px] text-[#6E675F] mt-4">
-        Summaries reference published academic research. For informational purposes only — not medical or dosing guidance.
-      </p>
-    </section>
-  );
-}
-
 export default function Home() {
   const [products, setProducts] = useState([]);
   const [category, setCategory] = useState("All");
@@ -176,7 +107,6 @@ export default function Home() {
   const [bestOpen, setBestOpen] = useState(true);
   const [bundlesVisible, setBundlesVisible] = useState(false);
   const [maxBundleSavings, setMaxBundleSavings] = useState(0);
-  const [bulletinPosts, setBulletinPosts] = useState([]);
   const { addItem } = useCart();
 
   useEffect(() => {
@@ -186,9 +116,6 @@ export default function Home() {
       .finally(() => setLoading(false));
     api.get("/settings")
       .then(({ data }) => setBundlesVisible(!!data.bundles_visible))
-      .catch(() => {});
-    api.get("/bulletin")
-      .then(({ data }) => setBulletinPosts(data))
       .catch(() => {});
   }, []);
 
@@ -340,10 +267,6 @@ export default function Home() {
             </span>
           </Link>
         </section>
-      )}
-
-      {!searching && category === "All" && (
-        <ResearchBulletin posts={bulletinPosts} />
       )}
 
       <div id="catalog" className="scroll-mt-20">

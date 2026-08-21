@@ -3,7 +3,7 @@ import os
 import pytest
 import requests
 
-BASE_URL = os.environ.get("REACT_APP_BACKEND_URL", "https://reconstitute-calc.preview.emergentagent.com").rstrip("/")
+BASE_URL = os.environ.get("REACT_APP_BACKEND_URL", "https://admin-insights-22.preview.emergentagent.com").rstrip("/")
 # E-transfer settings changes now require super admin (intentional restriction) — use the general admin token.
 ADMIN_TOKEN = os.environ.get("TEST_GENERAL_SESSION_TOKEN", "general_test_session_token_001")
 BUYER_TOKEN = os.environ.get("TEST_BUYER_SESSION_TOKEN", "buyer_test_session_token_001")

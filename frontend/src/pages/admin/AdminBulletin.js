@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
-import { Newspaper, Sparkles, Check, X, Pencil, Trash2, ExternalLink, RefreshCw } from "lucide-react";
+import { Newspaper, Sparkles, Check, X, Pencil, Trash2, ExternalLink, RefreshCw, Link as LinkIcon } from "lucide-react";
 import api from "../../lib/api";
 import { Input } from "../../components/ui/input";
 import { Textarea } from "../../components/ui/textarea";
@@ -139,6 +139,8 @@ export const AdminBulletin = () => {
   const [filter, setFilter] = useState("draft");
   const [generating, setGenerating] = useState(false);
   const [editing, setEditing] = useState(null);
+  const [linkUrl, setLinkUrl] = useState("");
+  const [addingLink, setAddingLink] = useState(false);
 
   const load = useCallback(() => {
     api.get("/admin/bulletin")
@@ -161,6 +163,23 @@ export const AdminBulletin = () => {
       toast.error(e.response?.data?.detail || "Generation failed");
     } finally {
       setGenerating(false);
+    }
+  };
+
+  const addFromLink = async () => {
+    const url = linkUrl.trim();
+    if (!url) return;
+    setAddingLink(true);
+    try {
+      await api.post("/admin/bulletin/from-link", { url });
+      toast.success("Draft created from your link — review it below");
+      setLinkUrl("");
+      setFilter("draft");
+      load();
+    } catch (e) {
+      toast.error(e.response?.data?.detail || "Couldn't create a post from that link");
+    } finally {
+      setAddingLink(false);
     }
   };
 
@@ -215,8 +234,26 @@ export const AdminBulletin = () => {
 
       <p className="text-xs text-[#6E675F] mb-6 max-w-2xl">
         AI harvests published academic studies about peptides each week and drops them here as drafts.
-        Nothing appears on the homepage until you approve it. You can edit any post before publishing.
+        Nothing appears on the Research page until you approve it. You can edit any post before publishing.
       </p>
+
+      <div className="border border-[#DDD7CF] rounded-lg bg-white p-4 mb-6 flex flex-col sm:flex-row gap-3 sm:items-center" data-testid="bulletin-link-form">
+        <div className="flex items-center gap-2 shrink-0">
+          <LinkIcon className="w-4 h-4 text-[#8C7B6B]" />
+          <span className="text-xs tracking-[0.15em] uppercase font-semibold text-[#6E675F]">Add your own study</span>
+        </div>
+        <Input
+          data-testid="bulletin-link-input"
+          value={linkUrl}
+          onChange={(e) => setLinkUrl(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && addFromLink()}
+          placeholder="Paste a study link (PubMed, DOI, journal…) — AI fills in the rest"
+          className="flex-1"
+        />
+        <Button data-testid="bulletin-link-submit" onClick={addFromLink} disabled={addingLink || !linkUrl.trim()} className="bg-[#8C7B6B] text-white hover:bg-[#75665A]">
+          {addingLink ? "Reading study…" : "Fetch & Add"}
+        </Button>
+      </div>
 
       <div className="flex flex-wrap gap-2 mb-6">
         {filters.map((f) => (

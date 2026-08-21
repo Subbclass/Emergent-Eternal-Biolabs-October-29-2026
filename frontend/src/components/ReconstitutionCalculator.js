@@ -95,6 +95,10 @@ export const ReconstitutionCalculator = () => {
         </div>
       </div>
 
+      <p className="text-[11px] text-[#8C7B6B] font-semibold mt-2" data-testid="calc-mg-mcg-hint">
+        Conversion: 1 mg = 1000 mcg
+      </p>
+
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6">
         <Stat label="Concentration" value={`${concMgPerMl.toFixed(2)} mg/mL`} testid="calc-concentration" />
         <Stat label="Draw Volume" value={`${drawMl.toFixed(3)} mL`} testid="calc-draw-ml" />

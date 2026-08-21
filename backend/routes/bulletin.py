@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException, Depends
 
 from core import db, logger
 from deps import require_admin, log_admin_action
-from models import User, BulletinPostIn
+from models import User, BulletinPostIn, BulletinLinkIn
 
 router = APIRouter()
 
@@ -180,6 +180,95 @@ async def admin_generate_bulletin(admin: User = Depends(require_admin)) -> dict:
     created = await _generate_and_store()
     await log_admin_action(admin, "Generated bulletin drafts", details=f"{created} new draft(s)")
     return {"created": created}
+
+
+LINK_JSON_SPEC = (
+    "Respond with STRICT JSON only — a JSON array containing exactly one object, "
+    "no markdown, no commentary:\n"
+    '[{"title": "study title", "summary": "2-3 plain-language sentences on what the study found", '
+    '"journal": "journal name", "year": 2024, "source_url": "the URL you were given", '
+    '"peptide": "peptide name"}]'
+)
+
+
+PUBMED_ID_RE = re.compile(r"pubmed\.ncbi\.nlm\.nih\.gov/(\d+)", re.IGNORECASE)
+
+
+async def _fetch_page_text(url: str) -> str:
+    import httpx
+    pmid = PUBMED_ID_RE.search(url)
+    target = (f"https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
+              f"?db=pubmed&id={pmid.group(1)}&rettype=abstract&retmode=text") if pmid else url
+    try:
+        async with httpx.AsyncClient(timeout=20.0, follow_redirects=True,
+                                     headers={"User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                                                             "AppleWebKit/537.36 (KHTML, like Gecko) "
+                                                             "Chrome/126.0.0.0 Safari/537.36"),
+                                              "Accept": "text/html,application/xhtml+xml,text/plain",
+                                              "Accept-Language": "en-CA,en;q=0.9"}) as hc:
+            resp = await hc.get(target)
+        if resp.status_code != 200:
+            return ""
+        text = re.sub(r"(?is)<(script|style|noscript)[^>]*>.*?</\1>", " ", resp.text)
+        text = re.sub(r"(?s)<[^>]+>", " ", text)
+        text = re.sub(r"\s+", " ", text).strip()
+        return text[:12000]
+    except Exception as e:
+        logger.warning(f"Bulletin link fetch failed for {url}: {e}")
+        return ""
+
+
+async def _harvest_from_link(url: str) -> Optional[dict]:
+    from emergentintegrations.llm.chat import LlmChat, UserMessage, TextDelta, StreamDone
+    page_text = await _fetch_page_text(url)
+    chat = LlmChat(api_key=os.environ["EMERGENT_LLM_KEY"],
+                   session_id=f"bulletin-link-{uuid.uuid4().hex[:8]}",
+                   system_message=HARVEST_SYSTEM).with_model("anthropic", "claude-sonnet-4-6")
+    if len(page_text) > 500:
+        prompt = (f"Below is the page text of a study at this URL: {url}\n"
+                  f"Summarize it for our research bulletin. {LINK_JSON_SPEC}\n\n"
+                  f"PAGE TEXT:\n{page_text}")
+    else:
+        chat = chat.with_tools([{"type": "web_search_20250305", "name": "web_search", "max_uses": 3}])
+        prompt = (f"Search for and read the research study or article at this exact URL: {url}\n"
+                  f"Summarize it for our research bulletin. {LINK_JSON_SPEC}\n"
+                  "If you cannot verify the study's actual content, respond with exactly [] — "
+                  "never fill fields with placeholders like 'unable to verify'.")
+    text = ""
+    async for ev in chat.stream_message(UserMessage(text=prompt)):
+        if isinstance(ev, TextDelta):
+            text += ev.content
+        elif isinstance(ev, StreamDone):
+            break
+    posts = _parse_posts(text)
+    post = posts[0] if posts else None
+    if post and "unable" in (post["title"] + post["summary"]).lower()[:120]:
+        return None
+    return post
+
+
+@router.post("/admin/bulletin/from-link")
+async def admin_bulletin_from_link(body: BulletinLinkIn, admin: User = Depends(require_admin)) -> dict:
+    url = body.url.strip()
+    if not url.lower().startswith(("http://", "https://")):
+        raise HTTPException(status_code=400, detail="Enter a valid link starting with http(s)://")
+    if not os.environ.get("EMERGENT_LLM_KEY"):
+        raise HTTPException(status_code=503, detail="AI generation is not configured")
+    if await db.bulletin_posts.find_one({"source_url": url}):
+        raise HTTPException(status_code=400, detail="A post for this link already exists")
+    post = await _harvest_from_link(url)
+    if not post:
+        raise HTTPException(status_code=422, detail="Couldn't read a study from that link — check the URL and try again")
+    post["source_url"] = url
+    doc = {"id": str(uuid.uuid4()), **post, "title_lower": post["title"].lower(),
+           "status": "draft", "generated_by": "link",
+           "created_at": datetime.now(timezone.utc).isoformat(),
+           "published_at": None, "approved_by": None}
+    await db.bulletin_posts.insert_one(doc)
+    await log_admin_action(admin, "Added bulletin post from link", post["title"][:80])
+    doc.pop("_id", None)
+    doc.pop("title_lower", None)
+    return doc
 
 
 @router.get("/admin/bulletin/draft-count")

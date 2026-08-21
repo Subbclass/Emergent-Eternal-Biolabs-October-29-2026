@@ -115,6 +115,9 @@ class BulletinPostIn(BaseModel):
     source_url: str = ""
     peptide: str = ""
 
+class BulletinLinkIn(BaseModel):
+    url: str
+
 DEFAULT_ETRANSFER_STEPS = [
     "Send {AMOUNT} to {ETRANSFER_EMAIL} (recipient: {RECIPIENT_NAME})",
     "Send it from {YOUR_EMAIL} — the email on your account. We match the sender email and exact amount to verify your payment.",
@@ -158,11 +161,16 @@ class ShippingAddress(BaseModel):
     country: str = "Canada"
     phone: Optional[str] = None
 
+class CouponApplied(BaseModel):
+    code: str
+    discount: float = 0.0
+
 class OrderCreate(BaseModel):
     items: List[OrderItemIn]
     shipping_address: ShippingAddress
     redeem_points: bool = False
     coupon_code: Optional[str] = None
+    coupon_codes: List[str] = []
     payment_method: str = "etransfer"
     turnstile_token: Optional[str] = None
     elapsed_ms: Optional[int] = None
@@ -191,6 +199,7 @@ class Order(BaseModel):
     points_earned: int = 0
     coupon_code: Optional[str] = None
     coupon_discount: float = 0.0
+    coupons_applied: List[CouponApplied] = []
     shipping_fee: float = 0.0
     payment_method: str = "etransfer"
     card_fee: float = 0.0
@@ -227,6 +236,7 @@ class CouponCreate(BaseModel):
     max_uses: Optional[int] = None
     expires_at: Optional[str] = None
     once_per_user: bool = False
+    stackable: bool = False
 
 class Coupon(BaseModel):
     id: str
@@ -236,6 +246,7 @@ class Coupon(BaseModel):
     max_uses: Optional[int] = None
     expires_at: Optional[str] = None
     once_per_user: bool = False
+    stackable: bool = False
     uses_count: int = 0
     created_at: str
     created_by: str = ""

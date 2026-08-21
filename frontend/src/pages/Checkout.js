@@ -60,7 +60,7 @@ export default function Checkout() {
   const [address, setAddress] = useState(loadSavedAddress);
   const [redeem, setRedeem] = useState(false);
   const [couponInput, setCouponInput] = useState("");
-  const [coupon, setCoupon] = useState(null);
+  const [coupons, setCoupons] = useState([]);
   const [applyingCoupon, setApplyingCoupon] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState("etransfer");
   const mountedAt = useRef(Date.now());
@@ -74,16 +74,29 @@ export default function Checkout() {
     if (user?.name) setAddress((a) => (a.name ? a : { ...a, name: user.name }));
   }, [user]);
 
-  // Discounts don't stack: the bigger of coupon vs bulk discount applies
-  const couponRaw = coupon
-    ? +(coupon.discount_type === "percent"
-        ? (subtotal * coupon.discount_value) / 100
-        : Math.min(coupon.discount_value, subtotal)).toFixed(2)
+  // One non-stackable coupon competes with the bulk discount (bigger wins);
+  // coupons flagged stackable always apply on top, each on the remaining total.
+  const primary = coupons.find((c) => !c.stackable) || null;
+  const primaryRaw = primary
+    ? +(primary.discount_type === "percent"
+        ? (subtotal * primary.discount_value) / 100
+        : Math.min(primary.discount_value, subtotal)).toFixed(2)
     : 0;
-  const couponWins = !!coupon && couponRaw > discountAmount;
+  const couponWins = !!primary && primaryRaw > discountAmount;
   const bulkApplied = couponWins ? 0 : discountAmount;
-  const couponDiscount = couponWins ? couponRaw : 0;
-  const afterDiscounts = +(subtotal - bulkApplied - couponDiscount).toFixed(2);
+  let running = +(subtotal - bulkApplied - (couponWins ? primaryRaw : 0)).toFixed(2);
+  const couponRows = couponWins ? [{ code: primary.code, amount: primaryRaw }] : [];
+  coupons.filter((c) => c.stackable).forEach((c) => {
+    const d = +Math.min(
+      c.discount_type === "percent" ? (running * c.discount_value) / 100 : c.discount_value,
+      running
+    ).toFixed(2);
+    if (d > 0) {
+      couponRows.push({ code: c.code, amount: d });
+      running = +(running - d).toFixed(2);
+    }
+  });
+  const afterDiscounts = running;
   const shipBase = +(subtotal - bulkApplied).toFixed(2);
   const shippingDue = shipping > 0 && shipBase >= freeShipThreshold ? 0 : shipping;
   const redeemRate = settings?.rewards_redeem_rate || 100;
@@ -97,12 +110,21 @@ export default function Checkout() {
   const grandTotal = +(payTotal + cardFee).toFixed(2);
 
   const applyCoupon = async () => {
-    const code = couponInput.trim();
+    const code = couponInput.trim().toUpperCase();
     if (!code) return;
+    if (coupons.some((c) => c.code === code)) {
+      toast.error("That coupon is already applied");
+      return;
+    }
     setApplyingCoupon(true);
     try {
       const { data } = await api.post("/coupons/validate", { code });
-      setCoupon(data);
+      const existingPrimary = coupons.find((c) => !c.stackable);
+      if (!data.stackable && existingPrimary) {
+        toast.error(`${data.code} can't be combined with ${existingPrimary.code} — only one non-stackable coupon per order`);
+        return;
+      }
+      setCoupons((prev) => [...prev, data]);
       setCouponInput("");
       toast.success(`Coupon ${data.code} applied`);
     } catch (e) {
@@ -111,6 +133,8 @@ export default function Checkout() {
       setApplyingCoupon(false);
     }
   };
+
+  const removeCoupon = (code) => setCoupons((prev) => prev.filter((c) => c.code !== code));
 
   const placeOrder = async () => {
     const addressError = validateShippingAddress(address);
@@ -129,7 +153,7 @@ export default function Checkout() {
         items: items.map((i) => ({ product_id: i.product_id, quantity: i.quantity })),
         shipping_address: shippingAddress,
         redeem_points: redeem,
-        coupon_code: coupon?.code || null,
+        coupon_codes: coupons.map((c) => c.code),
         payment_method: paymentMethod,
         turnstile_token: captchaToken,
         elapsed_ms: Date.now() - mountedAt.current,
@@ -266,52 +290,52 @@ export default function Checkout() {
               ))}
             </div>
 
-            <div className="mt-5" data-testid="coupon-box">
-              {coupon ? (
-                <>
-                <div className={`flex items-center justify-between rounded-lg px-4 py-3 border ${couponWins ? "bg-[#EAF2EC] border-[#2D6A4F]/30" : "bg-[#FEF3E2] border-[#B45309]/30"}`}>
-                  <span className="text-sm text-[#1A1A1A] flex items-center gap-2 min-w-0">
-                    <Ticket className={`w-4 h-4 shrink-0 ${couponWins ? "text-[#2D6A4F]" : "text-[#B45309]"}`} />
-                    <strong data-testid="applied-coupon-code">{coupon.code}</strong>
-                    <span className={`truncate ${couponWins ? "text-[#2D6A4F]" : "text-[#B45309]"}`}>
-                      ({coupon.discount_type === "percent" ? `${coupon.discount_value}% off` : `$${coupon.discount_value.toFixed(2)} off`})
+            <div className="mt-5 space-y-2" data-testid="coupon-box">
+              {coupons.map((c) => {
+                const inactive = !c.stackable && !couponWins;
+                return (
+                  <div key={c.code} className={`flex items-center justify-between rounded-lg px-4 py-3 border ${inactive ? "bg-[#FEF3E2] border-[#B45309]/30" : "bg-[#EAF2EC] border-[#2D6A4F]/30"}`}>
+                    <span className="text-sm text-[#1A1A1A] flex items-center gap-2 min-w-0">
+                      <Ticket className={`w-4 h-4 shrink-0 ${inactive ? "text-[#B45309]" : "text-[#2D6A4F]"}`} />
+                      <strong data-testid={`applied-coupon-code-${c.code}`}>{c.code}</strong>
+                      <span className={`truncate ${inactive ? "text-[#B45309]" : "text-[#2D6A4F]"}`}>
+                        ({c.discount_type === "percent" ? `${c.discount_value}% off` : `$${c.discount_value.toFixed(2)} off`}{c.stackable ? " · stackable" : ""})
+                      </span>
                     </span>
-                  </span>
-                  <button data-testid="remove-coupon-button" onClick={() => setCoupon(null)} className="text-[#6E675F] hover:text-[#1A1A1A] shrink-0" aria-label="Remove coupon">
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-                {!couponWins && (
-                  <p className="text-xs text-[#B45309] mt-2" data-testid="coupon-not-applied-note">
-                    Not applied — your bulk discount (−${discountAmount.toFixed(2)}) is bigger. Discounts don't stack; the larger one applies.
-                  </p>
-                )}
-                {couponWins && discountAmount > 0 && (
-                  <p className="text-xs text-[#6E675F] mt-2" data-testid="coupon-replaces-bulk-note">
-                    Coupon replaces your bulk discount (−${discountAmount.toFixed(2)}) — discounts don't stack.
-                  </p>
-                )}
-                </>
-              ) : (
-                <div className="flex gap-2">
-                  <input
-                    data-testid="coupon-code-input"
-                    value={couponInput}
-                    onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
-                    onKeyDown={(e) => e.key === "Enter" && applyCoupon()}
-                    placeholder="Coupon code"
-                    className="flex-1 min-w-0 border border-[#DDD7CF] rounded-lg px-4 py-2.5 text-sm uppercase tracking-wide focus:outline-none focus:border-[#8C7B6B] bg-white"
-                  />
-                  <button
-                    data-testid="apply-coupon-button"
-                    onClick={applyCoupon}
-                    disabled={applyingCoupon || !couponInput.trim()}
-                    className="text-xs tracking-[0.15em] uppercase font-semibold text-[#8C7B6B] border border-[#8C7B6B] rounded-lg px-4 hover:bg-[#8C7B6B] hover:text-white transition-colors disabled:opacity-50"
-                  >
-                    {applyingCoupon ? "…" : "Apply"}
-                  </button>
-                </div>
+                    <button data-testid={`remove-coupon-button-${c.code}`} onClick={() => removeCoupon(c.code)} className="text-[#6E675F] hover:text-[#1A1A1A] shrink-0" aria-label={`Remove coupon ${c.code}`}>
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                );
+              })}
+              {primary && !couponWins && (
+                <p className="text-xs text-[#B45309]" data-testid="coupon-not-applied-note">
+                  {primary.code} not applied — your bulk discount (−${discountAmount.toFixed(2)}) is bigger. Non-stackable coupons don't combine; the larger discount applies.
+                </p>
               )}
+              {couponWins && discountAmount > 0 && (
+                <p className="text-xs text-[#6E675F]" data-testid="coupon-replaces-bulk-note">
+                  {primary.code} replaces your bulk discount (−${discountAmount.toFixed(2)}).
+                </p>
+              )}
+              <div className="flex gap-2">
+                <input
+                  data-testid="coupon-code-input"
+                  value={couponInput}
+                  onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                  onKeyDown={(e) => e.key === "Enter" && applyCoupon()}
+                  placeholder={coupons.length ? "Add another coupon" : "Coupon code"}
+                  className="flex-1 min-w-0 border border-[#DDD7CF] rounded-lg px-4 py-2.5 text-sm uppercase tracking-wide focus:outline-none focus:border-[#8C7B6B] bg-white"
+                />
+                <button
+                  data-testid="apply-coupon-button"
+                  onClick={applyCoupon}
+                  disabled={applyingCoupon || !couponInput.trim()}
+                  className="text-xs tracking-[0.15em] uppercase font-semibold text-[#8C7B6B] border border-[#8C7B6B] rounded-lg px-4 hover:bg-[#8C7B6B] hover:text-white transition-colors disabled:opacity-50"
+                >
+                  {applyingCoupon ? "…" : "Apply"}
+                </button>
+              </div>
             </div>
 
             {rewardsAvailable && rewardsValue > 0 && (
@@ -341,12 +365,12 @@ export default function Checkout() {
                   <span className="text-[#2D6A4F] font-medium" data-testid="checkout-discount-amount">−${bulkApplied.toFixed(2)}</span>
                 </div>
               )}
-              {couponDiscount > 0 && (
-                <div className="flex justify-between text-sm" data-testid="checkout-coupon-row">
-                  <span className="text-[#2D6A4F] font-medium">Coupon ({coupon.code})</span>
-                  <span className="text-[#2D6A4F] font-medium" data-testid="checkout-coupon-amount">−${couponDiscount.toFixed(2)}</span>
+              {couponRows.map((r) => (
+                <div key={r.code} className="flex justify-between text-sm" data-testid={`checkout-coupon-row-${r.code}`}>
+                  <span className="text-[#2D6A4F] font-medium">Coupon ({r.code})</span>
+                  <span className="text-[#2D6A4F] font-medium" data-testid={`checkout-coupon-amount-${r.code}`}>−${r.amount.toFixed(2)}</span>
                 </div>
-              )}
+              ))}
               {rewardsApplied > 0 && (
                 <div className="flex justify-between text-sm" data-testid="checkout-rewards-row">
                   <span className="text-[#8A6D2F] font-medium">Rewards</span>

@@ -16,7 +16,7 @@ from storage import MAX_UPLOAD_BYTES
 from deps import get_current_user, require_admin, require_super_admin, log_admin_action, base_url_from, rewards_config, public_base_url, notification_recipients
 from models import (User, Order, OrderCreate, OrderItem, OrderItemIn, ShippingAddress,
                     StatusUpdate, TrackingUpdate, BulkDeleteOrders, PaymentCheckoutIn,
-                    CartSyncIn, OrderNoteIn)
+                    CartSyncIn, OrderNoteIn, CouponApplied)
 from routes.store import get_active_coupon, coupon_discount_for, claim_coupon_use, check_coupon_user_limit, _bundle_view
 from routes.catalog import notify_stock_alerts
 from emails import (send_order_email, send_low_stock_email, send_review_reminder_email,
@@ -156,13 +156,29 @@ def validate_shipping_address(sa: ShippingAddress) -> ShippingAddress:
     return sa
 
 
-async def _resolve_coupon(coupon_code: Optional[str], merch_total: float, user: User) -> tuple[Optional[dict], float]:
-    """Validate an optional coupon code and compute its discount against the merch total."""
-    if not coupon_code or not coupon_code.strip():
-        return None, 0.0
-    coupon = await get_active_coupon(coupon_code)
-    await check_coupon_user_limit(coupon, user.user_id)
-    return coupon, coupon_discount_for(coupon, merch_total)
+async def _resolve_coupons(body: OrderCreate, user: User) -> list[dict]:
+    """Validate every submitted coupon code. At most one non-stackable coupon allowed."""
+    codes = list(body.coupon_codes or [])
+    if body.coupon_code and body.coupon_code.strip():
+        codes.append(body.coupon_code)
+    unique = []
+    for raw in codes:
+        code = (raw or "").strip().upper()
+        if code and code not in unique:
+            unique.append(code)
+    if len(unique) > 5:
+        raise HTTPException(status_code=400, detail="A maximum of 5 coupons can be used per order")
+    coupons = []
+    for code in unique:
+        c = await get_active_coupon(code)
+        await check_coupon_user_limit(c, user.user_id)
+        coupons.append(c)
+    non_stack = [c for c in coupons if not c.get("stackable")]
+    if len(non_stack) > 1:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{non_stack[1]['code']} can't be combined with {non_stack[0]['code']} — only one non-stackable coupon per order")
+    return coupons
 
 
 async def _resolve_rewards(user: User, redeem_points: bool, cap: float) -> tuple[float, int]:
@@ -191,25 +207,39 @@ async def _validate_payment_method(method: str) -> None:
 
 
 async def _price_order(body: OrderCreate, user: User) -> dict:
-    """Compute line items and every money component (discounts, coupon, rewards, shipping, fees).
-    Discounts do NOT stack: the bigger of coupon vs bulk/volume discount applies."""
+    """Compute line items and every money component (discounts, coupons, rewards, shipping, fees).
+    One non-stackable coupon competes with the bulk/volume discount (bigger wins);
+    coupons flagged stackable always apply on top, each on the remaining total."""
     items, subtotal, volume_discount = await build_order_items(body.items)
-    coupon, coupon_discount = await _resolve_coupon(body.coupon_code, subtotal, user)
-    if coupon and coupon_discount > volume_discount:
+    coupons = await _resolve_coupons(body, user)
+    primary = next((c for c in coupons if not c.get("stackable")), None)
+    stackables = [c for c in coupons if c.get("stackable")]
+    primary_discount = coupon_discount_for(primary, subtotal) if primary else 0.0
+    if primary and primary_discount > volume_discount:
         discount_amount = 0.0
         for it in items:
             it.discount_percent = 0.0
     else:
-        coupon, coupon_discount = None, 0.0
+        primary, primary_discount = None, 0.0
         discount_amount = volume_discount
     merch_total = round(subtotal - discount_amount, 2)
+    applied = []
+    if primary:
+        applied.append({"coupon": primary, "discount": primary_discount})
+    running = round(merch_total - primary_discount, 2)
+    for c in stackables:
+        d = min(coupon_discount_for(c, running), running)
+        if d > 0:
+            applied.append({"coupon": c, "discount": d})
+            running = round(running - d, 2)
+    coupon_discount = round(sum(a["discount"] for a in applied), 2)
     after_coupon = round(merch_total - coupon_discount, 2)
     rewards_discount, points_used = await _resolve_rewards(user, body.redeem_points, after_coupon)
     shipping = await shipping_for(merch_total)
     pre_fee_total = round(after_coupon - rewards_discount + shipping, 2)
     card_fee = await card_fee_for(pre_fee_total) if body.payment_method == "card" else 0.0
     return {"items": items, "subtotal": subtotal, "discount_amount": discount_amount,
-            "coupon": coupon, "coupon_discount": coupon_discount,
+            "coupons": applied, "coupon_discount": coupon_discount,
             "rewards_discount": rewards_discount, "points_used": points_used,
             "shipping": shipping, "card_fee": card_fee, "total": round(pre_fee_total + card_fee, 2)}
 
@@ -220,8 +250,8 @@ async def create_order(body: OrderCreate, request: Request, user: User = Depends
     await _validate_payment_method(body.payment_method)
     shipping_address = validate_shipping_address(body.shipping_address)
     p = await _price_order(body, user)
-    if p["coupon"]:
-        await claim_coupon_use(p["coupon"])
+    for a in p["coupons"]:
+        await claim_coupon_use(a["coupon"])
     order = Order(
         id=str(uuid.uuid4()),
         order_number=f"SP-{uuid.uuid4().hex[:6].upper()}",
@@ -229,7 +259,9 @@ async def create_order(body: OrderCreate, request: Request, user: User = Depends
         items=p["items"], subtotal=p["subtotal"],
         discount_percent=0.0, discount_amount=p["discount_amount"],
         rewards_discount=p["rewards_discount"], rewards_points_used=p["points_used"],
-        coupon_code=p["coupon"]["code"] if p["coupon"] else None, coupon_discount=p["coupon_discount"],
+        coupon_code=p["coupons"][0]["coupon"]["code"] if p["coupons"] else None,
+        coupon_discount=p["coupon_discount"],
+        coupons_applied=[CouponApplied(code=a["coupon"]["code"], discount=a["discount"]) for a in p["coupons"]],
         shipping_fee=p["shipping"],
         payment_method=body.payment_method, card_fee=p["card_fee"],
         total=p["total"],
@@ -376,19 +408,36 @@ async def _apply_cancellation(existing: dict, update: dict, prev: str) -> None:
 
 
 VALID_ORDER_STATUSES = ("pending", "awaiting_payment", "verified", "shipped", "completed", "cancelled")
+PAID_STATUSES = ("verified", "shipped", "completed")
+_STATUS_RANK = {"pending": 0, "awaiting_payment": 0, "verified": 1, "shipped": 2, "completed": 3}
+
+
+async def _apply_unverification(existing: dict, update: dict) -> None:
+    """Reverse verification side-effects when a paid order is stepped back to pending."""
+    await adjust_inventory(existing.get("items", []), +1)
+    if existing.get("points_earned"):
+        await db.users.update_one({"user_id": existing["user_id"]},
+                                  {"$inc": {"points": -int(existing["points_earned"])}})
+        update["points_earned"] = 0
+    update["verified_at"] = None
 
 
 async def _apply_status_transition(existing: dict, update: dict, new_status: str, prev: str) -> None:
-    if new_status == "verified" and prev != "verified":
+    if new_status == "verified" and prev not in PAID_STATUSES:
         await _apply_verification(existing, update)
+    elif new_status in ("pending", "awaiting_payment") and prev in PAID_STATUSES:
+        await _apply_unverification(existing, update)
     elif new_status == "cancelled" and prev != "cancelled":
         await _apply_cancellation(existing, update, prev)
 
 
 async def _send_status_email(doc: dict, new_status: str, prev: str, base_url: str) -> None:
-    if new_status in ("verified", "shipped") and prev != new_status:
-        sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
-        send_order_email(new_status, doc, sdoc, base_url)
+    if new_status not in ("verified", "shipped"):
+        return
+    if _STATUS_RANK.get(new_status, 0) <= _STATUS_RANK.get(prev, 0):
+        return  # backward moves are admin corrections — never re-email the customer
+    sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
+    send_order_email(new_status, doc, sdoc, base_url)
 
 
 @router.put("/admin/orders/{order_id}/status", response_model=Order)

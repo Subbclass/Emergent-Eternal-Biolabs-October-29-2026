@@ -16,7 +16,7 @@ const STATUS_STYLES = {
   expired: "bg-[#FBEAEA] text-[#B42318] border-[#B42318]/30",
 };
 
-const EMPTY_FORM = { code: "", discount_type: "percent", discount_value: "", max_uses: "", expires_at: "", once_per_user: false };
+const EMPTY_FORM = { code: "", discount_type: "percent", discount_value: "", max_uses: "", expires_at: "", once_per_user: false, stackable: false };
 
 const toLocalInput = (iso) => {
   if (!iso) return "";
@@ -49,6 +49,7 @@ function CouponForm({ editing, onSaved, onCancelEdit, formRef }) {
         max_uses: editing.max_uses ? String(editing.max_uses) : "",
         expires_at: toLocalInput(editing.expires_at),
         once_per_user: !!editing.once_per_user,
+        stackable: !!editing.stackable,
       });
     } else {
       setForm(EMPTY_FORM);
@@ -69,6 +70,7 @@ function CouponForm({ editing, onSaved, onCancelEdit, formRef }) {
       max_uses: form.max_uses ? parseInt(form.max_uses, 10) : null,
       expires_at: form.expires_at ? new Date(form.expires_at).toISOString() : null,
       once_per_user: form.once_per_user,
+      stackable: form.stackable,
     };
     try {
       if (editing) {
@@ -142,6 +144,17 @@ function CouponForm({ editing, onSaved, onCancelEdit, formRef }) {
         />
         <span className="text-sm text-[#1A1A1A]">Limit to one use per customer</span>
         <span className="text-xs text-[#6E675F]">— each account can redeem this code only once</span>
+      </label>
+      <label className="mt-2 flex items-center gap-2.5 cursor-pointer w-fit">
+        <input
+          type="checkbox"
+          data-testid="coupon-form-stackable"
+          checked={form.stackable}
+          onChange={(e) => setForm((f) => ({ ...f, stackable: e.target.checked }))}
+          className="accent-[#8C7B6B] w-4 h-4"
+        />
+        <span className="text-sm text-[#1A1A1A]">Stackable</span>
+        <span className="text-xs text-[#6E675F]">— can be combined with other coupons in the same order (overrides the one-coupon rule)</span>
       </label>
     </div>
   );
@@ -317,6 +330,9 @@ export const AdminCoupons = () => {
                   <TableCell className="font-mono font-semibold text-[#1A1A1A]">{c.code}</TableCell>
                   <TableCell>
                     {c.discount_type === "percent" ? `${c.discount_value}% off` : `${money(c.discount_value)} off`}
+                    {c.stackable && (
+                      <span className="block text-[10px] text-[#2D6A4F] font-semibold" data-testid={`coupon-stackable-badge-${c.code}`}>Stackable</span>
+                    )}
                   </TableCell>
                   <TableCell>
                     <span className={`inline-flex text-[11px] font-bold uppercase tracking-wide border rounded-full px-2.5 py-1 ${STATUS_STYLES[c.status]}`} data-testid={`coupon-status-${c.code}`}>

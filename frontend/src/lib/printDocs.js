@@ -26,9 +26,11 @@ export function printShippingLabel(order, shipFrom) {
   const a = order.shipping_address;
   const fromLine = (shipFrom || "Eternal Biolabs").split("\n")[0];
   const addr = a
-    ? `<p class="name">${esc(a.name)}</p>
+    ? `<p class="hdr">SHIP TO</p>
+       <p class="name">${esc(a.name)}</p>
        <p>${esc(a.line1)}${a.line2 ? ", " + esc(a.line2) : ""}</p>
-       <p class="city">${esc(a.city)}, ${esc(a.province)} ${esc(a.postal_code)}</p>`
+       <p class="city">${esc(a.city)}, ${esc(a.province)} ${esc(a.postal_code)}</p>
+       <p class="country">${esc(a.country || "Canada").toUpperCase()}</p>`
     : "<p>No shipping address on file</p>";
 
   const html = `<!DOCTYPE html>
@@ -41,10 +43,12 @@ export function printShippingLabel(order, shipFrom) {
   html, body { width: 57mm; height: 32mm; }
   body { font-family: Arial, Helvetica, sans-serif; color: #000; }
   .label { width: 57mm; height: 32mm; padding: 1.5mm 2mm; display: flex; flex-direction: column; overflow: hidden; }
-  .to { flex: 1; line-height: 1.25; }
-  .to p { font-size: 7pt; }
-  .to .name { font-size: 8.5pt; font-weight: bold; }
-  .to .city { font-weight: bold; }
+  .to { flex: 1; line-height: 1.2; overflow: hidden; }
+  .to p { font-size: 7.5pt; }
+  .to .hdr { font-size: 5.5pt; letter-spacing: 1.5px; font-weight: bold; color: #333; }
+  .to .name { font-size: 13pt; font-weight: bold; line-height: 1.05; margin: 0.4mm 0 0.5mm 0; }
+  .to .city { font-weight: bold; font-size: 8.5pt; }
+  .to .country { font-size: 7pt; letter-spacing: 0.5px; }
   .foot { display: flex; justify-content: space-between; align-items: baseline; border-top: 0.3mm solid #000; padding-top: 0.6mm; }
   .foot .num { font-size: 7pt; font-weight: bold; }
   .foot .from { font-size: 5pt; color: #333; text-align: right; max-width: 32mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
