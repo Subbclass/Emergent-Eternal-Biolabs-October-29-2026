@@ -526,3 +526,6 @@ Security audit verdict was FAIL (1 High, 2 Med, 1 Low). All fixed with user appr
 
 ENVIRONMENT NOTE (this fork): venv arrived corrupted (null bytes/invalid ELF in pip, uvicorn, pydantic_core; 5 fused-RECORD dist-infos removed) — rebuilt via get-pip.py + force-reinstall of requirements + emergentintegrations, then re-pinned fastapi==0.110.1/starlette==0.37.2/uvicorn==0.25.0.
 KNOWN TEST DRIFT (pre-existing, NOT regressions): owner's live settings are shipping_fee=15/threshold=250/bundles_visible=true but iteration6/12/16 tests hardcode 20/300/hidden → 7 fails in full runs; all 7 pass when settings match (verified). Bundle-stock tests also race under xdist when sharing Retatrutide. Suite leftovers cleaned: 85 test orders deleted (SP-TRACK1 fixture kept), buyer points reset to 500, 21 stray test_lock_* users purged.
+
+### 2026-06 fork (batch 36b) — Label screenshot mode (VERIFIED: rendered at 390px mobile + 1920px desktop viewports)
+printShippingLabel: on-screen view now shows the label zoomed to ~94% of viewport width, centered on a dark background (user workflow: mobile screenshot → import to printing app). Auto window.print() removed for the label only (packing slip unchanged); corner PRINT pill button instead (hidden in @media print). @media print restores exact 57×32mm with transform reset. JS fit() rescales on load/resize.

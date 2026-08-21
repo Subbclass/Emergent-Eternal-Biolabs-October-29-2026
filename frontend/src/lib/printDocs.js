@@ -40,9 +40,8 @@ export function printShippingLabel(order, shipFrom) {
 <style>
   @page { size: 57mm 32mm; margin: 0; }
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { width: 57mm; height: 32mm; }
   body { font-family: Arial, Helvetica, sans-serif; color: #000; }
-  .label { width: 57mm; height: 32mm; padding: 1.5mm 2mm; display: flex; flex-direction: column; overflow: hidden; }
+  .label { width: 57mm; height: 32mm; padding: 1.5mm 2mm; display: flex; flex-direction: column; overflow: hidden; background: #fff; }
   .to { flex: 1; line-height: 1.2; overflow: hidden; }
   .to p { font-size: 7.5pt; }
   .to .hdr { font-size: 5.5pt; letter-spacing: 1.5px; font-weight: bold; color: #333; }
@@ -52,6 +51,16 @@ export function printShippingLabel(order, shipFrom) {
   .foot { display: flex; justify-content: space-between; align-items: baseline; border-top: 0.3mm solid #000; padding-top: 0.6mm; }
   .foot .num { font-size: 7pt; font-weight: bold; }
   .foot .from { font-size: 5pt; color: #333; text-align: right; max-width: 32mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @media screen {
+    html, body { width: 100%; height: 100%; }
+    body { background: #3A3835; display: flex; align-items: center; justify-content: center; }
+    .print-btn { position: fixed; top: 12px; right: 12px; background: #fff; color: #1A1A1A; border: none; border-radius: 999px; padding: 10px 22px; font-size: 14px; font-weight: bold; letter-spacing: 1px; cursor: pointer; }
+  }
+  @media print {
+    html, body { width: 57mm; height: 32mm; background: #fff; display: block; }
+    .label { transform: none !important; }
+    .print-btn { display: none; }
+  }
 </style>
 </head>
 <body>
@@ -62,7 +71,19 @@ export function printShippingLabel(order, shipFrom) {
       <span class="from">FROM: ${esc(fromLine)}</span>
     </div>
   </div>
-${AUTOPRINT}
+  <button class="print-btn" onclick="window.print()">PRINT</button>
+  <script>
+    (function () {
+      function fit() {
+        var el = document.querySelector(".label");
+        var s = Math.min((window.innerWidth * 0.94) / el.offsetWidth, (window.innerHeight * 0.88) / el.offsetHeight);
+        el.style.transform = "scale(" + s + ")";
+      }
+      window.addEventListener("load", fit);
+      window.addEventListener("resize", fit);
+      fit();
+    })();
+  </script>
 </body>
 </html>`;
   return openPrintWindow(html);
