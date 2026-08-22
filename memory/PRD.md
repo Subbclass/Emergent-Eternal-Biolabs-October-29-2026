@@ -529,3 +529,11 @@ KNOWN TEST DRIFT (pre-existing, NOT regressions): owner's live settings are ship
 
 ### 2026-06 fork (batch 36b) — Label screenshot mode (VERIFIED: rendered at 390px mobile + 1920px desktop viewports)
 printShippingLabel: on-screen view now shows the label zoomed to ~94% of viewport width, centered on a dark background (user workflow: mobile screenshot → import to printing app). Auto window.print() removed for the label only (packing slip unchanged); corner PRINT pill button instead (hidden in @media print). @media print restores exact 57×32mm with transform reset. JS fit() rescales on load/resize.
+
+### 2026-06 fork (batch 37) — Code review pass 8: all findings addressed (VERIFIED by testing_agent: iteration_37.json — 68 required pytest + 8 new API regression tests, 100% pass)
+1. orders.py complexity: _resolve_coupons 12→1 (split into _normalize_coupon_codes B9 / _fetch_valid_coupons A2 / _require_single_primary A4); _price_order 12→3 (extracted _primary_vs_volume B7 bigger-wins rule + _stack_coupons B6 sequential stackables). Behavior-preserving (testing_agent verified stacking, dedupe, legacy coupon_code field, 400 on two non-stackables, pending↔verified stock/points cycle).
+2. support.py:143 & analytics.py:119 "is vs ==" flags: BOTH are canonical `is None`/`is not None` identity checks — 5th consecutive reviewer false positive; grep confirms ZERO literal `is` comparisons in production code. Unchanged (PEP8/E711 mandates `is` for None).
+3. All 23 test-file `is` instances: every one is `is None`/`is not None` against Mongo results/JSON nulls — canonical, unchanged.
+4. test_edit_approve_reject_delete (CC19, 73 lines) split into 4 focused lifecycle tests + module helpers _mongo_env/_mongo_op/_temp_draft/_public_ids; temp drafts get unique source_url. Bulletin count asserts made >= (tolerant of transient temp docs when lifecycle tests run on another xdist worker — exact ==6/==3 raced).
+5. test_shape_and_series (CC12) split into test_shape_and_series/test_totals_keys_present/test_views_match_daily_sum/test_conversion_rate_bounds.
+6. NEW test file from testing_agent: tests/test_iteration37_orders_refactor_regression.py (8 tests); main agent added 429-retry loop to its _place_order for xdist safety. TURNSTILE_SECRET_KEY restored + guard confirmed live after run.

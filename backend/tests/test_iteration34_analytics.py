@@ -111,10 +111,19 @@ class TestAdminAnalytics:
         assert d["days"] == 7
         assert len(d["daily"]) == 7
         assert len(d["hourly"]) == 24
+
+    def test_totals_keys_present(self, api: requests.Session) -> None:
+        d = api.get(f"{BASE_URL}/api/admin/analytics?days=7", headers=_admin_headers()).json()
         for key in ("visitors", "views", "sessions", "bounce_rate", "avg_session_seconds",
                     "avg_pages_per_session", "orders", "conversion_rate"):
             assert key in d["totals"]
+
+    def test_views_match_daily_sum(self, api: requests.Session) -> None:
+        d = api.get(f"{BASE_URL}/api/admin/analytics?days=7", headers=_admin_headers()).json()
         assert d["totals"]["views"] == sum(x["views"] for x in d["daily"])
+
+    def test_conversion_rate_bounds(self, api: requests.Session) -> None:
+        d = api.get(f"{BASE_URL}/api/admin/analytics?days=7", headers=_admin_headers()).json()
         conv = d["totals"]["conversion_rate"]
         assert conv is None or 0 <= conv <= 100
         assert d["totals"]["orders"] >= 0

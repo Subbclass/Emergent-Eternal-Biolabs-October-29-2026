@@ -156,28 +156,44 @@ def validate_shipping_address(sa: ShippingAddress) -> ShippingAddress:
     return sa
 
 
-async def _resolve_coupons(body: OrderCreate, user: User) -> list[dict]:
-    """Validate every submitted coupon code. At most one non-stackable coupon allowed."""
+def _normalize_coupon_codes(body: OrderCreate) -> list[str]:
+    """Merge, trim, uppercase and dedupe submitted coupon codes (max 5)."""
     codes = list(body.coupon_codes or [])
     if body.coupon_code and body.coupon_code.strip():
         codes.append(body.coupon_code)
-    unique = []
+    unique: list[str] = []
     for raw in codes:
         code = (raw or "").strip().upper()
         if code and code not in unique:
             unique.append(code)
     if len(unique) > 5:
         raise HTTPException(status_code=400, detail="A maximum of 5 coupons can be used per order")
+    return unique
+
+
+async def _fetch_valid_coupons(codes: list[str], user_id: str) -> list[dict]:
+    """Load each code as an active coupon and enforce per-user usage limits."""
     coupons = []
-    for code in unique:
+    for code in codes:
         c = await get_active_coupon(code)
-        await check_coupon_user_limit(c, user.user_id)
+        await check_coupon_user_limit(c, user_id)
         coupons.append(c)
+    return coupons
+
+
+def _require_single_primary(coupons: list[dict]) -> None:
+    """At most one non-stackable coupon is allowed per order."""
     non_stack = [c for c in coupons if not c.get("stackable")]
     if len(non_stack) > 1:
         raise HTTPException(
             status_code=400,
             detail=f"{non_stack[1]['code']} can't be combined with {non_stack[0]['code']} — only one non-stackable coupon per order")
+
+
+async def _resolve_coupons(body: OrderCreate, user: User) -> list[dict]:
+    """Validate every submitted coupon code. At most one non-stackable coupon allowed."""
+    coupons = await _fetch_valid_coupons(_normalize_coupon_codes(body), user.user_id)
+    _require_single_primary(coupons)
     return coupons
 
 
@@ -206,32 +222,39 @@ async def _validate_payment_method(method: str) -> None:
             raise HTTPException(status_code=400, detail="Card payments are currently unavailable. Please pay by Interac e-Transfer.")
 
 
-async def _price_order(body: OrderCreate, user: User) -> dict:
-    """Compute line items and every money component (discounts, coupons, rewards, shipping, fees).
-    One non-stackable coupon competes with the bulk/volume discount (bigger wins);
-    coupons flagged stackable always apply on top, each on the remaining total."""
-    items, subtotal, volume_discount = await build_order_items(body.items)
-    coupons = await _resolve_coupons(body, user)
+def _primary_vs_volume(items: List[OrderItem], subtotal: float, volume_discount: float,
+                       coupons: list[dict]) -> tuple[Optional[dict], float, float]:
+    """Bigger-wins rule: the one non-stackable coupon competes with the bulk/volume discount.
+    Returns (primary_coupon_or_None, primary_discount, volume_discount_applied)."""
     primary = next((c for c in coupons if not c.get("stackable")), None)
-    stackables = [c for c in coupons if c.get("stackable")]
     primary_discount = coupon_discount_for(primary, subtotal) if primary else 0.0
     if primary and primary_discount > volume_discount:
-        discount_amount = 0.0
         for it in items:
             it.discount_percent = 0.0
-    else:
-        primary, primary_discount = None, 0.0
-        discount_amount = volume_discount
-    merch_total = round(subtotal - discount_amount, 2)
-    applied = []
-    if primary:
-        applied.append({"coupon": primary, "discount": primary_discount})
+        return primary, primary_discount, 0.0
+    return None, 0.0, volume_discount
+
+
+def _stack_coupons(primary: Optional[dict], primary_discount: float,
+                   coupons: list[dict], merch_total: float) -> list[dict]:
+    """Build the applied-coupon list: primary first, then each stackable on the remaining total."""
+    applied = [{"coupon": primary, "discount": primary_discount}] if primary else []
     running = round(merch_total - primary_discount, 2)
-    for c in stackables:
+    for c in (c for c in coupons if c.get("stackable")):
         d = min(coupon_discount_for(c, running), running)
         if d > 0:
             applied.append({"coupon": c, "discount": d})
             running = round(running - d, 2)
+    return applied
+
+
+async def _price_order(body: OrderCreate, user: User) -> dict:
+    """Compute line items and every money component (discounts, coupons, rewards, shipping, fees)."""
+    items, subtotal, volume_discount = await build_order_items(body.items)
+    coupons = await _resolve_coupons(body, user)
+    primary, primary_discount, discount_amount = _primary_vs_volume(items, subtotal, volume_discount, coupons)
+    merch_total = round(subtotal - discount_amount, 2)
+    applied = _stack_coupons(primary, primary_discount, coupons, merch_total)
     coupon_discount = round(sum(a["discount"] for a in applied), 2)
     after_coupon = round(merch_total - coupon_discount, 2)
     rewards_discount, points_used = await _resolve_rewards(user, body.redeem_points, after_coupon)

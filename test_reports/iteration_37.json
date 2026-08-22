@@ -1,0 +1,38 @@
+{
+  "summary": "Post-refactor regression for /app/backend/routes/orders.py (_price_order / _resolve_coupons split into small helpers). All required suites pass and a new API-level regression suite was added covering multi-coupon stacking, non-stackable rejection, dedupe, legacy single-coupon field, and pending<->verified status transitions with points and stock accounting. No behaviour change vs spec.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration37_orders_refactor_regression.py",
+    "/app/backend/tests/test_iteration19_coupons.py",
+    "/app/backend/tests/test_iteration31_bulletin.py",
+    "/app/backend/tests/test_iteration34_analytics.py"
+  ],
+  "results": {
+    "iteration19+31+34 required suite": "68 passed, 0 failed (201s)",
+    "iteration37 new API regression": "8 passed, 0 failed (128s)",
+    "static is-literal grep on /app/backend/routes/*.py": "0 matches — confirmed only 'is None'/'is not None' identity checks remain (PEP8-correct)"
+  },
+  "action_items": [],
+  "critical_code_review_comments": [
+    "orders.py refactor is clean: complexity of _price_order and _resolve_coupons dropped as reported (3 and 1 respectively). Helpers _normalize_coupon_codes / _fetch_valid_coupons / _require_single_primary / _primary_vs_volume / _stack_coupons each read as a single-purpose unit. Behaviour is preserved.",
+    "Reminder for main agent: restore TURNSTILE_SECRET_KEY in /app/backend/.env after this run — orders currently accept requests without a captcha token because the secret is blanked (per protocol note)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration37_orders_refactor_regression.py (new)"
+  ],
+  "success_rate": {"backend": "100%", "frontend": "not tested (backend-only run)"},
+  "test_credentials": "Used general_test_session_token_001 (admin) and buyer_test_session_token_001 (buyer, 500 points baseline) per /app/memory/test_credentials.md.",
+  "seed_data_creation": "Created and cleaned up 3 coupons (CRPRIM, CRSTACK, CRPRIM2) and 3 buyer orders during test_iteration37; module teardown + explicit test_99 verify DELETE succeeded and buyer points returned to 500.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Refactor in orders.py verified behaviour-preserving. Regression suite lives at /app/backend/tests/test_iteration37_orders_refactor_regression.py. Note: this test creates real orders which fire live Resend admin emails (expected noise). Run with `-n 0` (serial) — the 30s per-user order cooldown makes xdist-parallel execution non-deterministic; loadscope alone is not enough here.",
+  "rca of the issue": "N/A — no bugs found. Verified: (a) multi-coupon stacking applies primary first then stackables on running total; (b) two non-stackable coupons return HTTP 400 with 'only one non-stackable coupon per order'; (c) duplicate codes in coupon_codes are deduped by _normalize_coupon_codes; (d) legacy body.coupon_code still resolves; (e) pending→verified awards points and verified→pending claws them back exactly (points return to 500 after cleanup)."
+}
