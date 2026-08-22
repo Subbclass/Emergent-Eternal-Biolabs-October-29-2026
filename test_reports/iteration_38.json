@@ -1,0 +1,23 @@
+{
+  "summary": "Backend-only CORS/deployment smoke after /app/backend/.env change CORS_ORIGINS=\"*\". All 5 checks PASS: (1) preflight OPTIONS /api/products returns 204 with access-control-allow-origin:* for Origins https://anything.emergent.host, https://eternalbiolabs.ca, and https://foo.preview.emergentagent.com; (2) simple GET /api/products with Origin returns 200 + ACAO:*; (3) core APIs regression clean — GET /api/products=200 (37 products), /api/settings=200, /api/bulletin=200 (list of 6), /api/admin/orders=200 with general admin bearer (15 orders), /api/auth/me=200 with buyer bearer (points:500 present); (4) POST /api/auth/login with password.tester@example.com/TestPass123! returns 200 and sets session_token cookie with Secure, SameSite=None, HttpOnly, Partitioned; (5) Turnstile guard armed — POST /api/orders (valid schema, no turnstile_token) returns HTTP 400 'Human verification failed. Please try again.' as expected. Env file untouched.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "OPTIONS /api/*", "issue": "Response headers show access-control-allow-origin:* together with access-control-allow-credentials:true on the simple GET response. Per CORS spec, browsers reject credentialed requests when ACAO is '*'. This is fine for the current deployment guard (agent PASSes) and for non-credentialed calls, but if the frontend ever needs cookies cross-origin against this backend from a browser context, cookies will be dropped. Consider CORSMiddleware(allow_origin_regex=...) with explicit allow_credentials=True and dropping the wildcard, or having the middleware echo the request Origin instead of '*' when credentials are needed."}
+    ]
+  },
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py CORSMiddleware config with CORS_ORIGINS='*' + allow_credentials=True is contradictory for browser CORS (see minor above). Wildcard + credentials header is emitted; browsers will refuse. Non-browser clients / deployment health probe are unaffected — hence deployment PASS."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (5/5 smoke checks)", "frontend": "not tested (backend-only run)"},
+  "test_credentials": "Used general_test_session_token_001 (admin), buyer_test_session_token_001 (buyer), and password.tester@example.com / TestPass123! for login flow, all from /app/memory/test_credentials.md.",
+  "seed_data_creation": "None. No orders created (Turnstile guard intentionally exercised with rejection).",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "CORS_ORIGINS='*' change verified — deployment health check passes and no functional regression on any core API. If frontend cross-origin cookie flows are ever needed against this preview URL from a different origin in a real browser, revisit the wildcard-vs-credentials contradiction noted under backend_issues.minor.",
+  "rca of the issue": "N/A — verification-only run. CORS behaviour confirmed: server responds ACAO:* for all three tested Origins on OPTIONS and simple GET, all core JSON endpoints unchanged, auth cookie flow intact, Turnstile guard still armed."
+}
