@@ -559,3 +559,14 @@ NOTE: features live in PREVIEW; user must redeploy to push to production (eterna
 - list_coupons affiliate entries now include commission_settled, commission_outstanding (floor 0), payout_count alongside lifetime commission_earned/commission_points.
 - AdminCoupons affiliate cards: "Owed now" stat (green when >0), lifetime·settled sub-line, Mark Settled button (window.prompt note, disabled at 0) + Payouts(n) history toggle. Testids: settle-affiliate-{code}, affiliate-payouts-toggle-{code}, affiliate-outstanding-{code}, affiliate-payout-log-{code}, payout-row-{id}.
 - Verified: settle→balance 0→new sale re-accrues on top of settled; double-settle 400; non-admin 403; lifetime preserved. Turnstile restored+armed after tests. IN PREVIEW — needs redeploy for production.
+
+### 2026-06 fork (batch 41) — SEO dial-up (SELF-TESTED: sitemap curl + rendered head extraction on home/product/research)
+Audit found solid base (Seo component, robots, sitemap, Product JSON-LD). Upgrades:
+1. Seo.js: exported siteOrigin() — canonicalizes www.eternalbiolabs.ca → https://eternalbiolabs.ca (previews keep own origin); og:image/twitter:image now always absolute (fallback /eb-logo.png); og:locale en_CA; default title now "Research Peptides Canada — Lab Tested".
+2. index.html static OG tags (what non-JS scrapers like FB/WhatsApp read): absolute og:image + og:url https://eternalbiolabs.ca/ + og:locale.
+3. Home: richer meta description (product keywords) + OnlineStore schema added to @graph (currenciesAccepted CAD, areaServed Canada).
+4. ProductDetail: JSON-LD now @graph [Product (adds category, itemCondition, OfferShippingDetails CA, absolute image), BreadcrumbList Shop>Category>Product]; uses siteOrigin().
+5. Research: descriptive meta + ItemList of ScholarlyArticle entries (top 25 posts).
+6. Sitemap (/api/sitemap.xml): host normalized to apex for *.eternalbiolabs.ca; added /bundles /research /lab-results /calculator (42 URLs total).
+7. robots.txt: + Disallow /login. OrderConfirmation: + noindex Seo.
+NOTE: CSR limitation — per-product OG previews in FB/WhatsApp show site default (scrapers don't run JS); Google runs JS so all JSON-LD/canonical indexed correctly. IN PREVIEW — redeploy to push live.

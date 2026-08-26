@@ -5,5 +5,6 @@ Disallow: /checkout
 Disallow: /cart
 Disallow: /my-orders
 Disallow: /order/
+Disallow: /login
 
 Sitemap: https://eternalbiolabs.ca/api/sitemap.xml

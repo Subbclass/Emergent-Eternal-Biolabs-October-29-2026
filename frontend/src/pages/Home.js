@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import api from "../lib/api";
 import { useCart } from "../context/CartContext";
 import { StarRating } from "../components/StarRating";
-import { Seo } from "../components/Seo";
+import { Seo, siteOrigin } from "../components/Seo";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetClose } from "../components/ui/sheet";
 
@@ -182,19 +182,29 @@ export default function Home() {
     <div className="relative z-10">
       <Seo
         path="/"
+        description="Premium research-grade peptides in Canada — BPC-157, TB-500, Retatrutide, NAD+ and more. Third-party lab tested with transparent COAs. Pay by Interac e-Transfer, fast Canadian shipping."
         jsonLd={{
           "@context": "https://schema.org",
           "@graph": [
             {
               "@type": "Organization",
               name: "Eternal Biolabs",
-              url: window.location.origin,
-              logo: `${window.location.origin}/eb-logo.png`,
+              url: siteOrigin(),
+              logo: `${siteOrigin()}/eb-logo.png`,
             },
             {
               "@type": "WebSite",
               name: "Eternal Biolabs",
-              url: window.location.origin,
+              url: siteOrigin(),
+            },
+            {
+              "@type": "OnlineStore",
+              name: "Eternal Biolabs",
+              url: siteOrigin(),
+              description: "Canadian supplier of research-grade peptides with third-party certificates of analysis.",
+              currenciesAccepted: "CAD",
+              paymentAccepted: "Interac e-Transfer, Credit Card",
+              areaServed: { "@type": "Country", name: "Canada" },
             },
           ],
         }}

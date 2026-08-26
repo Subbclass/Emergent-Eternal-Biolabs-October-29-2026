@@ -17,7 +17,31 @@ export default function Research() {
 
   return (
     <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 py-16" data-testid="research-page">
-      <Seo title="Research Bulletin" path="/research" />
+      <Seo
+        title="Peptide Research Bulletin"
+        description="Plain-language summaries of published academic studies on research peptides — BPC-157, TB-500, GLP-1 analogues and more, curated from the scientific literature."
+        path="/research"
+        jsonLd={
+          posts?.length
+            ? {
+                "@context": "https://schema.org",
+                "@type": "ItemList",
+                name: "Peptide Research Bulletin",
+                itemListElement: posts.slice(0, 25).map((p, i) => ({
+                  "@type": "ListItem",
+                  position: i + 1,
+                  item: {
+                    "@type": "ScholarlyArticle",
+                    headline: p.title,
+                    description: p.summary,
+                    ...(p.source_url && { url: p.source_url }),
+                    ...(p.published_at && { datePublished: p.published_at }),
+                  },
+                })),
+              }
+            : undefined
+        }
+      />
       <Link to="/" data-testid="research-back-link" className="inline-flex items-center gap-2 text-xs tracking-[0.15em] uppercase font-semibold text-[#6E675F] hover:text-[#1A1A1A] transition-colors mb-8">
         <ArrowLeft className="w-4 h-4" /> Back to shop
       </Link>

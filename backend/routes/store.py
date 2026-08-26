@@ -18,9 +18,12 @@ router = APIRouter()
 @router.get("/sitemap.xml")
 async def sitemap(request: Request):
     host = request.headers.get("x-forwarded-host") or request.headers.get("host", "")
-    base = f"https://{host}"
+    base = "https://eternalbiolabs.ca" if host.endswith("eternalbiolabs.ca") else f"https://{host}"
     products = await db.products.find({}, {"_id": 0, "id": 1}).to_list(500)
     urls = [f"<url><loc>{base}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>"]
+    for path, freq, prio in (("/bundles", "weekly", "0.7"), ("/research", "weekly", "0.6"),
+                             ("/lab-results", "monthly", "0.6"), ("/calculator", "monthly", "0.5")):
+        urls.append(f"<url><loc>{base}{path}</loc><changefreq>{freq}</changefreq><priority>{prio}</priority></url>")
     urls += [f"<url><loc>{base}/product/{p['id']}</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>" for p in products]
     xml = ('<?xml version="1.0" encoding="UTF-8"?>'
            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(urls) + "</urlset>")

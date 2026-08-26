@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import api from "../lib/api";
 import { useCart } from "../context/CartContext";
 import { StarRating } from "../components/StarRating";
-import { Seo } from "../components/Seo";
+import { Seo, siteOrigin } from "../components/Seo";
 import { NotifyMe } from "../components/NotifyMe";
 import { ProductReviews } from "../components/ProductReviews";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
@@ -79,26 +79,51 @@ export default function ProductDetail() {
         image={product.image_url}
         jsonLd={{
           "@context": "https://schema.org",
-          "@type": "Product",
-          name: `${product.name} ${product.dosage}`.trim(),
-          image: product.image_url,
-          description: product.description,
-          sku: product.id,
-          brand: { "@type": "Brand", name: "Eternal Biolabs" },
-          offers: {
-            "@type": "Offer",
-            priceCurrency: "CAD",
-            price: product.price.toFixed(2),
-            availability: product.in_stock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
-            url: `${window.location.origin}/product/${product.id}`,
-          },
-          ...(product.rating_count > 0 && {
-            aggregateRating: {
-              "@type": "AggregateRating",
-              ratingValue: product.rating_avg,
-              reviewCount: product.rating_count,
+          "@graph": [
+            {
+              "@type": "Product",
+              name: `${product.name} ${product.dosage}`.trim(),
+              image: product.image_url?.startsWith("http") ? product.image_url : `${siteOrigin()}${product.image_url}`,
+              description: product.description,
+              sku: product.id,
+              category: product.category,
+              brand: { "@type": "Brand", name: "Eternal Biolabs" },
+              offers: {
+                "@type": "Offer",
+                priceCurrency: "CAD",
+                price: product.price.toFixed(2),
+                availability: product.in_stock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+                url: `${siteOrigin()}/product/${product.id}`,
+                itemCondition: "https://schema.org/NewCondition",
+                shippingDetails: {
+                  "@type": "OfferShippingDetails",
+                  shippingDestination: { "@type": "DefinedRegion", addressCountry: "CA" },
+                },
+              },
+              ...(product.rating_count > 0 && {
+                aggregateRating: {
+                  "@type": "AggregateRating",
+                  ratingValue: product.rating_avg,
+                  reviewCount: product.rating_count,
+                },
+              }),
             },
-          }),
+            {
+              "@type": "BreadcrumbList",
+              itemListElement: [
+                { "@type": "ListItem", position: 1, name: "Shop", item: `${siteOrigin()}/` },
+                ...(product.category
+                  ? [{ "@type": "ListItem", position: 2, name: product.category, item: `${siteOrigin()}/` }]
+                  : []),
+                {
+                  "@type": "ListItem",
+                  position: product.category ? 3 : 2,
+                  name: `${product.name} ${product.dosage}`.trim(),
+                  item: `${siteOrigin()}/product/${product.id}`,
+                },
+              ],
+            },
+          ],
         }}
       />
       <Link to="/" data-testid="back-to-shop-link" className="inline-flex items-center gap-2 text-xs tracking-[0.2em] uppercase font-semibold text-[#6E675F] hover:text-[#1A1A1A] transition-colors mb-10">

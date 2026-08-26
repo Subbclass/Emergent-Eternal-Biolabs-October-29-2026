@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import api from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { StatusBadge } from "../components/StatusBadge";
+import { Seo } from "../components/Seo";
 import { EtransferSteps } from "../components/EtransferSteps";
 
 export default function OrderConfirmation() {
@@ -93,6 +94,7 @@ export default function OrderConfirmation() {
 
   return (
     <div className="relative z-10 max-w-3xl mx-auto px-6 lg:px-8 py-16">
+      <Seo title="Order Confirmation" path="/order" noindex />
       <div className="text-center mb-12">
         <CheckCircle2 className="w-14 h-14 text-[#8C7B6B] mx-auto mb-5" />
         <h1 className="font-display text-lg uppercase tracking-wide sm:text-3xl uppercase tracking-wide text-[#1A1A1A]" data-testid="order-confirmation-heading">
