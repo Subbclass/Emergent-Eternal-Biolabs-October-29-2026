@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Depends, UploadFile, File, Form
 from core import db, logger
 from storage import put_object, APP_NAME, MAX_UPLOAD_BYTES
 from deps import require_admin, require_super_admin, require_general_admin, role_level, log_admin_action, rewards_config
-from models import User, AdminToggle, SuperToggle, BlockToggle
+from models import User, AdminToggle, SuperToggle, BlockToggle, PointsAdjustIn
 
 router = APIRouter()
 
@@ -78,6 +78,26 @@ async def toggle_user_block(user_id: str, body: BlockToggle, actor: User = Depen
         await db.user_sessions.delete_many({"user_id": user_id})
     await log_admin_action(actor, "Blocked user" if body.is_blocked else "Unblocked user", target.get("email", user_id))
     return {"user_id": user_id, "is_blocked": body.is_blocked}
+
+
+@router.put("/admin/users/{user_id}/points")
+async def adjust_user_points(user_id: str, body: PointsAdjustIn, admin: User = Depends(require_admin)) -> dict:
+    target = await db.users.find_one({"user_id": user_id}, {"_id": 0, "email": 1, "points": 1})
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found")
+    amount = int(body.amount)
+    if amount == 0:
+        raise HTTPException(status_code=400, detail="Enter a non-zero amount")
+    if abs(amount) > 1_000_000:
+        raise HTTPException(status_code=400, detail="Amount too large")
+    current = int(target.get("points") or 0)
+    new_points = max(0, current + amount)
+    await db.users.update_one({"user_id": user_id}, {"$set": {"points": new_points}})
+    reason = body.reason.strip()
+    details = f"{abs(amount)} pts ({current} → {new_points})" + (f" — {reason}" if reason else "")
+    await log_admin_action(admin, "Granted reward points" if amount > 0 else "Deducted reward points",
+                           target.get("email", user_id), details)
+    return {"user_id": user_id, "points": new_points, "adjusted_by": new_points - current}
 
 
 @router.delete("/admin/users/{user_id}")

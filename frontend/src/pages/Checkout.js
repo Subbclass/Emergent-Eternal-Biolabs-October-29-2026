@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Mail, ShieldCheck, ArrowRight, Gift, Ticket, X, CreditCard } from "lucide-react";
+import { Mail, ShieldCheck, ArrowRight, Gift, Ticket, X, CreditCard, FlaskConical, PackageCheck } from "lucide-react";
 import { Turnstile } from "@marsidev/react-turnstile";
 import { toast } from "sonner";
 import api from "../lib/api";
@@ -63,6 +63,8 @@ export default function Checkout() {
   const [coupons, setCoupons] = useState([]);
   const [applyingCoupon, setApplyingCoupon] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState("etransfer");
+  const [protection, setProtection] = useState(false);
+  const [researchAck, setResearchAck] = useState(false);
   const mountedAt = useRef(Date.now());
   const navigate = useNavigate();
 
@@ -103,7 +105,9 @@ export default function Checkout() {
   const rewardsAvailable = !!settings?.rewards_enabled && (user?.points || 0) > 0;
   const rewardsValue = rewardsAvailable ? +Math.min(user.points / redeemRate, afterDiscounts).toFixed(2) : 0;
   const rewardsApplied = redeem && rewardsValue > 0 ? rewardsValue : 0;
-  const payTotal = +(afterDiscounts - rewardsApplied + shippingDue).toFixed(2);
+  const protectionBase = +(afterDiscounts - rewardsApplied + shippingDue).toFixed(2);
+  const protectionFee = protection ? +(protectionBase * 0.02).toFixed(2) : 0;
+  const payTotal = +(protectionBase + protectionFee).toFixed(2);
   const feePercent = settings?.card_fee_percent ?? 2.9;
   const feeFixed = settings?.card_fee_fixed ?? 0.3;
   const cardFee = paymentMethod === "card" ? +((payTotal * feePercent) / 100 + feeFixed).toFixed(2) : 0;
@@ -142,6 +146,10 @@ export default function Checkout() {
       toast.error(addressError);
       return;
     }
+    if (!researchAck) {
+      toast.error("Please confirm the research-use acknowledgment before placing your order.");
+      return;
+    }
     if (TURNSTILE_SITE_KEY && !captchaToken) {
       toast.error("Please complete the human verification.");
       return;
@@ -154,6 +162,8 @@ export default function Checkout() {
         shipping_address: shippingAddress,
         redeem_points: redeem,
         coupon_codes: coupons.map((c) => c.code),
+        package_protection: protection,
+        research_ack: researchAck,
         payment_method: paymentMethod,
         turnstile_token: captchaToken,
         elapsed_ms: Date.now() - mountedAt.current,
@@ -354,6 +364,21 @@ export default function Checkout() {
               </label>
             )}
 
+            <label className="mt-5 flex items-start gap-3 bg-[#EEF2F0] border border-[#2D6A4F]/25 rounded-lg px-4 py-3 cursor-pointer" data-testid="package-protection-box">
+              <input
+                type="checkbox"
+                checked={protection}
+                onChange={(e) => setProtection(e.target.checked)}
+                data-testid="package-protection-checkbox"
+                className="mt-0.5 accent-[#8C7B6B]"
+              />
+              <span className="text-sm text-[#1A1A1A]">
+                <PackageCheck className="w-3.5 h-3.5 inline mr-1 text-[#2D6A4F]" />
+                <strong>Package Protection</strong> — signature required on delivery so no porch pirate walks off with your order (+2%
+                {protection && protectionFee > 0 ? <>, <strong>${protectionFee.toFixed(2)}</strong></> : null})
+              </span>
+            </label>
+
             <div className="border-t border-[#DDD7CF] mt-5 pt-5 space-y-2">
               <div className="flex justify-between text-sm">
                 <span className="text-[#6E675F]">Subtotal</span>
@@ -385,6 +410,12 @@ export default function Checkout() {
                   <span className="text-[#2D6A4F] font-medium" data-testid="checkout-shipping-amount">FREE</span>
                 )}
               </div>
+              {protectionFee > 0 && (
+                <div className="flex justify-between text-sm" data-testid="checkout-protection-row">
+                  <span className="text-[#6E675F]">Package Protection (+2%)</span>
+                  <span className="text-[#1A1A1A]" data-testid="checkout-protection-amount">${protectionFee.toFixed(2)}</span>
+                </div>
+              )}
               {cardFee > 0 && (
                 <div className="flex justify-between text-sm" data-testid="checkout-card-fee-row">
                   <span className="text-[#6E675F]">Card processing fee</span>
@@ -396,6 +427,22 @@ export default function Checkout() {
                 <span className="text-2xl font-medium text-[#1A1A1A]" data-testid="checkout-total">${grandTotal.toFixed(2)} CAD</span>
               </div>
             </div>
+
+            <label className="mt-5 flex items-start gap-3 bg-[#F7F5F2] border border-[#DDD7CF] rounded-lg px-4 py-3 cursor-pointer" data-testid="research-ack-box">
+              <input
+                type="checkbox"
+                checked={researchAck}
+                onChange={(e) => setResearchAck(e.target.checked)}
+                data-testid="research-ack-checkbox"
+                className="mt-0.5 accent-[#8C7B6B]"
+              />
+              <span className="text-xs text-[#6E675F] leading-relaxed">
+                <FlaskConical className="w-3.5 h-3.5 inline mr-1 text-[#8C7B6B]" />
+                I confirm I am a qualified researcher and these products are purchased strictly for
+                <strong className="text-[#1A1A1A]"> laboratory research purposes only</strong>. They are not for human or
+                veterinary use, diagnosis, or treatment of any kind outside of approved clinical studies. *
+              </span>
+            </label>
 
             {/* Honeypot: hidden from real users; bots that fill it are rejected */}
             <input
@@ -424,7 +471,7 @@ export default function Checkout() {
             <button
               data-testid="place-order-button"
               onClick={placeOrder}
-              disabled={placing || (TURNSTILE_SITE_KEY && !captchaToken)}
+              disabled={placing || !researchAck || (TURNSTILE_SITE_KEY && !captchaToken)}
               className="w-full mt-6 inline-flex items-center justify-center gap-2 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-8 py-4 rounded-full hover:bg-[#75665A] transition-colors disabled:opacity-60"
             >
               {placing ? "Placing Order…" : paymentMethod === "card" ? <>Place Order & Pay by Card <ArrowRight className="w-4 h-4" /></> : <>Place Order <ArrowRight className="w-4 h-4" /></>}

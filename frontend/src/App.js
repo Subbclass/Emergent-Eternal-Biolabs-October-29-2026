@@ -8,6 +8,7 @@ import { CartProvider } from "./context/CartContext";
 import api from "./lib/api";
 import AuthCallback from "./components/AuthCallback";
 import { Navbar } from "./components/Navbar";
+import { TickerTape } from "./components/TickerTape";
 import { Footer } from "./components/Footer";
 import { Sunburst } from "./components/Sunburst";
 import { ChatWidget } from "./components/ChatWidget";
@@ -72,6 +73,7 @@ function AppRouter() {
   return (
     <div className="min-h-screen flex flex-col">
       <Sunburst />
+      <TickerTape />
       <Navbar />
       <main className="flex-1">
         <Routes>

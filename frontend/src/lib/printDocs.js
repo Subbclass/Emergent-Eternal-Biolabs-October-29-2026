@@ -25,10 +25,11 @@ const AUTOPRINT = "<script>window.addEventListener('load', function(){ setTimeou
 export function printShippingLabel(order, shipFrom) {
   const a = order.shipping_address;
   const fromLine = (shipFrom || "Eternal Biolabs").split("\n")[0];
+  const unit = String(a?.line2 || "").trim().replace(/^(unit|suite|apt\.?|apartment|#)\s*/i, "");
   const addr = a
     ? `<p class="hdr">SHIP TO</p>
        <p class="name">${esc(a.name)}</p>
-       <p>${esc(a.line1)}${a.line2 ? ", " + esc(a.line2) : ""}</p>
+       <p>${unit ? `#${esc(unit)} - ` : ""}${esc(a.line1)}</p>
        <p class="city">${esc(a.city)}, ${esc(a.province)} ${esc(a.postal_code)}</p>
        <p class="country">${esc(a.country || "Canada").toUpperCase()}</p>`
     : "<p>No shipping address on file</p>";

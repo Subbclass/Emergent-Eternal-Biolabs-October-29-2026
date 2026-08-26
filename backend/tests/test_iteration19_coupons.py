@@ -307,7 +307,7 @@ class TestCouponOrders:
         qty = 2
         payload = {"items": [{"product_id": prod["id"], "quantity": qty}],
                    "shipping_address": _base_shipping(),
-                   "coupon_code": code, "elapsed_ms": 5000}
+                   "coupon_code": code, "elapsed_ms": 5000, "research_ack": True}
         rr = post_order_with_retry(f"{BASE_URL}/api/orders", payload,
                                     headers=buyer_h, timeout=20)
         assert rr.status_code == 200, rr.text
@@ -335,7 +335,7 @@ class TestCouponOrders:
         prod = _pick_product()
         payload = {"items": [{"product_id": prod["id"], "quantity": 1}],
                    "shipping_address": _base_shipping(),
-                   "coupon_code": code, "elapsed_ms": 5000}
+                   "coupon_code": code, "elapsed_ms": 5000, "research_ack": True}
         rr = post_order_with_retry(f"{BASE_URL}/api/orders", payload,
                                     headers=buyer_h, timeout=20)
         assert rr.status_code == 200, rr.text
@@ -359,7 +359,7 @@ class TestCouponOrders:
         prod = _pick_product()
         payload = {"items": [{"product_id": prod["id"], "quantity": 1}],
                    "shipping_address": _base_shipping(),
-                   "coupon_code": code, "elapsed_ms": 5000}
+                   "coupon_code": code, "elapsed_ms": 5000, "research_ack": True}
         rr = post_order_with_retry(f"{BASE_URL}/api/orders", payload,
                                     headers=buyer_h, timeout=20)
         assert rr.status_code == 200
@@ -388,7 +388,7 @@ class TestCouponOrders:
         prod = _pick_product()
         payload = {"items": [{"product_id": prod["id"], "quantity": 1}],
                    "shipping_address": _base_shipping(),
-                   "coupon_code": code, "redeem_points": True, "elapsed_ms": 5000}
+                   "coupon_code": code, "redeem_points": True, "elapsed_ms": 5000, "research_ack": True}
         rr = post_order_with_retry(f"{BASE_URL}/api/orders", payload,
                                     headers=buyer_h, timeout=20)
         assert rr.status_code == 200, rr.text
@@ -473,7 +473,7 @@ class TestNoDiscountStacking:
         qty = 10  # default tiers give 12% at 10+
         payload = {"items": [{"product_id": prod["id"], "quantity": qty}],
                    "shipping_address": _base_shipping(),
-                   "coupon_code": code, "elapsed_ms": 5000}
+                   "coupon_code": code, "elapsed_ms": 5000, "research_ack": True}
         rr = post_order_with_retry(f"{BASE_URL}/api/orders", payload,
                                     headers=buyer_h, timeout=20)
         assert rr.status_code == 200, rr.text
@@ -499,7 +499,7 @@ class TestNoDiscountStacking:
         qty = 10
         payload = {"items": [{"product_id": prod["id"], "quantity": qty}],
                    "shipping_address": _base_shipping(),
-                   "coupon_code": code, "elapsed_ms": 5000}
+                   "coupon_code": code, "elapsed_ms": 5000, "research_ack": True}
         rr = post_order_with_retry(f"{BASE_URL}/api/orders", payload,
                                     headers=buyer_h, timeout=20)
         assert rr.status_code == 200, rr.text
@@ -532,7 +532,7 @@ class TestMaxUsesLifecycle:
 
         payload = {"items": [{"product_id": _pick_product()["id"], "quantity": 1}],
                    "shipping_address": _base_shipping(),
-                   "coupon_code": code, "elapsed_ms": 5000}
+                   "coupon_code": code, "elapsed_ms": 5000, "research_ack": True}
         first = post_order_with_retry(f"{BASE_URL}/api/orders", payload,
                                       headers=buyer_h, timeout=20)
         if first.status_code == 200:

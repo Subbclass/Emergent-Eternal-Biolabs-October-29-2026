@@ -259,17 +259,22 @@ async def _price_order(body: OrderCreate, user: User) -> dict:
     after_coupon = round(merch_total - coupon_discount, 2)
     rewards_discount, points_used = await _resolve_rewards(user, body.redeem_points, after_coupon)
     shipping = await shipping_for(merch_total)
-    pre_fee_total = round(after_coupon - rewards_discount + shipping, 2)
+    protection_base = round(after_coupon - rewards_discount + shipping, 2)
+    package_protection = round(protection_base * 0.02, 2) if body.package_protection else 0.0
+    pre_fee_total = round(protection_base + package_protection, 2)
     card_fee = await card_fee_for(pre_fee_total) if body.payment_method == "card" else 0.0
     return {"items": items, "subtotal": subtotal, "discount_amount": discount_amount,
             "coupons": applied, "coupon_discount": coupon_discount,
             "rewards_discount": rewards_discount, "points_used": points_used,
+            "package_protection": package_protection,
             "shipping": shipping, "card_fee": card_fee, "total": round(pre_fee_total + card_fee, 2)}
 
 
 @router.post("/orders", response_model=Order)
 async def create_order(body: OrderCreate, request: Request, user: User = Depends(get_current_user)) -> Order:
     await enforce_order_guards(body, request, user)
+    if not body.research_ack:
+        raise HTTPException(status_code=400, detail="Please confirm the research-use acknowledgment to place your order")
     await _validate_payment_method(body.payment_method)
     shipping_address = validate_shipping_address(body.shipping_address)
     p = await _price_order(body, user)
@@ -285,6 +290,7 @@ async def create_order(body: OrderCreate, request: Request, user: User = Depends
         coupon_code=p["coupons"][0]["coupon"]["code"] if p["coupons"] else None,
         coupon_discount=p["coupon_discount"],
         coupons_applied=[CouponApplied(code=a["coupon"]["code"], discount=a["discount"]) for a in p["coupons"]],
+        package_protection=p["package_protection"], research_ack=True,
         shipping_fee=p["shipping"],
         payment_method=body.payment_method, card_fee=p["card_fee"],
         total=p["total"],

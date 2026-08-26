@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
-import { Search, ShieldCheck, Crown, Users, Trash2, Ban, Star } from "lucide-react";
+import { Search, ShieldCheck, Crown, Users, Trash2, Ban, Star, Coins } from "lucide-react";
 import api from "../../lib/api";
 import { useAuth } from "../../context/AuthContext";
 import { SortableHead, toggleSort, sortRows } from "../../components/SortableHead";
@@ -104,6 +104,24 @@ export const AdminUsers = () => {
     });
   };
 
+  const adjustPoints = (u) => {
+    const raw = window.prompt(
+      `Adjust reward points for ${u.email}\nCurrent balance: ${u.points} pts\n\nEnter amount — positive to grant, negative to deduct (e.g. 500 or -200):`
+    );
+    if (raw === null) return;
+    const amount = parseInt(raw, 10);
+    if (!amount) {
+      toast.error("Enter a non-zero whole number");
+      return;
+    }
+    const reason = window.prompt("Reason (optional — recorded in the activity log):") || "";
+    act(u, async () => {
+      const { data } = await api.put(`/admin/users/${u.user_id}/points`, { amount, reason });
+      patchRow(u.user_id, { points: data.points });
+      toast.success(`${u.email} now has ${data.points} pts (${data.adjusted_by >= 0 ? "+" : ""}${data.adjusted_by})`);
+    });
+  };
+
   const canManage = (u) => u.user_id !== me?.user_id && roleLevel(u) < myLevel;
 
   const q = query.trim().toLowerCase();
@@ -179,7 +197,19 @@ export const AdminUsers = () => {
                 </TableCell>
                 <TableCell className="text-right">{u.orders_count}</TableCell>
                 <TableCell className="text-right">${u.total_spent.toFixed(2)}</TableCell>
-                <TableCell className="text-right" data-testid={`admin-user-points-${u.email}`}>{u.points}</TableCell>
+                <TableCell className="text-right whitespace-nowrap">
+                  <span data-testid={`admin-user-points-${u.email}`}>{u.points}</span>
+                  <button
+                    data-testid={`adjust-points-${u.email}`}
+                    onClick={() => adjustPoints(u)}
+                    disabled={savingId === u.user_id}
+                    className="ml-1.5 text-[#8A6D2F] hover:bg-[#F6F1E7] rounded-md p-1.5 transition-colors disabled:opacity-40 align-middle"
+                    title={`Grant or deduct points for ${u.email}`}
+                    aria-label={`Adjust points for ${u.email}`}
+                  >
+                    <Coins className="w-3.5 h-3.5" />
+                  </button>
+                </TableCell>
                 <TableCell><RoleBadge u={u} /></TableCell>
                 {isSuperPlus && (
                   <TableCell className="text-right">

@@ -70,6 +70,7 @@ def _payload(product: dict, address: dict = None, elapsed_ms: int = 3000) -> dic
         "shipping_address": address if address else dict(VALID_ADDRESS),
         "turnstile_token": None,
         "elapsed_ms": elapsed_ms,
+        "research_ack": True,
         "company": "",
     }
 
@@ -122,7 +123,8 @@ class TestValidOrderCreation:
     def _assert_totals(order: dict, price: float) -> None:
         assert order["subtotal"] == round(price, 2), f"Subtotal mismatch: {order['subtotal']}"
         merch_total = round(order["subtotal"] - order["discount_amount"], 2)
-        expected_fee = 0.0 if merch_total >= 300 else 20.0
+        settings = requests.get(f"{API}/settings", timeout=15).json()
+        expected_fee = 0.0 if merch_total >= settings["free_shipping_threshold"] else settings["shipping_fee"]
         assert order["shipping_fee"] == expected_fee, f"Shipping fee mismatch: {order['shipping_fee']}"
         assert order["total"] == round(merch_total + order["shipping_fee"], 2)
 

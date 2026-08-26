@@ -45,7 +45,7 @@ def _place_order(coupon_codes=None, coupon_code=None, expect_status=200):
         "items": [{"product_id": PRODUCT_ID, "quantity": 1}],
         "shipping_address": SHIP_ADDR,
         "payment_method": "etransfer",
-        "elapsed_ms": 9999,
+        "elapsed_ms": 9999, "research_ack": True,
     }
     if coupon_codes is not None:
         body["coupon_codes"] = coupon_codes

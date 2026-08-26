@@ -37,8 +37,8 @@ export const ShippingAddressForm = ({ address, onChange }) => {
           <Input id="addr-line1" data-testid="address-line1-input" value={address.line1} onChange={set("line1")} autoComplete="address-line1" placeholder="123 Main St" className="mt-1" />
         </div>
         <div className="sm:col-span-2">
-          <Label htmlFor="addr-line2">Apt / Unit / Buzzer (optional)</Label>
-          <Input id="addr-line2" data-testid="address-line2-input" value={address.line2} onChange={set("line2")} autoComplete="address-line2" className="mt-1" />
+          <Label htmlFor="addr-line2">Unit / Suite # (optional)</Label>
+          <Input id="addr-line2" data-testid="address-line2-input" value={address.line2} onChange={set("line2")} autoComplete="address-line2" placeholder="106" className="mt-1" />
         </div>
         <div>
           <Label htmlFor="addr-city">City *</Label>

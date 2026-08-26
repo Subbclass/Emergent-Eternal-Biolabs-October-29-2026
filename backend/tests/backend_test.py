@@ -118,7 +118,7 @@ class TestOrders:
                 {"product_id": p1["id"], "quantity": 2},
                 {"product_id": p2["id"], "quantity": 1},
             ],
-            "elapsed_ms": 5000,
+            "elapsed_ms": 5000, "research_ack": True,
             "shipping_address": VALID_ADDRESS,
         })
         if r.status_code in (200, 429):
@@ -135,7 +135,7 @@ class TestOrders:
     def test_create_order_invalid_product(self, buyer: requests.Session) -> None:
         r = buyer.post(f"{BASE_URL}/api/orders", json={
             "items": [{"product_id": "does-not-exist", "quantity": 1}],
-            "elapsed_ms": 5000,
+            "elapsed_ms": 5000, "research_ack": True,
             "shipping_address": VALID_ADDRESS,
         })
         # Rejected by CAPTCHA (400) when armed, or product validation (404) when blanked.

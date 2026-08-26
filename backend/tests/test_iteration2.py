@@ -145,7 +145,7 @@ def _create_order_or_skip(buyer: requests.Session, items: list) -> dict:
     import time
     time.sleep(31)  # per-user order cooldown
     r = buyer.post(f"{BASE_URL}/api/orders", json={
-        "items": items, "elapsed_ms": 5000, "shipping_address": VALID_ADDRESS})
+        "items": items, "elapsed_ms": 5000, "research_ack": True, "shipping_address": VALID_ADDRESS})
     if r.status_code == 400 and "verification" in r.text.lower():
         pytest.skip("Turnstile active — cannot create order via API")
     if r.status_code == 429:

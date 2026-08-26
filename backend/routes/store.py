@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Request, Response, Depends
 from core import db
 from deps import get_current_user, require_admin, require_super_admin, log_admin_action
 from models import (User, StoreSettings, SiteModeUpdate, DEFAULT_ETRANSFER_STEPS,
-                    CouponCreate, Coupon, CouponValidateIn, BundleCreate, Bundle)
+                    CouponCreate, Coupon, CouponValidateIn, BundleCreate, Bundle, TickerUpdate)
 from seed import DEFAULT_SETTINGS
 
 router = APIRouter()
@@ -38,6 +38,34 @@ async def set_site_mode(body: SiteModeUpdate, admin: User = Depends(require_admi
                                  {"$set": {"under_construction": body.under_construction}}, upsert=True)
     await log_admin_action(admin, "Changed site mode", details="Under construction ON" if body.under_construction else "Store LIVE")
     return {"under_construction": body.under_construction}
+
+# ---------- Ticker-Tape ----------
+@router.get("/ticker")
+async def get_ticker() -> dict:
+    doc = await db.settings.find_one({"key": "ticker_tape"}, {"_id": 0}) or {}
+    active = [m for m in doc.get("messages", []) if m.get("active") and (m.get("text") or "").strip()]
+    return {"messages": [{"id": m["id"], "text": m["text"]} for m in active]}
+
+
+@router.get("/admin/ticker")
+async def get_admin_ticker(admin: User = Depends(require_admin)) -> dict:
+    doc = await db.settings.find_one({"key": "ticker_tape"}, {"_id": 0}) or {}
+    return {"messages": doc.get("messages", [])}
+
+
+@router.put("/admin/ticker")
+async def update_ticker(body: TickerUpdate, admin: User = Depends(require_admin)) -> dict:
+    messages = []
+    for m in body.messages:
+        text = m.text.strip()
+        if text:
+            messages.append({"id": m.id or str(uuid.uuid4()), "text": text[:200], "active": bool(m.active)})
+    if len(messages) > 20:
+        raise HTTPException(status_code=400, detail="Maximum 20 ticker messages")
+    await db.settings.update_one({"key": "ticker_tape"}, {"$set": {"messages": messages}}, upsert=True)
+    await log_admin_action(admin, "Updated ticker-tape", f"{len(messages)} message(s), {sum(1 for m in messages if m['active'])} active")
+    return {"messages": messages}
+
 
 @router.get("/settings", response_model=StoreSettings)
 async def get_settings() -> StoreSettings:
@@ -169,6 +197,13 @@ def _validate_coupon_terms(body: CouponCreate) -> None:
         raise HTTPException(status_code=400, detail="Max uses must be at least 1")
     if body.expires_at and _parse_expiry(body.expires_at) < datetime.now(timezone.utc):
         raise HTTPException(status_code=400, detail="Expiry date must be in the future")
+    if body.is_affiliate:
+        if body.commission_type not in ("percent", "points_per_dollar"):
+            raise HTTPException(status_code=400, detail="Commission type must be 'percent' or 'points_per_dollar'")
+        if body.commission_value < 0:
+            raise HTTPException(status_code=400, detail="Commission value cannot be negative")
+        if body.commission_type == "percent" and body.commission_value > 100:
+            raise HTTPException(status_code=400, detail="Commission percent cannot exceed 100")
 
 
 @router.post("/admin/coupons", response_model=Coupon)
@@ -185,6 +220,8 @@ async def create_coupon(body: CouponCreate, admin: User = Depends(require_admin)
         id=str(uuid.uuid4()), code=code,
         discount_type=body.discount_type, discount_value=body.discount_value,
         max_uses=body.max_uses, once_per_user=body.once_per_user, stackable=body.stackable,
+        is_affiliate=body.is_affiliate, affiliate_name=body.affiliate_name.strip(),
+        commission_type=body.commission_type, commission_value=body.commission_value,
         expires_at=_parse_expiry(body.expires_at).isoformat() if body.expires_at else None,
         uses_count=0, created_at=datetime.now(timezone.utc).isoformat(), created_by=admin.email)
     await db.coupons.insert_one(coupon.model_dump())
@@ -203,7 +240,9 @@ async def update_coupon(coupon_id: str, body: CouponCreate, admin: User = Depend
     _validate_coupon_terms(body.model_copy(update={"expires_at": None}) if unchanged_expiry else body)
     changes = {"discount_type": body.discount_type, "discount_value": body.discount_value,
                "max_uses": body.max_uses, "expires_at": new_expiry,
-               "once_per_user": body.once_per_user, "stackable": body.stackable}
+               "once_per_user": body.once_per_user, "stackable": body.stackable,
+               "is_affiliate": body.is_affiliate, "affiliate_name": body.affiliate_name.strip(),
+               "commission_type": body.commission_type, "commission_value": body.commission_value}
     await db.coupons.update_one({"id": coupon_id}, {"$set": changes})
     desc = f"{body.discount_value}% off" if body.discount_type == "percent" else f"${body.discount_value} off"
     await log_admin_action(admin, "Updated coupon", existing["code"], desc)
@@ -267,9 +306,16 @@ async def list_coupons(admin: User = Depends(require_admin)) -> dict:
         total_discount += discount_given
         total_revenue += revenue
         total_redemptions += c.get("uses_count", 0)
-        coupons.append({**c, "status": st, "orders": s.get("orders", 0),
-                        "paid_orders": s.get("paid_orders", 0),
-                        "discount_given": discount_given, "revenue": revenue})
+        entry = {**c, "status": st, "orders": s.get("orders", 0),
+                 "paid_orders": s.get("paid_orders", 0),
+                 "discount_given": discount_given, "revenue": revenue}
+        if c.get("is_affiliate"):
+            rate = float(c.get("commission_value") or 0)
+            if c.get("commission_type") == "points_per_dollar":
+                entry["commission_points"] = int(round(revenue * rate))
+            else:
+                entry["commission_earned"] = round(revenue * rate / 100, 2)
+        coupons.append(entry)
     return {"coupons": coupons,
             "summary": {"total": len(docs), **counts,
                         "total_redemptions": total_redemptions,

@@ -1,0 +1,38 @@
+{
+  "summary": "Iteration 39 full-stack testing of 6 new features (package protection, unit/suite field, research_ack, ticker-tape, admin points adjust, affiliate coupons). Backend: 7/7 iteration39 tests PASS (research_ack gate 400/200, package_protection math 2% of (subtotal - discounts - rewards + shipping) verified $2.30 on $115 base, protection=0 when off, ticker CRUD with public-vs-admin filtering, >20 messages -> 400, non-admin -> 401/403, points adjust +250/-250/0=400/non-admin=403/floor-at-0/restore-to-500, affiliate coupon creation with commission_type validation, commission_earned = 10% of order.total after verification, points_per_dollar coupon with commission_points=0 at zero sales). Regression: 45/46 pass on the three requested suites; the single failure is a pre-existing shipping-fee hardcode in test_iteration12_shipping.py (expects $20, live store setting is $15 per owner) — NOT related to this iteration. Frontend: home ticker-tape marquee renders and scrolls with both saved messages; ticker NOT rendered on /admin (confirmed once auth ok); checkout shows 'Unit / Suite # (optional)' label on address-line2-input, package-protection-checkbox toggles a checkout-protection-row ('Package Protection (+2%) $2.30') and updates total $115 -> $117.30, research-ack-checkbox present, place-order-button initial disabled state confirmed; admin Ticker-Tape tab (data-testid admin-tab-ticker present in tab list) with add/save/remove/toggle testids all functional, save propagates to public /api/ticker; admin Coupons tab affiliate toggle reveals affiliate-fields (verified before=absent, after=present); admin Users tab coin button opens window.prompt sequence (amount then reason) and adjusts points +100 -> 600, -100 -> 500 correctly. All test data cleaned up (orders deleted, coupons deleted, buyer=500 points, ticker restored to 2 saved messages).",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration39_features.py",
+    "/app/test_reports/pytest/iteration39.xml"
+  ],
+  "action_items": [
+    "OPTIONAL: The review request states the admin Users coin button testid 'starts with adjust-points-' followed by user_id. Actual implementation uses email as the suffix (e.g. adjust-points-buyer.tester@example.com). Functionally equivalent but worth noting — main agent may want to align to user_id for stability if emails change, or update the review-request test convention.",
+    "OPTIONAL: Pre-existing failure in tests/test_iteration12_shipping.py::TestValidOrderCreation::test_valid_order_normalizes_postal_and_totals — asserts shipping_fee == 20 but live store settings has 15. Not caused by iteration 39; consider parameterizing that test to read from /api/settings."
+  ],
+  "critical_code_review_comments": [
+    "orders.py::_price_order: package_protection is computed on (after_coupon - rewards_discount + shipping) which matches the spec ('base = merch after discounts/rewards + shipping'). Verified numerically at $2.30 on $115. Card fee correctly applied AFTER protection.",
+    "store.py::update_ticker: silently drops empty-text messages before the 20-message check. This means client can post 20 valid + N empty and pass — probably fine but worth noting for the main agent as a subtle behavior.",
+    "store.py::list_coupons: commission_earned/commission_points are computed on-the-fly from paid-status revenue. This is stateless (good, no drift) but requires re-aggregating orders on every list call. Fine at current scale."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration39_features.py (new)"
+  ],
+  "success_rate": {
+    "backend": "100% (7/7 iteration39) + 45/46 regression (1 pre-existing shipping fee assumption unrelated)",
+    "frontend": "100% (ticker home/admin gating, checkout UI + protection math, admin ticker CRUD, coupon affiliate toggle, admin points adjust dialog flow)"
+  },
+  "test_credentials": "general_test_session_token_001 (admin), buyer_test_session_token_001 (buyer test-buyer-001, 500 pts) — per /app/memory/test_credentials.md.",
+  "seed_data_creation": "None persisted. Ephemeral during testing: coupons AFFTEST/AFFPTS and one attributed order (all deleted); TEST UI MSG ticker entry (removed and ticker restored to the 2 original demo messages via API); buyer points transiently moved +100/-100 and back to 500.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "All 6 iteration-39 features verified end-to-end. TURNSTILE_SECRET_KEY was intentionally blank for this run — restore it via main agent after. Buyer cart still has 1x Retatrutide (unused, safe to reuse). One pre-existing shipping-fee test in test_iteration12_shipping.py fails on live $15 shipping — not this iteration's regression. Note the adjust-points-<email> testid convention (not user_id) if writing future tests.",
+  "rca of the issue": "N/A — no defects found."
+}

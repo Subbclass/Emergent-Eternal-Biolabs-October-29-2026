@@ -338,7 +338,7 @@ class TestOrderTurnstileGuard:
         pid = api.get(f"{BASE_URL}/api/products").json()[0]["id"]
         r = buyer.post(f"{BASE_URL}/api/orders", json={
             "items": [{"product_id": pid, "quantity": 5}],
-            "elapsed_ms": 5000,
+            "elapsed_ms": 5000, "research_ack": True,
             "shipping_address": VALID_ADDRESS,
         })
         if r.status_code == 200:  # Turnstile blanked in this environment

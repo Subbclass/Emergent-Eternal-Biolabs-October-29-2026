@@ -71,6 +71,8 @@ def _items_table(order: dict) -> str:
     if order.get("rewards_discount"):
         extras += f"<tr><td colspan='2' style='padding:6px 0;color:#8A6D2F;'>Rewards applied</td><td align='right' style='padding:6px 0;color:#8A6D2F;'>−{_money(order['rewards_discount'])}</td></tr>"
     ship = order.get("shipping_fee", 0)
+    if order.get("package_protection"):
+        extras += f"<tr><td colspan='2' style='padding:6px 0;'>Package Protection (signature on delivery)</td><td align='right' style='padding:6px 0;'>{_money(order['package_protection'])}</td></tr>"
     extras += f"<tr><td colspan='2' style='padding:6px 0;'>Shipping</td><td align='right' style='padding:6px 0;'>{_money(ship) if ship else 'FREE'}</td></tr>"
     if order.get("card_fee"):
         extras += f"<tr><td colspan='2' style='padding:6px 0;'>Card processing fee</td><td align='right' style='padding:6px 0;'>{_money(order['card_fee'])}</td></tr>"

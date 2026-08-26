@@ -161,7 +161,7 @@ class TestOrdersAntiBot:
         r = buyer.post(f"{BASE_URL}/api/orders", json={
             "items": [{"product_id": pid, "quantity": 1}],
             "company": "SpamBot Inc",
-            "elapsed_ms": 5000,
+            "elapsed_ms": 5000, "research_ack": True,
             "shipping_address": VALID_ADDRESS,
         })
         assert r.status_code == 400
@@ -170,7 +170,7 @@ class TestOrdersAntiBot:
         pid = self._first_product_id(api)
         r = buyer.post(f"{BASE_URL}/api/orders", json={
             "items": [{"product_id": pid, "quantity": 1}],
-            "elapsed_ms": 500,  # too fast
+            "elapsed_ms": 500, "research_ack": True,  # too fast
             "shipping_address": VALID_ADDRESS,
         })
         assert r.status_code == 400
@@ -180,7 +180,7 @@ class TestOrdersAntiBot:
         pid = self._first_product_id(api)
         r = buyer.post(f"{BASE_URL}/api/orders", json={
             "items": [{"product_id": pid, "quantity": 1}],
-            "elapsed_ms": 5000,
+            "elapsed_ms": 5000, "research_ack": True,
             "shipping_address": VALID_ADDRESS,
             # no turnstile_token
         })
@@ -196,7 +196,7 @@ class TestOrdersAntiBot:
         pid = self._first_product_id(api)
         r = buyer.post(f"{BASE_URL}/api/orders", json={
             "items": [{"product_id": pid, "quantity": 1}],
-            "elapsed_ms": 5000,
+            "elapsed_ms": 5000, "research_ack": True,
             "shipping_address": VALID_ADDRESS,
             "turnstile_token": "invalid_token_xyz",
         })

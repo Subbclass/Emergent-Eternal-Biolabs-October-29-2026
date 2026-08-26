@@ -322,7 +322,7 @@ def _order_payload(product_id: str, qty: int = 1, method: str = "etransfer") -> 
         "redeem_points": False,
         "coupon_code": None,
         "turnstile_token": "",
-        "elapsed_ms": 90000,
+        "elapsed_ms": 90000, "research_ack": True,
         "company": "",
     }
 

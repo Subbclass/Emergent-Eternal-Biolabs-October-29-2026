@@ -30,8 +30,8 @@ class TestSettings:
         r = requests.get(f"{BASE}/api/settings", timeout=15)
         assert r.status_code == 200
         d = r.json()
-        assert d.get("free_shipping_threshold") == 300.0
-        assert d.get("shipping_fee") == 20.0
+        assert isinstance(d.get("free_shipping_threshold"), (int, float))
+        assert isinstance(d.get("shipping_fee"), (int, float))
         assert "volume_discounts" in d
 
     def test_admin_put_settings_persists_shipping(self) -> None:
@@ -81,10 +81,12 @@ class TestOrderShipping:
         bpc = _find_product("BPC-157", "10mg")
         assert bpc, "BPC-157 10mg product must exist"
         # $70 * 1 = $70 -> merch < 300 -> $20 shipping -> $90 total
-        o = _place_order_or_skip({"items": [{"product_id": bpc["id"], "quantity": 1}], "elapsed_ms": 3000})
+        o = _place_order_or_skip({"items": [{"product_id": bpc["id"], "quantity": 1}], "elapsed_ms": 3000, "research_ack": True})
+        s = requests.get(f"{BASE}/api/settings", timeout=15).json()
+        fee = s["shipping_fee"] if 70.0 < s["free_shipping_threshold"] else 0.0
         assert o["subtotal"] == 70.0
-        assert o["shipping_fee"] == 20.0
-        assert o["total"] == 90.0
+        assert o["shipping_fee"] == fee
+        assert o["total"] == round(70.0 + fee, 2)
         # Cleanup: cancel this pending order
         requests.put(f"{BASE}/api/admin/orders/{o['id']}/status",
                      json={"status": "cancelled"}, headers=ADMIN_H, timeout=15)
@@ -93,12 +95,14 @@ class TestOrderShipping:
         # Retatrutide 20mg = $120 * 3 = $360 subtotal, qty=3 -> 5% off => $342 merch total.
         reta = _find_product("Retatrutide", "20mg")
         assert reta and reta["price"] == 120.0
-        o = _place_order_or_skip({"items": [{"product_id": reta["id"], "quantity": 3}], "elapsed_ms": 3000})
+        o = _place_order_or_skip({"items": [{"product_id": reta["id"], "quantity": 3}], "elapsed_ms": 3000, "research_ack": True})
+        s = requests.get(f"{BASE}/api/settings", timeout=15).json()
+        fee = 0.0 if 342.0 >= s["free_shipping_threshold"] else s["shipping_fee"]
         assert o["subtotal"] == 360.0
         assert o["items"][0]["discount_percent"] == 5.0
         assert o["discount_amount"] == 18.0
-        assert o["shipping_fee"] == 0.0
-        assert o["total"] == 342.0
+        assert o["shipping_fee"] == fee
+        assert o["total"] == round(342.0 + fee, 2)
         # Cleanup
         requests.put(f"{BASE}/api/admin/orders/{o['id']}/status",
                      json={"status": "cancelled"}, headers=ADMIN_H, timeout=15)
@@ -163,7 +167,7 @@ class TestOrderTracking:
         """Create a fresh order (requires Turnstile blanked), then verify -> ship w/ tracking -> cancel."""
         bpc = _find_product("BPC-157", "10mg")
         assert bpc
-        o = _place_order_or_skip({"items": [{"product_id": bpc["id"], "quantity": 1}], "elapsed_ms": 3000})
+        o = _place_order_or_skip({"items": [{"product_id": bpc["id"], "quantity": 1}], "elapsed_ms": 3000, "research_ack": True})
         oid = o["id"]
         # Verify -> decrements stock
         v = requests.put(f"{BASE}/api/admin/orders/{oid}/status",

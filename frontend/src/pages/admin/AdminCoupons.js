@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { Ticket, Plus, Trash2, RefreshCw, Pencil } from "lucide-react";
+import { Ticket, Plus, Trash2, RefreshCw, Pencil, Handshake } from "lucide-react";
 import api from "../../lib/api";
 import { Input } from "../../components/ui/input";
 import { Button } from "../../components/ui/button";
@@ -16,7 +16,7 @@ const STATUS_STYLES = {
   expired: "bg-[#FBEAEA] text-[#B42318] border-[#B42318]/30",
 };
 
-const EMPTY_FORM = { code: "", discount_type: "percent", discount_value: "", max_uses: "", expires_at: "", once_per_user: false, stackable: false };
+const EMPTY_FORM = { code: "", discount_type: "percent", discount_value: "", max_uses: "", expires_at: "", once_per_user: false, stackable: false, is_affiliate: false, affiliate_name: "", commission_type: "percent", commission_value: "" };
 
 const toLocalInput = (iso) => {
   if (!iso) return "";
@@ -50,6 +50,10 @@ function CouponForm({ editing, onSaved, onCancelEdit, formRef }) {
         expires_at: toLocalInput(editing.expires_at),
         once_per_user: !!editing.once_per_user,
         stackable: !!editing.stackable,
+        is_affiliate: !!editing.is_affiliate,
+        affiliate_name: editing.affiliate_name || "",
+        commission_type: editing.commission_type || "percent",
+        commission_value: editing.commission_value ? String(editing.commission_value) : "",
       });
     } else {
       setForm(EMPTY_FORM);
@@ -71,6 +75,10 @@ function CouponForm({ editing, onSaved, onCancelEdit, formRef }) {
       expires_at: form.expires_at ? new Date(form.expires_at).toISOString() : null,
       once_per_user: form.once_per_user,
       stackable: form.stackable,
+      is_affiliate: form.is_affiliate,
+      affiliate_name: form.affiliate_name.trim(),
+      commission_type: form.commission_type,
+      commission_value: parseFloat(form.commission_value) || 0,
     };
     try {
       if (editing) {
@@ -156,6 +164,41 @@ function CouponForm({ editing, onSaved, onCancelEdit, formRef }) {
         <span className="text-sm text-[#1A1A1A]">Stackable</span>
         <span className="text-xs text-[#6E675F]">— can be combined with other coupons in the same order (overrides the one-coupon rule)</span>
       </label>
+      <label className="mt-2 flex items-center gap-2.5 cursor-pointer w-fit">
+        <input
+          type="checkbox"
+          data-testid="coupon-form-affiliate"
+          checked={form.is_affiliate}
+          onChange={(e) => setForm((f) => ({ ...f, is_affiliate: e.target.checked }))}
+          className="accent-[#8C7B6B] w-4 h-4"
+        />
+        <span className="text-sm text-[#1A1A1A]">Affiliate code</span>
+        <span className="text-xs text-[#6E675F]">— track sales attributed to a partner and the commission they've earned</span>
+      </label>
+      {form.is_affiliate && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-3 p-4 bg-[#F7F5F2] border border-[#DDD7CF] rounded-lg" data-testid="affiliate-fields">
+          <div>
+            <label className="text-xs text-[#6E675F] block mb-1.5">Affiliate name</label>
+            <Input data-testid="coupon-form-affiliate-name" value={form.affiliate_name} onChange={set("affiliate_name")} placeholder="Jane Doe / @janedoe" />
+          </div>
+          <div>
+            <label className="text-xs text-[#6E675F] block mb-1.5">Commission type</label>
+            <select
+              data-testid="coupon-form-commission-type"
+              value={form.commission_type}
+              onChange={set("commission_type")}
+              className="w-full h-9 border border-input rounded-md px-3 text-sm bg-white focus:outline-none focus:border-[#8C7B6B]"
+            >
+              <option value="percent">% of attributed sales (cash)</option>
+              <option value="points_per_dollar">Points per $1 of sales (product credit)</option>
+            </select>
+          </div>
+          <div>
+            <label className="text-xs text-[#6E675F] block mb-1.5">{form.commission_type === "percent" ? "Commission %" : "Points per $1"}</label>
+            <Input data-testid="coupon-form-commission-value" type="number" min="0" step="0.1" value={form.commission_value} onChange={set("commission_value")} placeholder="10" />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -257,6 +300,7 @@ export const AdminCoupons = () => {
   }
 
   const { coupons, summary } = data;
+  const affiliates = coupons.filter((c) => c.is_affiliate);
   const visible = filter === "all" ? coupons : coupons.filter((c) => c.status === filter);
   const filters = [
     { key: "all", label: `All (${summary.total})` },
@@ -284,6 +328,45 @@ export const AdminCoupons = () => {
       </div>
 
       <CouponForm editing={editing} formRef={formRef} onSaved={() => { setEditing(null); load(); }} onCancelEdit={() => setEditing(null)} />
+
+      {affiliates.length > 0 && (
+        <div className="mb-8" data-testid="affiliates-section">
+          <p className="text-xs tracking-[0.2em] uppercase font-semibold text-[#6E675F] flex items-center gap-2 mb-3">
+            <Handshake className="w-4 h-4" /> Affiliates ({affiliates.length})
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {affiliates.map((c) => (
+              <div key={c.id} className="border border-[#8C7B6B]/40 rounded-lg bg-white p-5" data-testid={`affiliate-card-${c.code}`}>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-semibold text-[#1A1A1A] truncate">{c.affiliate_name || c.code}</p>
+                  <span className="font-mono text-xs font-bold text-[#8C7B6B] shrink-0">{c.code}</span>
+                </div>
+                <div className="grid grid-cols-3 gap-2 mt-4 text-center">
+                  <div>
+                    <p className="text-lg font-medium text-[#1A1A1A]">{c.paid_orders}</p>
+                    <p className="text-[10px] uppercase tracking-wide text-[#6E675F]">Paid sales</p>
+                  </div>
+                  <div>
+                    <p className="text-lg font-medium text-[#1A1A1A]">{money(c.revenue)}</p>
+                    <p className="text-[10px] uppercase tracking-wide text-[#6E675F]">Revenue</p>
+                  </div>
+                  <div>
+                    <p className="text-lg font-medium text-[#2D6A4F]" data-testid={`affiliate-commission-${c.code}`}>
+                      {c.commission_type === "points_per_dollar" ? `${(c.commission_points || 0).toLocaleString()} pts` : money(c.commission_earned)}
+                    </p>
+                    <p className="text-[10px] uppercase tracking-wide text-[#6E675F]">Commission</p>
+                  </div>
+                </div>
+                <p className="text-[11px] text-[#6E675F] mt-3">
+                  {c.commission_type === "points_per_dollar"
+                    ? `${c.commission_value} pts per $1 of paid sales — settle in product/points`
+                    : `${c.commission_value}% of paid sales — settle in cash`}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-2 mb-6">
         {filters.map((f) => (
@@ -327,7 +410,14 @@ export const AdminCoupons = () => {
                   onClick={() => setExpandedId((id) => (id === c.id ? null : c.id))}
                   className={`cursor-pointer ${expandedId === c.id ? "bg-[#F7F5F2]" : ""}`}
                 >
-                  <TableCell className="font-mono font-semibold text-[#1A1A1A]">{c.code}</TableCell>
+                  <TableCell className="font-mono font-semibold text-[#1A1A1A]">
+                    {c.code}
+                    {c.is_affiliate && (
+                      <span className="block text-[10px] text-[#7C3AED] font-semibold font-sans" data-testid={`coupon-affiliate-badge-${c.code}`}>
+                        Affiliate{c.affiliate_name ? ` · ${c.affiliate_name}` : ""}
+                      </span>
+                    )}
+                  </TableCell>
                   <TableCell>
                     {c.discount_type === "percent" ? `${c.discount_value}% off` : `${money(c.discount_value)} off`}
                     {c.stackable && (

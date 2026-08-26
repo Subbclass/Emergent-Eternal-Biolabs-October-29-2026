@@ -147,6 +147,18 @@ class StoreSettings(BaseModel):
 class SiteModeUpdate(BaseModel):
     under_construction: bool
 
+class TickerMessage(BaseModel):
+    id: str = ""
+    text: str
+    active: bool = True
+
+class TickerUpdate(BaseModel):
+    messages: List[TickerMessage] = []
+
+class PointsAdjustIn(BaseModel):
+    amount: int
+    reason: str = ""
+
 class OrderItemIn(BaseModel):
     product_id: str
     quantity: int
@@ -171,6 +183,8 @@ class OrderCreate(BaseModel):
     redeem_points: bool = False
     coupon_code: Optional[str] = None
     coupon_codes: List[str] = []
+    package_protection: bool = False
+    research_ack: bool = False
     payment_method: str = "etransfer"
     turnstile_token: Optional[str] = None
     elapsed_ms: Optional[int] = None
@@ -200,6 +214,8 @@ class Order(BaseModel):
     coupon_code: Optional[str] = None
     coupon_discount: float = 0.0
     coupons_applied: List[CouponApplied] = []
+    package_protection: float = 0.0
+    research_ack: bool = False
     shipping_fee: float = 0.0
     payment_method: str = "etransfer"
     card_fee: float = 0.0
@@ -237,6 +253,10 @@ class CouponCreate(BaseModel):
     expires_at: Optional[str] = None
     once_per_user: bool = False
     stackable: bool = False
+    is_affiliate: bool = False
+    affiliate_name: str = ""
+    commission_type: str = "percent"
+    commission_value: float = 0.0
 
 class Coupon(BaseModel):
     id: str
@@ -247,6 +267,10 @@ class Coupon(BaseModel):
     expires_at: Optional[str] = None
     once_per_user: bool = False
     stackable: bool = False
+    is_affiliate: bool = False
+    affiliate_name: str = ""
+    commission_type: str = "percent"
+    commission_value: float = 0.0
     uses_count: int = 0
     created_at: str
     created_by: str = ""

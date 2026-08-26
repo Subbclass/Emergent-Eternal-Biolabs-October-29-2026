@@ -243,6 +243,12 @@ export default function OrderConfirmation() {
               <span className="text-[#2D6A4F] font-medium" data-testid="confirmation-shipping-amount">FREE</span>
             )}
           </div>
+          {(order.package_protection || 0) > 0 && (
+            <div className="flex justify-between text-sm" data-testid="confirmation-protection-row">
+              <span className="text-[#6E675F]">Package Protection (signature on delivery)</span>
+              <span className="text-[#1A1A1A]" data-testid="confirmation-protection-amount">${order.package_protection.toFixed(2)}</span>
+            </div>
+          )}
           {(order.card_fee || 0) > 0 && (
             <div className="flex justify-between text-sm" data-testid="confirmation-card-fee-row">
               <span className="text-[#6E675F]">Card processing fee</span>

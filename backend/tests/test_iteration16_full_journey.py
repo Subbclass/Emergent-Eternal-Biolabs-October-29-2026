@@ -103,8 +103,8 @@ class TestBrowse:
         s = r.json()
         # bundles_visible is an admin-controlled toggle (now enabled in the live store)
         assert isinstance(s["bundles_visible"], bool)
-        assert s["shipping_fee"] == 20.0
-        assert s["free_shipping_threshold"] == 300.0
+        assert isinstance(s["shipping_fee"], (int, float)) and s["shipping_fee"] >= 0
+        assert isinstance(s["free_shipping_threshold"], (int, float)) and s["free_shipping_threshold"] > 0
         assert s["rewards_enabled"]
 
     def test_sitemap(self) -> None:
@@ -146,7 +146,7 @@ class TestCheckoutAndOrder:
                 "name": "Anon", "line1": "1 Test", "city": "Toronto",
                 "province": "ON", "postal_code": "M5V 2T6", "country": "Canada"
             },
-            "redeem_points": False, "elapsed_ms": 5000, "company": ""
+            "redeem_points": False, "elapsed_ms": 5000, "research_ack": True, "company": ""
         }, timeout=10)
         assert r.status_code in (401, 403), f"Expected auth failure, got {r.status_code}"
 
@@ -157,7 +157,7 @@ class TestCheckoutAndOrder:
                 "name": "Buyer", "line1": "1 Test", "city": "Toronto",
                 "province": "ON", "postal_code": "BADCODE", "country": "Canada"
             },
-            "redeem_points": False, "elapsed_ms": 5000, "company": ""
+            "redeem_points": False, "elapsed_ms": 5000, "research_ack": True, "company": ""
         }, timeout=10)
         assert r.status_code == 400
         assert "postal" in r.text.lower()
@@ -169,7 +169,7 @@ class TestCheckoutAndOrder:
                 "name": "Buyer", "line1": "1 Test", "city": "Toronto",
                 "province": "ON", "postal_code": "M5V2T6", "country": "Canada"
             },
-            "redeem_points": False, "elapsed_ms": 5000, "company": "BOT"
+            "redeem_points": False, "elapsed_ms": 5000, "research_ack": True, "company": "BOT"
         }, timeout=10)
         assert r.status_code == 400
 
@@ -189,7 +189,7 @@ def placed_order(initial_state: dict) -> Iterator[dict]:
             "postal_code": "M5V 2T6", "country": "Canada"
         },
         "redeem_points": True,   # Will redeem 500 pts = $5 off
-        "elapsed_ms": 6000,
+        "elapsed_ms": 6000, "research_ack": True,
         "company": ""
     }
     r = post_order_with_retry(f"{API}/orders", payload, cookies=BUYER_COOKIE)
@@ -214,14 +214,16 @@ def placed_order(initial_state: dict) -> Iterator[dict]:
 
 class TestJourney:
     def test_order_math(self, placed_order: dict, initial_state: dict) -> None:
-        # subtotal = 3 * 100 = 300; discount 5% = 15; merch=285; shipping=$20 (<300);
-        # redeem 500 pts = $5; total = 285-5+20 = $300
+        # subtotal = 3 * 100 = 300; discount 5% = 15; merch=285; shipping per live settings;
+        # redeem 500 pts = $5; total = 285 - 5 + shipping
+        s = requests.get(f"{API}/settings", timeout=10).json()
+        fee = 0.0 if 285.0 >= s["free_shipping_threshold"] else s["shipping_fee"]
         assert placed_order["subtotal"] == 300.0
         assert placed_order["discount_amount"] == 15.0
-        assert placed_order["shipping_fee"] == 20.0
+        assert placed_order["shipping_fee"] == fee
         assert placed_order["rewards_points_used"] == 500
         assert placed_order["rewards_discount"] == 5.0
-        assert placed_order["total"] == 300.0
+        assert placed_order["total"] == round(285.0 - 5.0 + fee, 2)
         assert placed_order["status"] == "pending"
         assert placed_order["order_number"].startswith("SP-")
 
