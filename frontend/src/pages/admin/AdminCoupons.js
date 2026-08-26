@@ -261,6 +261,7 @@ export const AdminCoupons = () => {
   const [deletingId, setDeletingId] = useState(null);
   const [editing, setEditing] = useState(null);
   const [expandedId, setExpandedId] = useState(null);
+  const [payoutsFor, setPayoutsFor] = useState({});
   const formRef = useRef(null);
 
   const startEdit = (c) => {
@@ -302,6 +303,36 @@ export const AdminCoupons = () => {
   const { coupons, summary } = data;
   const affiliates = coupons.filter((c) => c.is_affiliate);
   const visible = filter === "all" ? coupons : coupons.filter((c) => c.status === filter);
+
+  const loadPayouts = async (c, force = false) => {
+    if (payoutsFor[c.id] && !force) {
+      setPayoutsFor((prev) => ({ ...prev, [c.id]: null }));
+      return;
+    }
+    try {
+      const { data: d } = await api.get(`/admin/coupons/${c.id}/payouts`);
+      setPayoutsFor((prev) => ({ ...prev, [c.id]: d.payouts }));
+    } catch {
+      toast.error("Failed to load payout history");
+    }
+  };
+
+  const settle = async (c) => {
+    const pts = c.commission_type === "points_per_dollar";
+    const amt = pts ? `${(c.commission_outstanding || 0).toLocaleString()} pts` : money(c.commission_outstanding || 0);
+    const note = window.prompt(
+      `Mark ${amt} as settled (paid out) for ${c.affiliate_name || c.code}?\n\nOptional note — e.g. "e-transfer sent" or "product shipped" (OK to confirm, Cancel to abort):`
+    );
+    if (note === null) return;
+    try {
+      await api.post(`/admin/coupons/${c.id}/payouts`, { note });
+      toast.success(`Payout recorded — ${c.code} balance reset to 0`);
+      load();
+      if (payoutsFor[c.id]) loadPayouts(c, true);
+    } catch (e) {
+      toast.error(e.response?.data?.detail || "Failed to record payout");
+    }
+  };
   const filters = [
     { key: "all", label: `All (${summary.total})` },
     { key: "unused", label: `Unused (${summary.unused})` },
@@ -335,35 +366,73 @@ export const AdminCoupons = () => {
             <Handshake className="w-4 h-4" /> Affiliates ({affiliates.length})
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {affiliates.map((c) => (
-              <div key={c.id} className="border border-[#8C7B6B]/40 rounded-lg bg-white p-5" data-testid={`affiliate-card-${c.code}`}>
-                <div className="flex items-center justify-between gap-2">
-                  <p className="font-semibold text-[#1A1A1A] truncate">{c.affiliate_name || c.code}</p>
-                  <span className="font-mono text-xs font-bold text-[#8C7B6B] shrink-0">{c.code}</span>
+            {affiliates.map((c) => {
+              const pts = c.commission_type === "points_per_dollar";
+              const fmt = (v) => (pts ? `${(v || 0).toLocaleString()} pts` : money(v || 0));
+              const lifetime = pts ? c.commission_points : c.commission_earned;
+              const history = payoutsFor[c.id];
+              return (
+                <div key={c.id} className="border border-[#8C7B6B]/40 rounded-lg bg-white p-5" data-testid={`affiliate-card-${c.code}`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-semibold text-[#1A1A1A] truncate">{c.affiliate_name || c.code}</p>
+                    <span className="font-mono text-xs font-bold text-[#8C7B6B] shrink-0">{c.code}</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 mt-4 text-center">
+                    <div>
+                      <p className="text-lg font-medium text-[#1A1A1A]">{c.paid_orders}</p>
+                      <p className="text-[10px] uppercase tracking-wide text-[#6E675F]">Paid sales</p>
+                    </div>
+                    <div>
+                      <p className="text-lg font-medium text-[#1A1A1A]">{money(c.revenue)}</p>
+                      <p className="text-[10px] uppercase tracking-wide text-[#6E675F]">Revenue</p>
+                    </div>
+                    <div>
+                      <p className={`text-lg font-medium ${(c.commission_outstanding || 0) > 0 ? "text-[#2D6A4F]" : "text-[#9A9088]"}`} data-testid={`affiliate-outstanding-${c.code}`}>
+                        {fmt(c.commission_outstanding)}
+                      </p>
+                      <p className="text-[10px] uppercase tracking-wide text-[#6E675F]">Owed now</p>
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-[#6E675F] mt-3" data-testid={`affiliate-lifetime-${c.code}`}>
+                    {pts ? `${c.commission_value} pts per $1` : `${c.commission_value}% of sales`} · lifetime {fmt(lifetime)} · settled {fmt(c.commission_settled)}
+                  </p>
+                  <div className="flex gap-2 mt-3">
+                    <button
+                      data-testid={`settle-affiliate-${c.code}`}
+                      onClick={() => settle(c)}
+                      disabled={!(c.commission_outstanding > 0)}
+                      className="flex-1 text-[11px] tracking-[0.12em] uppercase font-semibold bg-[#2D6A4F] text-white rounded-md px-3 py-2 hover:bg-[#245740] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      Mark Settled
+                    </button>
+                    <button
+                      data-testid={`affiliate-payouts-toggle-${c.code}`}
+                      onClick={() => loadPayouts(c)}
+                      className="text-[11px] tracking-[0.12em] uppercase font-semibold text-[#8C7B6B] border border-[#8C7B6B] rounded-md px-3 py-2 hover:bg-[#8C7B6B] hover:text-white transition-colors"
+                    >
+                      Payouts ({c.payout_count || 0})
+                    </button>
+                  </div>
+                  {history && (
+                    <div className="mt-3 border-t border-[#EFEBE6] pt-3 space-y-2 max-h-44 overflow-y-auto" data-testid={`affiliate-payout-log-${c.code}`}>
+                      {history.length === 0 && <p className="text-xs text-[#6E675F]">No payouts recorded yet.</p>}
+                      {history.map((p) => (
+                        <div key={p.id} className="text-xs flex items-start justify-between gap-2" data-testid={`payout-row-${p.id}`}>
+                          <div className="min-w-0">
+                            <p className="text-[#1A1A1A] font-medium">
+                              {p.unit === "points" ? `${(p.amount || 0).toLocaleString()} pts` : money(p.amount)}
+                              <span className="text-[#6E675F] font-normal"> · {new Date(p.created_at).toLocaleDateString("en-CA")}</span>
+                            </p>
+                            {p.note && <p className="text-[#6E675F] truncate">{p.note}</p>}
+                          </div>
+                          <span className="text-[#9A9088] shrink-0">{p.paid_by?.split("@")[0]}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
-                <div className="grid grid-cols-3 gap-2 mt-4 text-center">
-                  <div>
-                    <p className="text-lg font-medium text-[#1A1A1A]">{c.paid_orders}</p>
-                    <p className="text-[10px] uppercase tracking-wide text-[#6E675F]">Paid sales</p>
-                  </div>
-                  <div>
-                    <p className="text-lg font-medium text-[#1A1A1A]">{money(c.revenue)}</p>
-                    <p className="text-[10px] uppercase tracking-wide text-[#6E675F]">Revenue</p>
-                  </div>
-                  <div>
-                    <p className="text-lg font-medium text-[#2D6A4F]" data-testid={`affiliate-commission-${c.code}`}>
-                      {c.commission_type === "points_per_dollar" ? `${(c.commission_points || 0).toLocaleString()} pts` : money(c.commission_earned)}
-                    </p>
-                    <p className="text-[10px] uppercase tracking-wide text-[#6E675F]">Commission</p>
-                  </div>
-                </div>
-                <p className="text-[11px] text-[#6E675F] mt-3">
-                  {c.commission_type === "points_per_dollar"
-                    ? `${c.commission_value} pts per $1 of paid sales — settle in product/points`
-                    : `${c.commission_value}% of paid sales — settle in cash`}
-                </p>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

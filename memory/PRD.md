@@ -552,3 +552,10 @@ printShippingLabel: on-screen view now shows the label zoomed to ~94% of viewpor
 6. Affiliates on coupons: Coupon.is_affiliate/affiliate_name/commission_type(percent|points_per_dollar)/commission_value; validation in _validate_coupon_terms; list_coupons computes commission_earned ($=revenue*pct/100) or commission_points (revenue*pts_per_$) from PAID revenue, stateless; AdminCoupons: affiliate toggle+fields in form, Affiliates card section (affiliates-section), purple badge in table. Commission is TRACKED ONLY (settled manually per user choice).
 ALSO: permanently fixed recurring settings-drift test failures — iteration6/12/16 shipping/threshold/bundles asserts now read live /api/settings (39/39 pass). 26 leftover test orders cleaned; buyer back to 500 pts; Turnstile restored+armed.
 NOTE: features live in PREVIEW; user must redeploy to push to production (eternalbiolabs.ca).
+
+### 2026-06 fork (batch 40) — Affiliate Payout Log (SELF-TESTED: 13/13 API checks + UI screenshot)
+- New collection `affiliate_payouts` {id, coupon_id, code, affiliate_name, commission_type, amount, unit CAD|points, note, revenue_at_payout, created_at, paid_by}.
+- POST /api/admin/coupons/{id}/payouts — settles FULL current outstanding (computed server-side: earned-from-paid-revenue − settled-total via _paid_revenue_for_code + _affiliate_payout_totals); 400 if nothing outstanding or not affiliate; activity-logged. GET .../payouts returns history (max 200).
+- list_coupons affiliate entries now include commission_settled, commission_outstanding (floor 0), payout_count alongside lifetime commission_earned/commission_points.
+- AdminCoupons affiliate cards: "Owed now" stat (green when >0), lifetime·settled sub-line, Mark Settled button (window.prompt note, disabled at 0) + Payouts(n) history toggle. Testids: settle-affiliate-{code}, affiliate-payouts-toggle-{code}, affiliate-outstanding-{code}, affiliate-payout-log-{code}, payout-row-{id}.
+- Verified: settle→balance 0→new sale re-accrues on top of settled; double-settle 400; non-admin 403; lifetime preserved. Turnstile restored+armed after tests. IN PREVIEW — needs redeploy for production.

@@ -159,6 +159,9 @@ class PointsAdjustIn(BaseModel):
     amount: int
     reason: str = ""
 
+class AffiliatePayoutIn(BaseModel):
+    note: str = ""
+
 class OrderItemIn(BaseModel):
     product_id: str
     quantity: int
