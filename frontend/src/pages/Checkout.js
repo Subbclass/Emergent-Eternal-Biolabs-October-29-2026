@@ -76,6 +76,26 @@ export default function Checkout() {
     if (user?.name) setAddress((a) => (a.name ? a : { ...a, name: user.name }));
   }, [user]);
 
+  // Auto-apply a remembered affiliate/referral code (?ref=CODE link, 30-day memory)
+  const refApplied = useRef(false);
+  useEffect(() => {
+    if (refApplied.current) return;
+    refApplied.current = true;
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem("eb_ref") || "null"); } catch { return; }
+    if (!saved?.code || (saved.expires || 0) < Date.now()) return;
+    api.post("/coupons/validate", { code: saved.code })
+      .then(({ data }) => {
+        setCoupons((prev) =>
+          prev.some((c) => c.code === data.code) || (!data.stackable && prev.some((c) => !c.stackable))
+            ? prev
+            : [...prev, data]
+        );
+        toast.success(`Referral code ${data.code} applied`);
+      })
+      .catch(() => localStorage.removeItem("eb_ref"));
+  }, []);
+
   // One non-stackable coupon competes with the bulk discount (bigger wins);
   // coupons flagged stackable always apply on top, each on the remaining total.
   const primary = coupons.find((c) => !c.stackable) || null;

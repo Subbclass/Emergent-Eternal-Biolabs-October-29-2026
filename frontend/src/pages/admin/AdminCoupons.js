@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { Ticket, Plus, Trash2, RefreshCw, Pencil, Handshake } from "lucide-react";
+import { Ticket, Plus, Trash2, RefreshCw, Pencil, Handshake, Link2 } from "lucide-react";
 import api from "../../lib/api";
 import { Input } from "../../components/ui/input";
 import { Button } from "../../components/ui/button";
@@ -333,6 +333,13 @@ export const AdminCoupons = () => {
       toast.error(e.response?.data?.detail || "Failed to record payout");
     }
   };
+  const copyRefLink = (c) => {
+    const link = `${window.location.origin}/?ref=${encodeURIComponent(c.code)}`;
+    navigator.clipboard.writeText(link)
+      .then(() => toast.success(`Affiliate link for ${c.code} copied`))
+      .catch(() => window.prompt("Copy this link:", link));
+  };
+
   const filters = [
     { key: "all", label: `All (${summary.total})` },
     { key: "unused", label: `Unused (${summary.unused})` },
@@ -411,6 +418,15 @@ export const AdminCoupons = () => {
                       className="text-[11px] tracking-[0.12em] uppercase font-semibold text-[#8C7B6B] border border-[#8C7B6B] rounded-md px-3 py-2 hover:bg-[#8C7B6B] hover:text-white transition-colors"
                     >
                       Payouts ({c.payout_count || 0})
+                    </button>
+                    <button
+                      data-testid={`copy-affiliate-link-${c.code}`}
+                      onClick={() => copyRefLink(c)}
+                      title={`Copy shareable link — auto-applies ${c.code} at checkout`}
+                      aria-label={`Copy affiliate link for ${c.code}`}
+                      className="text-[#8C7B6B] border border-[#8C7B6B] rounded-md px-2.5 py-2 hover:bg-[#8C7B6B] hover:text-white transition-colors"
+                    >
+                      <Link2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
                   {history && (

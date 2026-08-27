@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { HelmetProvider } from "react-helmet-async";
 import { Toaster } from "./components/ui/sonner";
+import { toast } from "sonner";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { CartProvider } from "./context/CartContext";
 import api from "./lib/api";
@@ -38,6 +39,13 @@ function AppRouter() {
       .then(({ data }) => setSiteMode(data))
       .catch(() => setSiteMode({ under_construction: false }));
   }, []);
+
+  useEffect(() => {
+    const ref = (new URLSearchParams(location.search).get("ref") || "").trim().toUpperCase();
+    if (!ref || !/^[A-Z0-9_-]{2,40}$/.test(ref)) return;
+    localStorage.setItem("eb_ref", JSON.stringify({ code: ref, expires: Date.now() + 30 * 24 * 3600 * 1000 }));
+    toast.success(`Discount code ${ref} will be applied at checkout`);
+  }, [location.search]);
 
   useEffect(() => {
     if (location.pathname.startsWith("/admin") || location.hash?.includes("session_id=")) return;
