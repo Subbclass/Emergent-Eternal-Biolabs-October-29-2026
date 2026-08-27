@@ -2,6 +2,8 @@
 import os
 import re
 import time
+from collections.abc import Iterator
+
 import pytest
 import requests
 
@@ -15,7 +17,7 @@ H_ADMIN = {"Authorization": f"Bearer {ADMIN}"}
 H_BUYER = {"Authorization": f"Bearer {BUYER}"}
 
 
-def _post_order(body, retries=8):
+def _post_order(body: dict, retries: int = 8) -> requests.Response:
     """POST an order, riding out 30s-cooldown / rate-limit 429s (parallel workers share the buyer)."""
     r = requests.post(f"{API}/orders", json=body, headers=H_BUYER, timeout=30)
     for _ in range(retries):
@@ -27,7 +29,7 @@ def _post_order(body, retries=8):
     return r
 
 
-def _sample_order_body(**over):
+def _sample_order_body(**over: object) -> dict:
     body = {
         "items": [{"product_id": None, "quantity": 1}],  # filled later
         "shipping_address": {
@@ -45,7 +47,7 @@ def _sample_order_body(**over):
 
 
 @pytest.fixture(scope="module")
-def product_id():
+def product_id() -> str:
     r = requests.get(f"{API}/products", timeout=15)
     assert r.status_code == 200
     for p in r.json():
@@ -55,7 +57,7 @@ def product_id():
 
 
 @pytest.fixture(scope="module")
-def store_settings():
+def store_settings() -> dict:
     r = requests.get(f"{API}/settings", timeout=15)
     assert r.status_code == 200
     return r.json()
@@ -63,27 +65,27 @@ def store_settings():
 
 # --------------- research_ack ---------------
 class TestResearchAck:
-    def test_missing_research_ack_400(self, product_id):
+    def test_missing_research_ack_400(self, product_id: str) -> None:
         body = _sample_order_body(research_ack=False)
         body["items"] = [{"product_id": product_id, "quantity": 1}]
         r = _post_order(body)
         assert r.status_code == 400
         assert "research" in r.text.lower()
 
-    def test_with_research_ack_ok(self, product_id):
+    def test_with_research_ack_ok(self, product_id: str) -> None:
         body = _sample_order_body(research_ack=True)
         body["items"] = [{"product_id": product_id, "quantity": 1}]
         r = _post_order(body)
         assert r.status_code == 200, r.text
         data = r.json()
-        assert data["research_ack"] == True  # noqa: E712 — JSON boolean value check
+        assert data["research_ack"] is True
         # cleanup
         requests.delete(f"{API}/admin/orders/{data['id']}", headers=H_ADMIN)
 
 
 # --------------- Package Protection ---------------
 class TestPackageProtection:
-    def test_protection_math(self, product_id, store_settings):
+    def test_protection_math(self, product_id: str, store_settings: dict) -> None:
         time.sleep(31)  # cooldown
         body = _sample_order_body(package_protection=True)
         body["items"] = [{"product_id": product_id, "quantity": 1}]
@@ -98,7 +100,7 @@ class TestPackageProtection:
         # cleanup
         requests.delete(f"{API}/admin/orders/{o['id']}", headers=H_ADMIN)
 
-    def test_protection_off(self, product_id):
+    def test_protection_off(self, product_id: str) -> None:
         time.sleep(31)
         body = _sample_order_body(package_protection=False)
         body["items"] = [{"product_id": product_id, "quantity": 1}]
@@ -111,7 +113,7 @@ class TestPackageProtection:
 
 # --------------- Ticker ---------------
 class TestTicker:
-    def test_ticker_flow(self):
+    def test_ticker_flow(self) -> None:
         # snapshot
         original = requests.get(f"{API}/admin/ticker", headers=H_ADMIN, timeout=15).json()
         try:
@@ -162,7 +164,7 @@ class TestPointsAdjust:
         return requests.put(f"{API}/admin/users/{BUYER_ID}/points",
                             json={"amount": amount, "reason": "test"}, headers=headers, timeout=15)
 
-    def test_grant_and_deduct_roundtrip(self):
+    def test_grant_and_deduct_roundtrip(self) -> None:
         original = self._buyer_points()
         r = self._adjust(250)
         assert r.status_code == 200
@@ -171,13 +173,13 @@ class TestPointsAdjust:
         assert r.status_code == 200
         assert r.json()["points"] == original
 
-    def test_zero_amount_rejected(self):
+    def test_zero_amount_rejected(self) -> None:
         assert self._adjust(0).status_code == 400
 
-    def test_non_admin_blocked(self):
+    def test_non_admin_blocked(self) -> None:
         assert self._adjust(5, headers=H_BUYER).status_code in (401, 403)
 
-    def test_over_deduct_floors_at_zero_then_restore(self):
+    def test_over_deduct_floors_at_zero_then_restore(self) -> None:
         r = self._adjust(-999999)
         assert r.status_code == 200
         assert r.json()["points"] == 0
@@ -199,13 +201,13 @@ AFF_PAYLOADS = [
 
 class TestAffiliateCoupons:
     @staticmethod
-    def _coupon(code: str) -> dict:
+    def _coupon(code: str) -> dict | None:
         r = requests.get(f"{API}/admin/coupons", headers=H_ADMIN, timeout=15)
         assert r.status_code == 200
         return next((c for c in r.json()["coupons"] if c["code"] == code), None)
 
     @pytest.fixture(scope="class")
-    def affiliate_coupons(self):
+    def affiliate_coupons(self) -> Iterator[dict]:
         created = {}
         for payload in AFF_PAYLOADS:
             stale = self._coupon(payload["code"])
@@ -218,21 +220,21 @@ class TestAffiliateCoupons:
         for cid in created.values():
             requests.delete(f"{API}/admin/coupons/{cid}", headers=H_ADMIN, timeout=15)
 
-    def test_invalid_commission_type_rejected(self):
+    def test_invalid_commission_type_rejected(self) -> None:
         r = requests.post(f"{API}/admin/coupons", headers=H_ADMIN, timeout=15, json={
             "code": "AFFBAD", "discount_type": "percent", "discount_value": 5,
             "is_affiliate": True, "affiliate_name": "Bad", "commission_type": "bogus", "commission_value": 10,
         })
         assert r.status_code == 400
 
-    def test_affiliate_fields_persisted(self, affiliate_coupons):
+    def test_affiliate_fields_persisted(self, affiliate_coupons: dict) -> None:
         afftest = self._coupon("AFFTEST")
         assert afftest and afftest["is_affiliate"] and afftest["affiliate_name"] == "Test Partner"
         affpts = self._coupon("AFFPTS")
         assert affpts and affpts.get("commission_type") == "points_per_dollar"
         assert affpts.get("commission_points", 0) == 0
 
-    def test_commission_accrues_on_paid_order(self, affiliate_coupons, product_id):
+    def test_commission_accrues_on_paid_order(self, affiliate_coupons: dict, product_id: str) -> None:
         time.sleep(31)  # order cooldown
         body = _sample_order_body(coupon_code="AFFTEST")
         body["items"] = [{"product_id": product_id, "quantity": 1}]

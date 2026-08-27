@@ -9,6 +9,7 @@ transitions all still work.
 import os
 import time
 import uuid
+from collections.abc import Iterator
 
 import pytest
 import requests
@@ -35,12 +36,13 @@ created_orders: list[str] = []
 created_coupons: dict[str, str] = {}  # code -> id
 
 
-def _wait_cooldown():
+def _wait_cooldown() -> None:
     """Backend enforces 30s per-user cooldown between order creations."""
     time.sleep(31)
 
 
-def _place_order(coupon_codes=None, coupon_code=None, expect_status=200):
+def _place_order(coupon_codes: list[str] | None = None, coupon_code: str | None = None,
+                 expect_status: int = 200) -> requests.Response:
     body = {
         "items": [{"product_id": PRODUCT_ID, "quantity": 1}],
         "shipping_address": SHIP_ADDR,
@@ -61,7 +63,7 @@ def _place_order(coupon_codes=None, coupon_code=None, expect_status=200):
     return r
 
 
-def _create_coupon(code, discount_type, discount_value, stackable):
+def _create_coupon(code: str, discount_type: str, discount_value: float, stackable: bool) -> dict:
     body = {
         "code": code,
         "discount_type": discount_type,
@@ -83,7 +85,7 @@ def _get_buyer_points() -> int:
 
 
 @pytest.fixture(scope="module", autouse=True)
-def setup_and_cleanup():
+def setup_and_cleanup() -> Iterator[None]:
     # Cleanup any leftovers from a previous run.
     for code in ("CRPRIM", "CRSTACK", "CRPRIM2"):
         r = requests.get(f"{API}/admin/coupons", headers=ADMIN, timeout=10)
@@ -103,13 +105,13 @@ def setup_and_cleanup():
 
 # ---------- Sanity ---------- #
 
-def test_00_baseline_buyer_points_and_health():
+def test_00_baseline_buyer_points_and_health() -> None:
     assert _get_buyer_points() == 500, "buyer should start at 500 points"
 
 
 # ---------- Coupon lifecycle ---------- #
 
-def test_01_create_coupons():
+def test_01_create_coupons() -> None:
     _create_coupon("CRPRIM", "percent", 10, stackable=False)
     _create_coupon("CRSTACK", "fixed", 5, stackable=True)
     _create_coupon("CRPRIM2", "fixed", 2, stackable=False)
@@ -118,7 +120,7 @@ def test_01_create_coupons():
 
 # ---------- Pricing / stacking regressions ---------- #
 
-def test_02_stacked_coupons_apply_in_order():
+def test_02_stacked_coupons_apply_in_order() -> None:
     """CRPRIM (10% of subtotal) + CRSTACK ($5 on remainder). Order gets 2 coupons applied."""
     _wait_cooldown()
     r = _place_order(coupon_codes=["CRPRIM", "CRSTACK"])
@@ -138,14 +140,14 @@ def test_02_stacked_coupons_apply_in_order():
     assert o["total"] == expected_total, (o["total"], expected_total)
 
 
-def test_03_two_non_stackable_rejected():
+def test_03_two_non_stackable_rejected() -> None:
     _wait_cooldown()
     r = _place_order(coupon_codes=["CRPRIM", "CRPRIM2"], expect_status=400)
     detail = r.json().get("detail", "").lower()
     assert "non-stackable" in detail or "only one" in detail, detail
 
 
-def test_04_duplicate_codes_deduped():
+def test_04_duplicate_codes_deduped() -> None:
     _wait_cooldown()
     r = _place_order(coupon_codes=["CRSTACK", "CRSTACK"])
     o = r.json()
@@ -155,7 +157,7 @@ def test_04_duplicate_codes_deduped():
     assert o["coupons_applied"][0]["discount"] == 5.0
 
 
-def test_05_legacy_single_coupon_field_still_works():
+def test_05_legacy_single_coupon_field_still_works() -> None:
     _wait_cooldown()
     r = _place_order(coupon_code="CRPRIM")
     o = r.json()
@@ -179,7 +181,7 @@ def _set_status(order_id: str, status: str) -> dict:
     return r.json()
 
 
-def test_06a_order_starts_pending():
+def test_06a_order_starts_pending() -> None:
     order_id = created_orders[0]  # from test_02
     r = requests.get(f"{API}/admin/orders", headers=ADMIN, timeout=15)
     assert r.status_code == 200
@@ -189,7 +191,7 @@ def test_06a_order_starts_pending():
     _state["pts_baseline"] = _get_buyer_points()
 
 
-def test_06b_verify_awards_points():
+def test_06b_verify_awards_points() -> None:
     verified = _set_status(created_orders[0], "verified")
     assert verified["status"] == "verified"
     pts_earned = int(verified.get("points_earned") or 0)
@@ -197,14 +199,14 @@ def test_06b_verify_awards_points():
     assert _get_buyer_points() == _state["pts_baseline"] + pts_earned
 
 
-def test_06c_unverify_claws_back_points():
+def test_06c_unverify_claws_back_points() -> None:
     back = _set_status(created_orders[0], "pending")
     assert back["status"] == "pending"
     assert int(back.get("points_earned") or 0) == 0
     assert _get_buyer_points() == _state["pts_baseline"]
 
 
-def test_06d_reverify_awards_again():
+def test_06d_reverify_awards_again() -> None:
     reverified = _set_status(created_orders[0], "verified")
     assert reverified["status"] == "verified"
     assert int(reverified.get("points_earned") or 0) > 0
@@ -214,7 +216,7 @@ def test_06d_reverify_awards_again():
 
 # ---------- Cleanup verification ---------- #
 
-def test_99_cleanup_restores_baseline():
+def test_99_cleanup_restores_baseline() -> None:
     # explicit deletions (module fixture also does this, but do it now so we can assert points)
     for oid in list(created_orders):
         r = requests.delete(f"{API}/admin/orders/{oid}", headers=ADMIN, timeout=15)

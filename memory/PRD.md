@@ -578,3 +578,8 @@ NOTE: CSR limitation — per-product OG previews in FB/WhatsApp show site defaul
 4. De-raced referral test (iteration23): now registers a dedicated referrer instead of shared buyer.tester (whose points are mutated by parallel workers); cleanup deletes both users.
 5. iteration28 card-disabled guardrail: accepts either 400 detail ("unavailable" or "not awaiting card payment") since iter23's fixture can briefly enable card payments on the other worker.
 6. Reset polluted DB state: card_payments_enabled restored to False (live-store default; had been left True by an aborted concurrent run).
+
+### 2026-06 fork (batch 43) — Code Quality Report round 2 (SELF-TESTED: both edited files 23/23 pytest green; prod-code grep scan clean)
+1. Fixed `== True` → `is True` in test_iteration39_features.py:79 (JSON boolean strict check).
+2. Type hints added across test_iteration37_orders_refactor_regression.py and test_iteration39_features.py (all helpers, fixtures with Iterator returns, every test function -> None).
+3. FALSE POSITIVES (no change made, documented): all 25 "identity checks on constant literals" flags — including routes/support.py:143 and routes/analytics.py:119 — are `is None` / `is not None` comparisons, which is the correct PEP 8 idiom. Converting to `==` would be wrong. Verified via regex scan that no genuine `is <literal>` comparison exists anywhere in routes/, server.py or models.py.
