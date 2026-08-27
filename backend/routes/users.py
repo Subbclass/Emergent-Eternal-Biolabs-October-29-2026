@@ -81,10 +81,8 @@ async def toggle_user_block(user_id: str, body: BlockToggle, actor: User = Depen
 
 
 @router.put("/admin/users/{user_id}/points")
-async def adjust_user_points(user_id: str, body: PointsAdjustIn, admin: User = Depends(require_admin)) -> dict:
-    target = await db.users.find_one({"user_id": user_id}, {"_id": 0, "email": 1, "points": 1})
-    if not target:
-        raise HTTPException(status_code=404, detail="User not found")
+async def adjust_user_points(user_id: str, body: PointsAdjustIn, admin: User = Depends(require_super_admin)) -> dict:
+    target = await _get_target_user(user_id, admin, "adjust points for")
     amount = int(body.amount)
     if amount == 0:
         raise HTTPException(status_code=400, detail="Enter a non-zero amount")

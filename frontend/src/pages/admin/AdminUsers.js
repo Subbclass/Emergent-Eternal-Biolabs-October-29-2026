@@ -199,16 +199,18 @@ export const AdminUsers = () => {
                 <TableCell className="text-right">${u.total_spent.toFixed(2)}</TableCell>
                 <TableCell className="text-right whitespace-nowrap">
                   <span data-testid={`admin-user-points-${u.email}`}>{u.points}</span>
-                  <button
-                    data-testid={`adjust-points-${u.email}`}
-                    onClick={() => adjustPoints(u)}
-                    disabled={savingId === u.user_id}
-                    className="ml-1.5 text-[#8A6D2F] hover:bg-[#F6F1E7] rounded-md p-1.5 transition-colors disabled:opacity-40 align-middle"
-                    title={`Grant or deduct points for ${u.email}`}
-                    aria-label={`Adjust points for ${u.email}`}
-                  >
-                    <Coins className="w-3.5 h-3.5" />
-                  </button>
+                  {isSuperPlus && canManage(u) && (
+                    <button
+                      data-testid={`adjust-points-${u.email}`}
+                      onClick={() => adjustPoints(u)}
+                      disabled={savingId === u.user_id}
+                      className="ml-1.5 text-[#8A6D2F] hover:bg-[#F6F1E7] rounded-md p-1.5 transition-colors disabled:opacity-40 align-middle"
+                      title={`Grant or deduct points for ${u.email}`}
+                      aria-label={`Adjust points for ${u.email}`}
+                    >
+                      <Coins className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </TableCell>
                 <TableCell><RoleBadge u={u} /></TableCell>
                 {isSuperPlus && (

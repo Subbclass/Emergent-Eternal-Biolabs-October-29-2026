@@ -63,7 +63,7 @@ def pytest_configure(config) -> None:  # runs once per xdist worker; all writes 
         token = os.environ[token_key]
         db.user_sessions.update_one(
             {"session_token": token},
-            {"$set": {"user_id": uid, "expires_at": _iso(365)},
+            {"$set": {"user_id": uid, "expires_at": _iso(7), "is_test": True},
              "$setOnInsert": {"created_at": _iso()}},
             upsert=True)
     _seed_fixture_order(db)

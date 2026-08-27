@@ -19,6 +19,11 @@ async def get_current_user(request: Request) -> User:
     session = await db.user_sessions.find_one({"session_token": token}, {"_id": 0})
     if not session:
         raise HTTPException(status_code=401, detail="Invalid session")
+    if session.get("is_test"):
+        # Seeded test sessions only work on preview/local hosts — never in production.
+        host = (request.headers.get("x-forwarded-host") or request.headers.get("host", "")).split(":")[0].lower()
+        if not (host.endswith(".preview.emergentagent.com") or host in ("localhost", "127.0.0.1")):
+            raise HTTPException(status_code=401, detail="Invalid session")
     expires_at = session["expires_at"]
     if isinstance(expires_at, str):
         expires_at = datetime.fromisoformat(expires_at)

@@ -4,6 +4,8 @@ import re
 import json
 import uuid
 import asyncio
+import ipaddress
+from urllib.parse import urlparse
 from datetime import datetime, timezone, timedelta
 from typing import Optional
 
@@ -194,20 +196,45 @@ LINK_JSON_SPEC = (
 PUBMED_ID_RE = re.compile(r"pubmed\.ncbi\.nlm\.nih\.gov/(\d+)", re.IGNORECASE)
 
 
+async def _is_public_host(url: str) -> bool:
+    """SSRF guard: every resolved IP must be globally routable (blocks loopback/private/link-local/metadata)."""
+    host = urlparse(url).hostname
+    if not host:
+        return False
+    try:
+        infos = await asyncio.get_running_loop().getaddrinfo(host, None)
+    except OSError:
+        return False
+    try:
+        return all(ipaddress.ip_address(i[4][0]).is_global for i in infos)
+    except ValueError:
+        return False
+
+
 async def _fetch_page_text(url: str) -> str:
     import httpx
     pmid = PUBMED_ID_RE.search(url)
     target = (f"https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"
               f"?db=pubmed&id={pmid.group(1)}&rettype=abstract&retmode=text") if pmid else url
     try:
-        async with httpx.AsyncClient(timeout=20.0, follow_redirects=True,
+        async with httpx.AsyncClient(timeout=20.0, follow_redirects=False,
                                      headers={"User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                                                              "AppleWebKit/537.36 (KHTML, like Gecko) "
                                                              "Chrome/126.0.0.0 Safari/537.36"),
                                               "Accept": "text/html,application/xhtml+xml,text/plain",
                                               "Accept-Language": "en-CA,en;q=0.9"}) as hc:
-            resp = await hc.get(target)
-        if resp.status_code != 200:
+            resp = None
+            for _ in range(5):  # follow redirects manually, re-validating each hop
+                if not await _is_public_host(target):
+                    logger.warning(f"Bulletin link fetch blocked non-public host: {target}")
+                    return ""
+                resp = await hc.get(target)
+                loc = resp.headers.get("location")
+                if resp.status_code in (301, 302, 303, 307, 308) and loc:
+                    target = str(httpx.URL(target).join(loc))
+                    continue
+                break
+        if resp is None or resp.status_code != 200:
             return ""
         text = re.sub(r"(?is)<(script|style|noscript)[^>]*>.*?</\1>", " ", resp.text)
         text = re.sub(r"(?s)<[^>]+>", " ", text)
@@ -252,6 +279,8 @@ async def admin_bulletin_from_link(body: BulletinLinkIn, admin: User = Depends(r
     url = body.url.strip()
     if not url.lower().startswith(("http://", "https://")):
         raise HTTPException(status_code=400, detail="Enter a valid link starting with http(s)://")
+    if not await _is_public_host(url):
+        raise HTTPException(status_code=400, detail="That link points to a non-public address and can't be fetched")
     if not os.environ.get("EMERGENT_LLM_KEY"):
         raise HTTPException(status_code=503, detail="AI generation is not configured")
     if await db.bulletin_posts.find_one({"source_url": url}):

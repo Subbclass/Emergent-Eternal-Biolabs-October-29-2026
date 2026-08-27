@@ -583,3 +583,11 @@ NOTE: CSR limitation — per-product OG previews in FB/WhatsApp show site defaul
 1. Fixed `== True` → `is True` in test_iteration39_features.py:79 (JSON boolean strict check).
 2. Type hints added across test_iteration37_orders_refactor_regression.py and test_iteration39_features.py (all helpers, fixtures with Iterator returns, every test function -> None).
 3. FALSE POSITIVES (no change made, documented): all 25 "identity checks on constant literals" flags — including routes/support.py:143 and routes/analytics.py:119 — are `is None` / `is not None` comparisons, which is the correct PEP 8 idiom. Converting to `==` would be wrong. Verified via regex scan that no genuine `is <literal>` comparison exists anywhere in routes/, server.py or models.py.
+
+### 2026-06 fork (batch 44) — Security audit fixes (SELF-TESTED: 8/8 curl security checks + full pytest 399 passed/6 skipped/0 failed)
+Audit verdict was FAIL (SEC-001 critical + 3 medium). Fixes applied:
+1. SEC-001 (test-token admin bypass): conftest now seeds sessions with is_test:true + 7-day expiry (was 365d); deps.get_current_user rejects is_test sessions when host is not *.preview.emergentagent.com/localhost — verified 200 on preview host, 401 with Host: eternalbiolabs.ca. Existing 4 seeded sessions tagged in preview DB.
+2. SEC-003 (store-credit minting): adjust_user_points now require_super_admin + _get_target_user (blocks self-grants 400, same/higher tier 403, tier-1 admins 403). AdminUsers.js coins button hidden unless isSuperPlus && canManage(u).
+3. SEC-004 (bulletin SSRF): _is_public_host() (async getaddrinfo, all resolved IPs must be ip.is_global) gates from-link endpoint (400 early, before LLM spend) AND every hop of _fetch_page_text (follow_redirects=False, manual 5-hop loop re-validating each redirect). Verified: 169.254.169.254 + 127.0.0.1 → 400; pubmed/nature hosts pass.
+4. SEC-002 (Turnstile blank secret): PENDING USER — needs Cloudflare Turnstile secret key pasted to arm CAPTCHA (orders.py fails open when TURNSTILE_SECRET_KEY empty).
+Accepted/low: CORS wildcard (documented same-origin trade-off), payments/status lookup no-auth (P3), no session rotation on privilege change (P3).
