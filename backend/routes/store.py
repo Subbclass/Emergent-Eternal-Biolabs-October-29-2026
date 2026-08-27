@@ -190,24 +190,36 @@ async def validate_coupon(body: CouponValidateIn, user: User = Depends(get_curre
             "discount_value": c["discount_value"], "stackable": bool(c.get("stackable"))}
 
 
-def _validate_coupon_terms(body: CouponCreate) -> None:
+def _validate_discount_terms(body: CouponCreate) -> None:
     if body.discount_type not in ("percent", "fixed"):
         raise HTTPException(status_code=400, detail="Discount type must be 'percent' or 'fixed'")
     if body.discount_value <= 0:
         raise HTTPException(status_code=400, detail="Discount value must be greater than 0")
     if body.discount_type == "percent" and body.discount_value > 100:
         raise HTTPException(status_code=400, detail="Percent discount cannot exceed 100")
+
+
+def _validate_usage_terms(body: CouponCreate) -> None:
     if isinstance(body.max_uses, int) and body.max_uses <= 0:
         raise HTTPException(status_code=400, detail="Max uses must be at least 1")
     if body.expires_at and _parse_expiry(body.expires_at) < datetime.now(timezone.utc):
         raise HTTPException(status_code=400, detail="Expiry date must be in the future")
+
+
+def _validate_affiliate_terms(body: CouponCreate) -> None:
+    if body.commission_type not in ("percent", "points_per_dollar"):
+        raise HTTPException(status_code=400, detail="Commission type must be 'percent' or 'points_per_dollar'")
+    if body.commission_value < 0:
+        raise HTTPException(status_code=400, detail="Commission value cannot be negative")
+    if body.commission_type == "percent" and body.commission_value > 100:
+        raise HTTPException(status_code=400, detail="Commission percent cannot exceed 100")
+
+
+def _validate_coupon_terms(body: CouponCreate) -> None:
+    _validate_discount_terms(body)
+    _validate_usage_terms(body)
     if body.is_affiliate:
-        if body.commission_type not in ("percent", "points_per_dollar"):
-            raise HTTPException(status_code=400, detail="Commission type must be 'percent' or 'points_per_dollar'")
-        if body.commission_value < 0:
-            raise HTTPException(status_code=400, detail="Commission value cannot be negative")
-        if body.commission_type == "percent" and body.commission_value > 100:
-            raise HTTPException(status_code=400, detail="Commission percent cannot exceed 100")
+        _validate_affiliate_terms(body)
 
 
 @router.post("/admin/coupons", response_model=Coupon)

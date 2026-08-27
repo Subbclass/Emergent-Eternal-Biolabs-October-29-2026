@@ -169,68 +169,47 @@ def test_05_legacy_single_coupon_field_still_works():
 
 # ---------- Status transitions (points + stock) ---------- #
 
-def test_06_status_transitions_pending_verified_roundtrip():
+_state: dict = {}
+
+
+def _set_status(order_id: str, status: str) -> dict:
+    r = requests.put(f"{API}/admin/orders/{order_id}/status", json={"status": status},
+                     headers=ADMIN, timeout=15)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_06a_order_starts_pending():
     order_id = created_orders[0]  # from test_02
-    # Fetch initial state
     r = requests.get(f"{API}/admin/orders", headers=ADMIN, timeout=15)
     assert r.status_code == 200
     orders = {o["id"]: o for o in r.json()}
-    order = orders[order_id]
-    assert order["status"] == "pending"
+    assert orders[order_id]["status"] == "pending"
+    # pending orders haven't awarded points yet — record the baseline
+    _state["pts_baseline"] = _get_buyer_points()
 
-    # points baseline (should still be 500 since orders in pending haven't awarded)
-    pts_before = _get_buyer_points()
 
-    # pending -> verified
-    r = requests.put(
-        f"{API}/admin/orders/{order_id}/status",
-        json={"status": "verified"},
-        headers=ADMIN,
-        timeout=15,
-    )
-    assert r.status_code == 200, r.text
-    verified = r.json()
+def test_06b_verify_awards_points():
+    verified = _set_status(created_orders[0], "verified")
     assert verified["status"] == "verified"
     pts_earned = int(verified.get("points_earned") or 0)
     assert pts_earned > 0, f"expected points awarded on verify, got {verified}"
+    assert _get_buyer_points() == _state["pts_baseline"] + pts_earned
 
-    pts_after_verify = _get_buyer_points()
-    assert pts_after_verify == pts_before + pts_earned, (pts_before, pts_after_verify, pts_earned)
 
-    # verified -> pending (claw back)
-    r = requests.put(
-        f"{API}/admin/orders/{order_id}/status",
-        json={"status": "pending"},
-        headers=ADMIN,
-        timeout=15,
-    )
-    assert r.status_code == 200, r.text
-    back = r.json()
+def test_06c_unverify_claws_back_points():
+    back = _set_status(created_orders[0], "pending")
     assert back["status"] == "pending"
     assert int(back.get("points_earned") or 0) == 0
+    assert _get_buyer_points() == _state["pts_baseline"]
 
-    pts_after_unverify = _get_buyer_points()
-    assert pts_after_unverify == pts_before, (pts_before, pts_after_unverify)
 
-    # re-verify to prove idempotence of transitions
-    r = requests.put(
-        f"{API}/admin/orders/{order_id}/status",
-        json={"status": "verified"},
-        headers=ADMIN,
-        timeout=15,
-    )
-    assert r.status_code == 200, r.text
-    reverified = r.json()
+def test_06d_reverify_awards_again():
+    reverified = _set_status(created_orders[0], "verified")
     assert reverified["status"] == "verified"
     assert int(reverified.get("points_earned") or 0) > 0
-    # Send back to pending so cleanup returns points to baseline.
-    r = requests.put(
-        f"{API}/admin/orders/{order_id}/status",
-        json={"status": "pending"},
-        headers=ADMIN,
-        timeout=15,
-    )
-    assert r.status_code == 200
+    # send back to pending so cleanup returns points to baseline
+    _set_status(created_orders[0], "pending")
 
 
 # ---------- Cleanup verification ---------- #

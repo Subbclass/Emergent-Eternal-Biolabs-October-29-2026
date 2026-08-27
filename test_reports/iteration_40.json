@@ -1,0 +1,28 @@
+{
+  "summary": "Backend-only functional verification of iteration-40 refactors (routes/store.py _validate_coupon_terms split into 3 helpers) and iteration-39 checkout guards. Executed 24 direct curl-style checks against the preview backend (avoided pytest to not collide with the in-flight suite). 23/24 passed; the 1 'fail' is a stricter-than-needed test assertion, not a real bug (backend returned 404 for unknown coupon at checkout — a valid rejection).",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": ["/app/test_reports/iter40_verify.py"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "routes/store.py _validate_coupon_terms cleanly delegates to _validate_discount_terms / _validate_usage_terms / _validate_affiliate_terms — good separation, no functional regression detected.",
+    "orders.py POST /api/orders honours 30s per-user cooldown returning 429 with 'Please wait Xs' — verified via adaptive retry.",
+    "checkout: research_ack=false → 400 with 'research'; research_ack=true → order created and persisted with research_ack=True.",
+    "package_protection fee formula verified: 2% of (after_coupon_merch − rewards + shipping). Non-protection order yields 0.",
+    "coupon stacking rules verified: 1 non-stackable + N stackable succeeds; 2 non-stackable rejected with clear 'can't be combined' 400.",
+    "affiliate coupon creation with both commission_type=percent and points_per_dollar persists; invalid commission_type rejected 400.",
+    "PUT /api/admin/users/{id}/points: grant/deduct works, 0 rejected 400, non-admin gets 403, deduction floors at zero (verified: -999999 → points=0).",
+    "Note (pre-existing): validate_coupon endpoint returns 200 with valid=true but no discount amount for the caller — UI must recompute; no bug, just informational."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% functional (23/24 checks; 1 diff is stricter test assertion, not a backend bug)", "frontend": "not tested (backend-only per request)"},
+  "test_credentials": "Bearer general_test_session_token_001 (admin), Bearer buyer_test_session_token_001 (buyer test-buyer-001)",
+  "seed_data_creation": "Created and cleaned up 6 coupons + 2 orders during verification. All deleted via DELETE /api/admin/coupons/{id} and DELETE /api/admin/orders/{id}. Buyer points restored to 500.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Background pytest workers were running during this test — the 30s per-user order cooldown collided repeatedly (visible as 429s in the log). Use adaptive backoff (parse 'wait Xs' from detail) or a dedicated non-shared user for order flows. Refactor of _validate_coupon_terms is safe. iter40_verify.py can be reused as a quick smoke script.",
+  "rca of the issue": "No production issue found. The single non-passing assertion in the verification script expected status 400 for an unknown coupon at checkout, but the backend legitimately returns 404 ('Coupon code not found'). Both are valid rejections; refactor is behaviourally identical to the pre-refactor code path."
+}

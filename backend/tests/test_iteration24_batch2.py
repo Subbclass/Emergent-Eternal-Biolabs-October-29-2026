@@ -339,7 +339,7 @@ class TestBundleOrderFlow:
                                  "phone": "416-555-0123"},
             "payment_method": "etransfer",
             "notes": "TEST bundle-flow",
-            "elapsed_ms": 10, "research_ack": True_000,
+            "elapsed_ms": 10_000, "research_ack": True,
             "turnstile_token": "",
             "company": "",
         }

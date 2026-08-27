@@ -233,8 +233,14 @@ class TestReferralProgram:
         assert "yourself" in r.json()["detail"].lower()
 
     def test_referral_awards_100_to_both_once_on_first_verified_order(self, db: object) -> None:
-        referrer_email = "buyer.tester@example.com"
-        before = int(db.users.find_one({"email": referrer_email})["points"])
+        # Dedicated referrer — the shared buyer's points are mutated by parallel workers.
+        referrer_email = f"test_refsrc_{uuid.uuid4().hex[:8]}@example.com"
+        rr = requests.post(f"{API}/auth/register",
+                           json={"name": "Ref Src", "email": referrer_email,
+                                 "password": "GoodPass123!"}, timeout=15)
+        assert rr.status_code == 200, rr.text
+        ref_uid = rr.json()["user_id"]
+        before = int(db.users.find_one({"email": referrer_email}).get("points") or 0)
         email = f"test_refnew_{uuid.uuid4().hex[:8]}@example.com"
         r = requests.post(f"{API}/auth/register",
                           json={"name": "Ref New", "email": email, "password": "GoodPass123!",
@@ -264,7 +270,8 @@ class TestReferralProgram:
             db.orders.delete_one({"id": oid})
             db.users.delete_one({"user_id": uid})
             db.user_sessions.delete_many({"user_id": uid})
-            db.users.update_one({"email": referrer_email}, {"$set": {"points": before}})
+            db.users.delete_one({"user_id": ref_uid})
+            db.user_sessions.delete_many({"user_id": ref_uid})
 
 
 # =====================================================================

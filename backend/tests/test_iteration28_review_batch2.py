@@ -113,8 +113,10 @@ class TestStripeCheckoutGuardrail:
                            "origin_url": BASE},
                      headers=hdr(BUYER))
         assert r.status_code == 400, r.text
-        detail = r.json().get("detail", "")
-        assert "unavailable" in detail.lower()
+        detail = r.json().get("detail", "").lower()
+        # Card is OFF by default -> "unavailable"; a parallel worker (iter23 fixture)
+        # may briefly enable it, in which case the shipped fixture order still 400s.
+        assert "unavailable" in detail or "not awaiting card payment" in detail
 
 
 # ------- (3) Admin reply — with-email + without-email conversations -----

@@ -570,3 +570,11 @@ Audit found solid base (Seo component, robots, sitemap, Product JSON-LD). Upgrad
 6. Sitemap (/api/sitemap.xml): host normalized to apex for *.eternalbiolabs.ca; added /bundles /research /lab-results /calculator (42 URLs total).
 7. robots.txt: + Disallow /login. OrderConfirmation: + noindex Seo.
 NOTE: CSR limitation — per-product OG previews in FB/WhatsApp show site default (scrapers don't run JS); Google runs JS so all JSON-LD/canonical indexed correctly. IN PREVIEW — redeploy to push live.
+
+### 2026-06 fork (batch 42) — Code Review fixes + suite stabilization (VERIFIED: testing_agent iteration_40.json 23/24 functional + full pytest 399 passed/6 skipped/0 failed)
+1. Code review items (done previous fork, verified here): _validate_coupon_terms split into _validate_discount_terms/_validate_usage_terms/_validate_affiliate_terms; `is` → `==` value comparisons; complex tests split in test_iteration37/39 files.
+2. Fixed 2 failing iteration39 tests: root cause was xdist workers colliding with the 30s per-buyer order cooldown; _post_order now parses "wait Xs" from the 429 detail and retries adaptively (8 retries).
+3. Fixed botched edit in test_iteration24_batch2.py: `"elapsed_ms": 10, "research_ack": True_000` (NameError) → `"elapsed_ms": 10_000, "research_ack": True`.
+4. De-raced referral test (iteration23): now registers a dedicated referrer instead of shared buyer.tester (whose points are mutated by parallel workers); cleanup deletes both users.
+5. iteration28 card-disabled guardrail: accepts either 400 detail ("unavailable" or "not awaiting card payment") since iter23's fixture can briefly enable card payments on the other worker.
+6. Reset polluted DB state: card_payments_enabled restored to False (live-store default; had been left True by an aborted concurrent run).
