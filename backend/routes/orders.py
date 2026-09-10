@@ -13,7 +13,7 @@ import stripe
 
 from core import db, logger
 from storage import MAX_UPLOAD_BYTES
-from deps import get_current_user, require_admin, require_super_admin, log_admin_action, base_url_from, rewards_config, public_base_url, notification_recipients
+from deps import get_current_user, require_admin, require_super_admin, log_admin_action, base_url_from, rewards_config, public_base_url, notification_recipients, client_ip
 from models import (User, Order, OrderCreate, OrderItem, OrderItemIn, ShippingAddress,
                     StatusUpdate, TrackingUpdate, BulkDeleteOrders, PaymentCheckoutIn,
                     CartSyncIn, OrderNoteIn, CouponApplied)
@@ -99,22 +99,31 @@ def _check_order_throttle(user: User) -> None:
         raise OrderRejected("cooldown", 429, f"Please wait {wait}s before placing another order.")
 
 
+REJECTION_LOG_CAP_PER_HOUR = 20   # per user; stops a single account flooding the admin log
+REJECTION_LOG_TTL_DAYS = 90
+
+
 async def _record_rejection(reason: str, body: OrderCreate, user: User, remote_ip: Optional[str]) -> None:
+    now = datetime.now(timezone.utc)
+    recent = await db.order_rejections.count_documents(
+        {"user_id": user.user_id, "ts": {"$gte": now - timedelta(hours=1)}})
+    if recent >= REJECTION_LOG_CAP_PER_HOUR:
+        return
     await db.order_rejections.insert_one({
         "id": str(uuid.uuid4()), "reason": reason, "user_id": user.user_id,
         "email": user.email, "name": user.name or "", "ip": remote_ip or "",
         "elapsed_ms": body.elapsed_ms, "items": sum(max(1, i.quantity) for i in body.items),
         "had_token": bool(body.turnstile_token),
-        "created_at": datetime.now(timezone.utc).isoformat(),
+        "created_at": now.isoformat(), "ts": now,
     })
 
 
 async def enforce_order_guards(body: OrderCreate, request: Request, user: User) -> None:
-    """Anti-bot / abuse checks: min-time, rate limit, cooldown, Turnstile. Rejections are logged for admins."""
-    remote_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else None)
+    """Anti-bot / abuse checks: rate limit, cooldown, min-time, Turnstile. Rejections are logged for admins."""
+    remote_ip = client_ip(request)
     try:
+        _check_order_throttle(user)  # first, so every attempt (incl. too_fast spam) counts toward the limit
         _check_bot_signals(body)
-        _check_order_throttle(user)
         if not await verify_turnstile(body.turnstile_token, remote_ip):
             raise OrderRejected("captcha_failed", 400, "Human verification didn't go through. Please refresh the page and try again.")
     except OrderRejected as e:
@@ -452,15 +461,16 @@ async def _award_referral(user_id: str) -> bool:
 
 
 async def _revoke_referral(existing: dict, update: dict) -> None:
-    """Undo the referral bonus when the order that triggered it is reversed."""
+    """Undo the referral bonus when the order that triggered it is reversed (balances floored at 0)."""
     if not existing.get("referral_awarded"):
         return
+    deduct = {"$max": [0, {"$subtract": [{"$ifNull": ["$points", 0]}, REFERRAL_POINTS]}]}
     referred = await db.users.find_one_and_update(
         {"user_id": existing["user_id"], "referral_awarded": True},
-        {"$set": {"referral_awarded": False}, "$inc": {"points": -REFERRAL_POINTS}},
+        [{"$set": {"referral_awarded": False, "points": deduct}}],
         projection={"_id": 0, "referred_by": 1})
     if referred and referred.get("referred_by"):
-        await db.users.update_one({"email": referred["referred_by"]}, {"$inc": {"points": -REFERRAL_POINTS}})
+        await db.users.update_one({"email": referred["referred_by"]}, [{"$set": {"points": deduct}}])
     update["referral_awarded"] = False
 
 

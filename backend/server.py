@@ -9,7 +9,7 @@ from seed import seed_initial_data
 from routes.auth import router as auth_router
 from routes.catalog import router as catalog_router
 from routes.store import router as store_router
-from routes.orders import router as orders_router, review_reminder_loop
+from routes.orders import router as orders_router, review_reminder_loop, REJECTION_LOG_TTL_DAYS
 from routes.users import router as users_router
 from routes.support import router as support_router
 from routes.bulletin import router as bulletin_router, bulletin_autogen_loop
@@ -34,6 +34,7 @@ async def startup() -> None:
         await db.payment_transactions.create_index("session_id")
         await db.admin_logs.create_index([("created_at", -1)])
         await db.order_rejections.create_index([("created_at", -1)])
+        await db.order_rejections.create_index("ts", expireAfterSeconds=REJECTION_LOG_TTL_DAYS * 86400)
         await db.carts.create_index("user_id")
         await db.page_views.create_index([("day", 1)])
         await db.page_views.create_index("session_id")
