@@ -162,17 +162,6 @@ class TestCheckoutAndOrder:
         assert r.status_code == 400
         assert "postal" in r.text.lower()
 
-    def test_honeypot_rejects(self) -> None:
-        r = requests.post(f"{API}/orders", cookies=BUYER_COOKIE, json={
-            "items": [{"product_id": TEST_PRODUCT_ID, "quantity": 1}],
-            "shipping_address": {
-                "name": "Buyer", "line1": "1 Test", "city": "Toronto",
-                "province": "ON", "postal_code": "M5V2T6", "country": "Canada"
-            },
-            "redeem_points": False, "elapsed_ms": 5000, "research_ack": True, "company": "BOT"
-        }, timeout=10)
-        assert r.status_code == 400
-
 
 # --- Full journey: place order → verify → cancel (with state restoration) ---
 

@@ -156,15 +156,16 @@ class TestOrdersAntiBot:
         r = buyer.post(f"{BASE_URL}/api/orders", json={"items": [], "shipping_address": VALID_ADDRESS})
         assert r.status_code == 400
 
-    def test_honeypot(self, buyer: requests.Session, api: requests.Session) -> None:
+    def test_honeypot_removed(self, buyer: requests.Session, api: requests.Session) -> None:
         pid = self._first_product_id(api)
         r = buyer.post(f"{BASE_URL}/api/orders", json={
             "items": [{"product_id": pid, "quantity": 1}],
-            "company": "SpamBot Inc",
-            "elapsed_ms": 5000, "research_ack": True,
+            "company": "Autofilled Company Inc",  # legacy honeypot key must be ignored
+            "elapsed_ms": 500, "research_ack": True,
             "shipping_address": VALID_ADDRESS,
         })
         assert r.status_code == 400
+        assert "rejected" not in r.text.lower()
 
     def test_min_time(self, buyer: requests.Session, api: requests.Session) -> None:
         pid = self._first_product_id(api)

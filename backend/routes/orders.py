@@ -51,7 +51,7 @@ def _rate_limited(user_id: str) -> bool:
 
 async def verify_turnstile(token: Optional[str], remote_ip: Optional[str]) -> bool:
     if not TURNSTILE_SECRET_KEY:
-        return True  # not configured yet -> skip (still protected by rate limit/honeypot/cooldown)
+        return True  # not configured yet -> skip (still protected by rate limit/min-time/cooldown)
     if not token:
         return False
     payload = {"secret": TURNSTILE_SECRET_KEY, "response": token}
@@ -69,8 +69,6 @@ async def verify_turnstile(token: Optional[str], remote_ip: Optional[str]) -> bo
 def _check_bot_signals(body: OrderCreate) -> None:
     if not body.items:
         raise HTTPException(status_code=400, detail="Cart is empty")
-    if body.company:  # honeypot: hidden field must remain empty
-        raise HTTPException(status_code=400, detail="Order rejected")
     if isinstance(body.elapsed_ms, int) and body.elapsed_ms < ORDER_MIN_SECONDS * 1000:
         raise HTTPException(status_code=400, detail="Please take a moment to review your order and try again.")
 
@@ -85,7 +83,7 @@ def _check_order_throttle(user: User) -> None:
 
 
 async def enforce_order_guards(body: OrderCreate, request: Request, user: User) -> None:
-    """Anti-bot / abuse checks: honeypot, min-time, rate limit, cooldown, Turnstile."""
+    """Anti-bot / abuse checks: min-time, rate limit, cooldown, Turnstile."""
     _check_bot_signals(body)
     _check_order_throttle(user)
     remote_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else None)

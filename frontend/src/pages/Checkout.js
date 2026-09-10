@@ -56,7 +56,6 @@ export default function Checkout() {
   const [settings, setSettings] = useState(null);
   const [placing, setPlacing] = useState(false);
   const [captchaToken, setCaptchaToken] = useState(null);
-  const [honeypot, setHoneypot] = useState("");
   const [address, setAddress] = useState(loadSavedAddress);
   const [redeem, setRedeem] = useState(false);
   const [couponInput, setCouponInput] = useState("");
@@ -187,7 +186,6 @@ export default function Checkout() {
         payment_method: paymentMethod,
         turnstile_token: captchaToken,
         elapsed_ms: Date.now() - mountedAt.current,
-        company: honeypot,
       });
       localStorage.setItem("shipping_address", JSON.stringify(shippingAddress));
       clearCart();
@@ -463,18 +461,6 @@ export default function Checkout() {
                 veterinary use, diagnosis, or treatment of any kind outside of approved clinical studies. *
               </span>
             </label>
-
-            {/* Honeypot: hidden from real users; bots that fill it are rejected */}
-            <input
-              type="text"
-              name="company"
-              tabIndex={-1}
-              autoComplete="off"
-              value={honeypot}
-              onChange={(e) => setHoneypot(e.target.value)}
-              aria-hidden="true"
-              style={{ position: "absolute", left: "-9999px", width: 1, height: 1, opacity: 0 }}
-            />
 
             {TURNSTILE_SITE_KEY && (
               <div className="mt-5 flex justify-center" data-testid="checkout-turnstile">

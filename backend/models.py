@@ -191,7 +191,6 @@ class OrderCreate(BaseModel):
     payment_method: str = "etransfer"
     turnstile_token: Optional[str] = None
     elapsed_ms: Optional[int] = None
-    company: Optional[str] = ""  # honeypot: must stay empty
 
 class OrderItem(BaseModel):
     product_id: str
