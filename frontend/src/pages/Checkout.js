@@ -65,7 +65,13 @@ export default function Checkout() {
   const [protection, setProtection] = useState(false);
   const [researchAck, setResearchAck] = useState(false);
   const mountedAt = useRef(Date.now());
+  const turnstileRef = useRef(null);
   const navigate = useNavigate();
+
+  const resetCaptcha = () => {
+    setCaptchaToken(null);
+    turnstileRef.current?.reset();
+  };
 
   useEffect(() => {
     api.get("/settings").then(({ data }) => setSettings(data)).catch(() => {});
@@ -205,7 +211,17 @@ export default function Checkout() {
       }
       navigate(`/order/${data.id}`);
     } catch (e) {
-      toast.error(e.response?.data?.detail || "Failed to place order");
+      const detail = e.response?.data?.detail;
+      resetCaptcha(); // Turnstile tokens are single-use; issue a fresh one for the retry
+      if (typeof detail === "string" && /verification/i.test(detail)) {
+        toast.error("Security check didn't go through", {
+          description: "It's been reset — please complete it again and retry, or refresh the page.",
+          duration: 10000,
+          action: { label: "Refresh page", onClick: () => window.location.reload() },
+        });
+      } else {
+        toast.error(detail || "Failed to place order");
+      }
     } finally {
       setPlacing(false);
     }
@@ -465,6 +481,7 @@ export default function Checkout() {
             {TURNSTILE_SITE_KEY && (
               <div className="mt-5 flex justify-center" data-testid="checkout-turnstile">
                 <Turnstile
+                  ref={turnstileRef}
                   siteKey={TURNSTILE_SITE_KEY}
                   options={TURNSTILE_OPTIONS}
                   onSuccess={(token) => setCaptchaToken(token)}

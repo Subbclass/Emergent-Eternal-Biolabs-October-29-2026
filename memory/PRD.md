@@ -601,3 +601,8 @@ Accepted/low: CORS wildcard (documented same-origin trade-off), payments/status 
 - Fix (per user: remove entirely): deleted honeypot input + state from Checkout.js, `company` field from OrderCreate (models.py), honeypot branch from `_check_bot_signals` (routes/orders.py). Legacy `company` key in payloads is now ignored (Pydantic default). Remaining anti-bot: Turnstile CAPTCHA (armed) + min-time 2.5s + rate limit 8/60s + 30s cooldown.
 - Tests: test_iteration3 `test_honeypot` → `test_honeypot_removed` (asserts filled company no longer yields "rejected"); test_iteration16 `test_honeypot_rejects` deleted. Verified: 40 passed / 2 skipped across iteration3/12/16 with key blanked; key RESTORED + armed guard re-verified.
 - NOTE: production (eternalbiolabs.ca) needs a REDEPLOY to stop rejecting real customers.
+
+### 2026-06 fork (batch 46) — Friendlier verification error (VERIFIED: browser test w/ stubbed Turnstile + 400, backend curl)
+- Backend detail: "Human verification didn't go through. Please refresh the page and try again." (keeps "Human verification" prefix that test skips key on).
+- Checkout.js: `turnstileRef` + `resetCaptcha()`; ANY failed order attempt resets the widget (tokens are single-use, so retry would otherwise always fail). Verification failures show sonner toast "Security check didn't go through" + description + "Refresh page" action (10s). Other errors unchanged.
+- Verified: toast text/action render, turnstile.reset() called once, button re-disables until new token. NOTE: production redeploy needed.

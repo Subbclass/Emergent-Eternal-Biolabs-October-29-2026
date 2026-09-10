@@ -88,7 +88,7 @@ async def enforce_order_guards(body: OrderCreate, request: Request, user: User) 
     _check_order_throttle(user)
     remote_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else None)
     if not await verify_turnstile(body.turnstile_token, remote_ip):
-        raise HTTPException(status_code=400, detail="Human verification failed. Please try again.")
+        raise HTTPException(status_code=400, detail="Human verification didn't go through. Please refresh the page and try again.")
 
 
 def tier_percent(tiers: list, qty: int) -> float:
