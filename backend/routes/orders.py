@@ -68,29 +68,78 @@ async def verify_turnstile(token: Optional[str], remote_ip: Optional[str]) -> bo
         return False
 
 
+class OrderRejected(HTTPException):
+    """Anti-bot guard failure; `reason` is recorded to db.order_rejections for the admin log."""
+    def __init__(self, reason: str, status_code: int, detail: str):
+        super().__init__(status_code=status_code, detail=detail)
+        self.reason = reason
+
+
+REJECTION_REASONS = {
+    "too_fast": f"Submitted in under {ORDER_MIN_SECONDS}s",
+    "rate_limited": f"More than {ORDER_RATE_LIMIT} attempts in {ORDER_RATE_WINDOW}s",
+    "cooldown": f"Another order placed under {ORDER_COOLDOWN_SECONDS}s earlier",
+    "captcha_failed": "Cloudflare security check failed",
+}
+
+
 def _check_bot_signals(body: OrderCreate) -> None:
     if not body.items:
         raise HTTPException(status_code=400, detail="Cart is empty")
     if isinstance(body.elapsed_ms, int) and body.elapsed_ms < ORDER_MIN_SECONDS * 1000:
-        raise HTTPException(status_code=400, detail="Please take a moment to review your order and try again.")
+        raise OrderRejected("too_fast", 400, "Please take a moment to review your order and try again.")
 
 
 def _check_order_throttle(user: User) -> None:
     if _rate_limited(user.user_id):
-        raise HTTPException(status_code=429, detail="Too many attempts. Please wait a minute and try again.")
+        raise OrderRejected("rate_limited", 429, "Too many attempts. Please wait a minute and try again.")
     last = _last_order_at.get(user.user_id)
     if last and _time.time() - last < ORDER_COOLDOWN_SECONDS:
         wait = int(ORDER_COOLDOWN_SECONDS - (_time.time() - last))
-        raise HTTPException(status_code=429, detail=f"Please wait {wait}s before placing another order.")
+        raise OrderRejected("cooldown", 429, f"Please wait {wait}s before placing another order.")
+
+
+async def _record_rejection(reason: str, body: OrderCreate, user: User, remote_ip: Optional[str]) -> None:
+    await db.order_rejections.insert_one({
+        "id": str(uuid.uuid4()), "reason": reason, "user_id": user.user_id,
+        "email": user.email, "name": user.name or "", "ip": remote_ip or "",
+        "elapsed_ms": body.elapsed_ms, "items": sum(max(1, i.quantity) for i in body.items),
+        "had_token": bool(body.turnstile_token),
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    })
 
 
 async def enforce_order_guards(body: OrderCreate, request: Request, user: User) -> None:
-    """Anti-bot / abuse checks: min-time, rate limit, cooldown, Turnstile."""
-    _check_bot_signals(body)
-    _check_order_throttle(user)
+    """Anti-bot / abuse checks: min-time, rate limit, cooldown, Turnstile. Rejections are logged for admins."""
     remote_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else None)
-    if not await verify_turnstile(body.turnstile_token, remote_ip):
-        raise HTTPException(status_code=400, detail="Human verification didn't go through. Please refresh the page and try again.")
+    try:
+        _check_bot_signals(body)
+        _check_order_throttle(user)
+        if not await verify_turnstile(body.turnstile_token, remote_ip):
+            raise OrderRejected("captcha_failed", 400, "Human verification didn't go through. Please refresh the page and try again.")
+    except OrderRejected as e:
+        await _record_rejection(e.reason, body, user, remote_ip)
+        raise
+
+
+@router.get("/admin/order-rejections")
+async def list_order_rejections(limit: int = 50, admin: User = Depends(require_admin)) -> dict:
+    now = datetime.now(timezone.utc)
+    since_7d = (now - timedelta(days=7)).isoformat()
+    since_30d = (now - timedelta(days=30)).isoformat()
+    by_reason = {k: 0 for k in REJECTION_REASONS}
+    customers_7d = set()
+    async for r in db.order_rejections.find({"created_at": {"$gte": since_7d}}, {"_id": 0, "reason": 1, "user_id": 1}):
+        by_reason[r["reason"]] = by_reason.get(r["reason"], 0) + 1
+        customers_7d.add(r["user_id"])
+    total_30d = await db.order_rejections.count_documents({"created_at": {"$gte": since_30d}})
+    recent = await db.order_rejections.find({}, {"_id": 0}).sort("created_at", -1).to_list(max(1, min(limit, 200)))
+    return {
+        "summary": {"total_7d": sum(by_reason.values()), "total_30d": total_30d,
+                    "unique_customers_7d": len(customers_7d), "by_reason_7d": by_reason},
+        "reasons": REJECTION_REASONS,
+        "recent": recent,
+    }
 
 
 def tier_percent(tiers: list, qty: int) -> float:

@@ -33,6 +33,7 @@ async def startup() -> None:
         await db.login_attempts.create_index("identifier")
         await db.payment_transactions.create_index("session_id")
         await db.admin_logs.create_index([("created_at", -1)])
+        await db.order_rejections.create_index([("created_at", -1)])
         await db.carts.create_index("user_id")
         await db.page_views.create_index([("day", 1)])
         await db.page_views.create_index("session_id")

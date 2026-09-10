@@ -67,3 +67,9 @@ def pytest_configure(config) -> None:  # runs once per xdist worker; all writes 
              "$setOnInsert": {"created_at": _iso()}},
             upsert=True)
     _seed_fixture_order(db)
+
+
+def pytest_unconfigure(config) -> None:
+    """Guard tests deliberately trip anti-bot checks; drop their entries so the admin log stays meaningful."""
+    db = pymongo.MongoClient(os.environ["MONGO_URL"])[os.environ["DB_NAME"]]
+    db.order_rejections.delete_many({"user_id": {"$in": [a[0] for a in _ACCOUNTS]}})

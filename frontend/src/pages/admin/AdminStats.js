@@ -4,6 +4,7 @@ import { DollarSign, Clock, Gift, Users, TrendingUp, RefreshCw, BellRing } from 
 import api from "../../lib/api";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
 import { StatusBadge } from "../../components/StatusBadge";
+import { BlockedCheckouts } from "./BlockedCheckouts";
 
 const money = (v) => `$${(v ?? 0).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -20,9 +21,11 @@ function StatCard({ label, value, sub, testid, accent }) {
 export const AdminStats = () => {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   const load = () => {
     setLoading(true);
+    setRefreshKey((k) => k + 1);
     api.get("/admin/stats")
       .then(({ data }) => setStats(data))
       .catch(() => toast.error("Failed to load stats"))
@@ -137,6 +140,10 @@ export const AdminStats = () => {
             </>
           )}
         </div>
+      </div>
+
+      <div className="mt-6">
+        <BlockedCheckouts refreshKey={refreshKey} />
       </div>
     </div>
   );
