@@ -29,6 +29,8 @@ STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
 
 # ---------- Anti-bot protection ----------
 TURNSTILE_SECRET_KEY = os.environ.get("TURNSTILE_SECRET_KEY", "").strip()
+if not TURNSTILE_SECRET_KEY:
+    logger.warning("TURNSTILE_SECRET_KEY is blank — checkout CAPTCHA is DISABLED (orders rely on throttle only)")
 TURNSTILE_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
 ORDER_MIN_SECONDS = 2.5          # min time on checkout before submitting
 ORDER_COOLDOWN_SECONDS = 30      # min gap between successful orders per user
@@ -385,17 +387,32 @@ async def adjust_inventory(order_items: list, direction: int) -> None:
 REFERRAL_POINTS = 100
 
 
-async def _award_referral(user_id: str) -> None:
+async def _award_referral(user_id: str) -> bool:
     """One-time: on the referred user's first verified order, both parties get points."""
     claimed = await db.users.find_one_and_update(
         {"user_id": user_id, "referred_by": {"$nin": [None, ""]}, "referral_awarded": {"$ne": True}},
         {"$set": {"referral_awarded": True}, "$inc": {"points": REFERRAL_POINTS}},
         projection={"_id": 0, "referred_by": 1, "name": 1})
-    if claimed:
-        await db.users.update_one({"email": claimed["referred_by"]},
-                                  {"$inc": {"points": REFERRAL_POINTS}})
-        base_url = public_base_url()
-        send_referral_reward_email(claimed["referred_by"], claimed.get("name") or "Your friend", base_url)
+    if not claimed:
+        return False
+    await db.users.update_one({"email": claimed["referred_by"]},
+                              {"$inc": {"points": REFERRAL_POINTS}})
+    base_url = public_base_url()
+    send_referral_reward_email(claimed["referred_by"], claimed.get("name") or "Your friend", base_url)
+    return True
+
+
+async def _revoke_referral(existing: dict, update: dict) -> None:
+    """Undo the referral bonus when the order that triggered it is reversed."""
+    if not existing.get("referral_awarded"):
+        return
+    referred = await db.users.find_one_and_update(
+        {"user_id": existing["user_id"], "referral_awarded": True},
+        {"$set": {"referral_awarded": False}, "$inc": {"points": -REFERRAL_POINTS}},
+        projection={"_id": 0, "referred_by": 1})
+    if referred and referred.get("referred_by"):
+        await db.users.update_one({"email": referred["referred_by"]}, {"$inc": {"points": -REFERRAL_POINTS}})
+    update["referral_awarded"] = False
 
 
 @router.get("/referrals/my")
@@ -418,17 +435,19 @@ async def _apply_verification(existing: dict, update: dict) -> None:
         if pts > 0:
             update["points_earned"] = pts
             await db.users.update_one({"user_id": existing["user_id"]}, {"$inc": {"points": pts}})
-    await _award_referral(existing["user_id"])
+    if await _award_referral(existing["user_id"]):
+        update["referral_awarded"] = True
 
 
 async def _apply_cancellation(existing: dict, update: dict, prev: str) -> None:
-    """Restore stock, claw back earned points and refund redeemed points."""
+    """Restore stock, claw back earned + referral points and refund redeemed points."""
     if prev in ("verified", "shipped", "completed"):
         await adjust_inventory(existing.get("items", []), +1)
         if existing.get("points_earned"):
             await db.users.update_one({"user_id": existing["user_id"]},
                                       {"$inc": {"points": -int(existing["points_earned"])}})
             update["points_earned"] = 0
+        await _revoke_referral(existing, update)
     if existing.get("rewards_points_used"):
         await db.users.update_one({"user_id": existing["user_id"]},
                                   {"$inc": {"points": int(existing["rewards_points_used"])}})
@@ -446,6 +465,7 @@ async def _apply_unverification(existing: dict, update: dict) -> None:
         await db.users.update_one({"user_id": existing["user_id"]},
                                   {"$inc": {"points": -int(existing["points_earned"])}})
         update["points_earned"] = 0
+    await _revoke_referral(existing, update)
     update["verified_at"] = None
 
 

@@ -54,10 +54,16 @@ async def security_headers(request: Request, call_next):
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     return response
 
+_cors_origins = [o.strip() for o in os.environ.get('CORS_ORIGINS', '').split(',') if o.strip()]
+if "*" in _cors_origins:
+    # Wildcard + credentials makes Starlette reflect ANY origin on cookie requests (SEC-001); never allow it.
+    logger.warning("CORS_ORIGINS contains '*' — ignored; using explicit origins + CORS_ORIGIN_REGEX only")
+    _cors_origins = [o for o in _cors_origins if o != "*"]
+
 app.add_middleware(
     CORSMiddleware,
     allow_credentials=True,
-    allow_origins=[o.strip() for o in os.environ.get('CORS_ORIGINS', '').split(',') if o.strip()],
+    allow_origins=_cors_origins,
     allow_origin_regex=os.environ.get('CORS_ORIGIN_REGEX') or None,
     allow_methods=["*"],
     allow_headers=["*"],

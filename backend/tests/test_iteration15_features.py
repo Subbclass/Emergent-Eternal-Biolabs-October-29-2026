@@ -462,9 +462,8 @@ class TestOrderCreationTurnstile:
             "shipping_address": {"name": "Buyer", "line1": "1 St", "city": "Toronto",
                                  "province": "ON", "postal_code": "M5V 2T6", "country": "Canada"},
             "elapsed_ms": 5000, "research_ack": True,
-            "company": "",
         }, headers=BUYER)
-        # Expected: 400 human verification failed (guard order: honeypot/time OK first)
+        # Expected: 400 human verification failed (guard order: min-time OK first)
         assert r.status_code == 400, r.text
         detail = (r.json().get("detail") or "").lower()
         if "human" not in detail and "verification" not in detail:

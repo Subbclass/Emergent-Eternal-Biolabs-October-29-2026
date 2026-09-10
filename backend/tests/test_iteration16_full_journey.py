@@ -146,7 +146,7 @@ class TestCheckoutAndOrder:
                 "name": "Anon", "line1": "1 Test", "city": "Toronto",
                 "province": "ON", "postal_code": "M5V 2T6", "country": "Canada"
             },
-            "redeem_points": False, "elapsed_ms": 5000, "research_ack": True, "company": ""
+            "redeem_points": False, "elapsed_ms": 5000, "research_ack": True
         }, timeout=10)
         assert r.status_code in (401, 403), f"Expected auth failure, got {r.status_code}"
 
@@ -157,7 +157,7 @@ class TestCheckoutAndOrder:
                 "name": "Buyer", "line1": "1 Test", "city": "Toronto",
                 "province": "ON", "postal_code": "BADCODE", "country": "Canada"
             },
-            "redeem_points": False, "elapsed_ms": 5000, "research_ack": True, "company": ""
+            "redeem_points": False, "elapsed_ms": 5000, "research_ack": True
         }, timeout=10)
         assert r.status_code == 400
         assert "postal" in r.text.lower()
@@ -179,7 +179,6 @@ def placed_order(initial_state: dict) -> Iterator[dict]:
         },
         "redeem_points": True,   # Will redeem 500 pts = $5 off
         "elapsed_ms": 6000, "research_ack": True,
-        "company": ""
     }
     r = post_order_with_retry(f"{API}/orders", payload, cookies=BUYER_COOKIE)
     assert r.status_code == 200, f"Place order failed: {r.status_code} {r.text}"

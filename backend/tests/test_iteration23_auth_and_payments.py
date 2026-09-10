@@ -266,6 +266,14 @@ class TestReferralProgram:
             requests.put(f"{API}/admin/orders/{oid}/status", json={"status": "verified"}, headers=hdr, timeout=15)
             assert db.users.find_one({"user_id": uid})["points"] == 100
             assert int(db.users.find_one({"email": referrer_email})["points"]) == before + 100
+            assert db.orders.find_one({"id": oid})["referral_awarded"]
+            # Cancelling the awarding order claws the bonus back from both parties
+            rc = requests.put(f"{API}/admin/orders/{oid}/status", json={"status": "cancelled"}, headers=hdr, timeout=15)
+            assert rc.status_code == 200, rc.text
+            cancelled_user = db.users.find_one({"user_id": uid})
+            assert cancelled_user["points"] == 0 and not cancelled_user["referral_awarded"]
+            assert int(db.users.find_one({"email": referrer_email})["points"]) == before
+            assert not db.orders.find_one({"id": oid})["referral_awarded"]
         finally:
             db.orders.delete_one({"id": oid})
             db.users.delete_one({"user_id": uid})
@@ -330,7 +338,6 @@ def _order_payload(product_id: str, qty: int = 1, method: str = "etransfer") -> 
         "coupon_code": None,
         "turnstile_token": "",
         "elapsed_ms": 90000, "research_ack": True,
-        "company": "",
     }
 
 

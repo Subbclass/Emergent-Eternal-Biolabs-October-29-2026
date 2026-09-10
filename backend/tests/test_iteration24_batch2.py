@@ -341,7 +341,6 @@ class TestBundleOrderFlow:
             "notes": "TEST bundle-flow",
             "elapsed_ms": 10_000, "research_ack": True,
             "turnstile_token": "",
-            "company": "",
         }
         r = post_order_with_retry(f"{API}/orders", payload,
                                   headers=_h(BUY_TOKEN), timeout=20)

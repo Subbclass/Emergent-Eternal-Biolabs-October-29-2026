@@ -74,6 +74,8 @@ async def update_ticker(body: TickerUpdate, admin: User = Depends(require_admin)
 @router.get("/settings", response_model=StoreSettings)
 async def get_settings() -> StoreSettings:
     doc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=503, detail="Store settings not initialized")
     doc.pop("notification_emails", None)  # internal alert addresses stay admin-only
     return StoreSettings(**doc)
 

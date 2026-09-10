@@ -213,6 +213,7 @@ class Order(BaseModel):
     rewards_discount: float = 0.0
     rewards_points_used: int = 0
     points_earned: int = 0
+    referral_awarded: bool = False
     coupon_code: Optional[str] = None
     coupon_discount: float = 0.0
     coupons_applied: List[CouponApplied] = []

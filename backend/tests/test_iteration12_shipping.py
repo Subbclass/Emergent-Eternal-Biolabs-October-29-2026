@@ -71,7 +71,6 @@ def _payload(product: dict, address: dict = None, elapsed_ms: int = 3000) -> dic
         "turnstile_token": None,
         "elapsed_ms": elapsed_ms,
         "research_ack": True,
-        "company": "",
     }
 
 
