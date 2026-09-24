@@ -22,7 +22,7 @@ export function CartProvider({ children }) {
     }
   });
   const [tiers, setTiers] = useState([]);
-  const [shipCfg, setShipCfg] = useState({ threshold: 300, fee: 20 });
+  const [shipCfg, setShipCfg] = useState({ threshold: 300, fee: 20, expressFee: 30, expressEnabled: true, standardEta: "2–8 business days", expressEta: "1–2 business days" });
   const [bundlesVisible, setBundlesVisible] = useState(false);
   const syncedUserRef = useRef(null);
   const hydratedRef = useRef(false);
@@ -38,6 +38,10 @@ export function CartProvider({ children }) {
       setShipCfg({
         threshold: data.free_shipping_threshold ?? 300,
         fee: data.shipping_fee ?? 20,
+        expressFee: data.express_shipping_fee ?? 30,
+        expressEnabled: data.express_shipping_enabled ?? true,
+        standardEta: data.standard_shipping_eta || "2–8 business days",
+        expressEta: data.express_shipping_eta || "1–2 business days",
       });
     }).catch(() => {});
   }, []);
@@ -139,8 +143,8 @@ export function CartProvider({ children }) {
   }, [tiers, items, subtotal, shipCfg]);
 
   const value = useMemo(
-    () => ({ items, addItem, addBundle, updateQuantity, removeItem, clearCart, subtotal, count, tiers, bundlesVisible, ...pricing }),
-    [items, addItem, addBundle, updateQuantity, removeItem, clearCart, subtotal, count, tiers, bundlesVisible, pricing]
+    () => ({ items, addItem, addBundle, updateQuantity, removeItem, clearCart, subtotal, count, tiers, bundlesVisible, shipCfg, ...pricing }),
+    [items, addItem, addBundle, updateQuantity, removeItem, clearCart, subtotal, count, tiers, bundlesVisible, shipCfg, pricing]
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

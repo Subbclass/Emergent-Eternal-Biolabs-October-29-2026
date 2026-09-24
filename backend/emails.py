@@ -71,9 +71,10 @@ def _items_table(order: dict) -> str:
     if order.get("rewards_discount"):
         extras += f"<tr><td colspan='2' style='padding:6px 0;color:#8A6D2F;'>Rewards applied</td><td align='right' style='padding:6px 0;color:#8A6D2F;'>−{_money(order['rewards_discount'])}</td></tr>"
     ship = order.get("shipping_fee", 0)
+    ship_label = "Express — Canada Post Xpresspost™" if order.get("shipping_method") == "express" else "Standard — Canada Post Expedited Parcel™"
     if order.get("package_protection"):
         extras += f"<tr><td colspan='2' style='padding:6px 0;'>Package Protection (signature on delivery)</td><td align='right' style='padding:6px 0;'>{_money(order['package_protection'])}</td></tr>"
-    extras += f"<tr><td colspan='2' style='padding:6px 0;'>Shipping</td><td align='right' style='padding:6px 0;'>{_money(ship) if ship else 'FREE'}</td></tr>"
+    extras += f"<tr><td colspan='2' style='padding:6px 0;'>Shipping <span style='color:#6E675F;font-size:12px;'>({ship_label})</span></td><td align='right' style='padding:6px 0;'>{_money(ship) if ship else 'FREE'}</td></tr>"
     if order.get("card_fee"):
         extras += f"<tr><td colspan='2' style='padding:6px 0;'>Card processing fee</td><td align='right' style='padding:6px 0;'>{_money(order['card_fee'])}</td></tr>"
     total = f"<tr><td colspan='2' style='padding:10px 0;font-weight:bold;border-top:1px solid #DDD7CF;'>Total</td><td align='right' style='padding:10px 0;font-weight:bold;border-top:1px solid #DDD7CF;'>{_money(order['total'])}</td></tr>"

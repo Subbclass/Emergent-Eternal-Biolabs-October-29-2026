@@ -187,8 +187,15 @@ async def build_order_items(items_in: List[OrderItemIn]) -> tuple[List[OrderItem
     return items, round(subtotal, 2), round(discount_total, 2)
 
 
-async def shipping_for(merch_total: float) -> float:
+SHIPPING_METHODS = ("standard", "express")
+
+
+async def shipping_for(merch_total: float, method: str = "standard") -> float:
     sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
+    if method == "express":
+        if not sdoc.get("express_shipping_enabled", True):
+            raise HTTPException(status_code=400, detail="Express shipping is not available right now — please choose Standard")
+        return float(sdoc.get("express_shipping_fee", 30.0))
     threshold = float(sdoc.get("free_shipping_threshold", 300.0))
     fee = float(sdoc.get("shipping_fee", 20.0))
     return 0.0 if merch_total >= threshold else fee
@@ -316,7 +323,7 @@ async def _price_order(body: OrderCreate, user: User) -> dict:
     coupon_discount = round(sum(a["discount"] for a in applied), 2)
     after_coupon = round(merch_total - coupon_discount, 2)
     rewards_discount, points_used = await _resolve_rewards(user, body.redeem_points, after_coupon)
-    shipping = await shipping_for(merch_total)
+    shipping = await shipping_for(merch_total, body.shipping_method)
     protection_base = round(after_coupon - rewards_discount + shipping, 2)
     package_protection = round(protection_base * 0.02, 2) if body.package_protection else 0.0
     pre_fee_total = round(protection_base + package_protection, 2)
@@ -334,6 +341,8 @@ async def create_order(body: OrderCreate, request: Request, user: User = Depends
     if not body.research_ack:
         raise HTTPException(status_code=400, detail="Please confirm the research-use acknowledgment to place your order")
     await _validate_payment_method(body.payment_method)
+    if body.shipping_method not in SHIPPING_METHODS:
+        raise HTTPException(status_code=400, detail="Invalid shipping method")
     shipping_address = validate_shipping_address(body.shipping_address)
     p = await _price_order(body, user)
     for a in p["coupons"]:
@@ -350,6 +359,7 @@ async def create_order(body: OrderCreate, request: Request, user: User = Depends
         coupons_applied=[CouponApplied(code=a["coupon"]["code"], discount=a["discount"]) for a in p["coupons"]],
         package_protection=p["package_protection"], research_ack=True,
         shipping_fee=p["shipping"],
+        shipping_method=body.shipping_method,
         payment_method=body.payment_method, card_fee=p["card_fee"],
         total=p["total"],
         status="awaiting_payment" if body.payment_method == "card" else "pending",

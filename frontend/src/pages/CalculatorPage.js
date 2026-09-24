@@ -19,7 +19,7 @@ export default function CalculatorPage() {
         <ol className="list-decimal pl-5 space-y-2 text-sm text-[#6E675F] leading-relaxed">
           <li><strong className="text-[#1A1A1A]">Peptide (mg)</strong> — the total amount of lyophilized peptide in your vial (e.g. 10 for a 10mg vial).</li>
           <li><strong className="text-[#1A1A1A]">Bac. Water (mL)</strong> — how much bacteriostatic water you add to the vial.</li>
-          <li><strong className="text-[#1A1A1A]">Dose (mcg)</strong> — the per-dose amount your protocol calls for.</li>
+          <li><strong className="text-[#1A1A1A]">Dose (mg or mcg)</strong> — the per-dose amount your protocol calls for. Use the mg / mcg switch under the field to enter it in whichever unit your protocol uses; the value converts automatically.</li>
         </ol>
       </div>
     </div>

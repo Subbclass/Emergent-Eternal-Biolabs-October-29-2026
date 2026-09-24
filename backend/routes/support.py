@@ -36,6 +36,16 @@ async def _support_bot_system_message(user: Optional[User] = None) -> str:
     sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
     ship_fee = float(sdoc.get("shipping_fee", 20.0))
     free_ship = float(sdoc.get("free_shipping_threshold", 300.0))
+    express_fee = float(sdoc.get("express_shipping_fee", 30.0))
+    express_on = bool(sdoc.get("express_shipping_enabled", True))
+    std_eta = sdoc.get("standard_shipping_eta") or "2–8 business days"
+    exp_eta = sdoc.get("express_shipping_eta") or "1–2 business days"
+    shipping_fact = (
+        f"- Shipping (Canada Post, tracked): Standard (Expedited Parcel, {std_eta}) ${ship_fee:.2f}, "
+        f"FREE on orders over ${free_ship:.2f}"
+        + (f"; Express (Xpresspost, {exp_eta}) ${express_fee:.2f} flat — free-shipping threshold applies to Standard only.\n"
+           if express_on else ".\n")
+    )
     earn = float(sdoc.get("rewards_earn_rate", 1.0))
     redeem = float(sdoc.get("rewards_redeem_rate", 100.0))
     if user:
@@ -65,7 +75,7 @@ async def _support_bot_system_message(user: Optional[User] = None) -> str:
         "selling research peptides for laboratory research use only.\n"
         "STORE FACTS:\n"
         "- Payment: Interac e-Transfer at checkout. Orders stay 'pending' until the transfer is matched, then they are verified and shipped.\n"
-        f"- Shipping: ${ship_fee:.2f} flat across Canada, FREE on orders over ${free_ship:.2f}.\n"
+        + shipping_fact +
         f"- Rewards: earn {earn:g} point(s) per $1 spent; {redeem:g} points = $1 off at checkout (requires an account).\n"
         "- Volume discounts apply automatically when buying multiples of the same product; the Bundles page has curated stacks at extra savings.\n"
         "- Third-party lab results are on the Lab Results page; a reconstitution calculator is on the Calculator page.\n"

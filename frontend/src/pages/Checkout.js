@@ -9,6 +9,7 @@ import { useCart } from "../context/CartContext";
 import { Seo } from "../components/Seo";
 import { EtransferSteps } from "../components/EtransferSteps";
 import { ShippingAddressForm, validateShippingAddress, EMPTY_ADDRESS } from "../components/ShippingAddressForm";
+import { ShippingMethodPicker, shippingMethodLabel } from "../components/ShippingMethodPicker";
 
 const TURNSTILE_SITE_KEY = process.env.REACT_APP_TURNSTILE_SITE_KEY;
 const TURNSTILE_OPTIONS = { theme: "light" };
@@ -52,11 +53,12 @@ function PaymentMethodPicker({ value, onChange, feePercent, feeFixed }) {
 
 export default function Checkout() {
   const { user, loading: authLoading } = useAuth();
-  const { items, subtotal, discountAmount, shipping, freeShipThreshold, clearCart } = useCart();
+  const { items, subtotal, discountAmount, shipping, freeShipThreshold, shipCfg, clearCart } = useCart();
   const [settings, setSettings] = useState(null);
   const [placing, setPlacing] = useState(false);
   const [captchaToken, setCaptchaToken] = useState(null);
   const [address, setAddress] = useState(loadSavedAddress);
+  const [shippingMethod, setShippingMethod] = useState("standard");
   const [redeem, setRedeem] = useState(false);
   const [couponInput, setCouponInput] = useState("");
   const [coupons, setCoupons] = useState([]);
@@ -80,6 +82,10 @@ export default function Checkout() {
   useEffect(() => {
     if (user?.name) setAddress((a) => (a.name ? a : { ...a, name: user.name }));
   }, [user]);
+
+  useEffect(() => {
+    if (!shipCfg.expressEnabled && shippingMethod === "express") setShippingMethod("standard");
+  }, [shipCfg.expressEnabled, shippingMethod]);
 
   // Auto-apply a remembered affiliate/referral code (?ref=CODE link, 30-day memory)
   const refApplied = useRef(false);
@@ -125,7 +131,8 @@ export default function Checkout() {
   });
   const afterDiscounts = running;
   const shipBase = +(subtotal - bulkApplied).toFixed(2);
-  const shippingDue = shipping > 0 && shipBase >= freeShipThreshold ? 0 : shipping;
+  const standardDue = shipping > 0 && shipBase >= freeShipThreshold ? 0 : shipping;
+  const shippingDue = shippingMethod === "express" ? shipCfg.expressFee : standardDue;
   const redeemRate = settings?.rewards_redeem_rate || 100;
   const rewardsAvailable = !!settings?.rewards_enabled && (user?.points || 0) > 0;
   const rewardsValue = rewardsAvailable ? +Math.min(user.points / redeemRate, afterDiscounts).toFixed(2) : 0;
@@ -190,6 +197,7 @@ export default function Checkout() {
         package_protection: protection,
         research_ack: researchAck,
         payment_method: paymentMethod,
+        shipping_method: shippingMethod,
         turnstile_token: captchaToken,
         elapsed_ms: Date.now() - mountedAt.current,
       });
@@ -273,6 +281,8 @@ export default function Checkout() {
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-12">
         <div className="lg:col-span-3">
           <ShippingAddressForm address={address} onChange={setAddress} />
+
+          <ShippingMethodPicker value={shippingMethod} onChange={setShippingMethod} cfg={shipCfg} standardDue={standardDue} />
 
           {settings?.card_payments_enabled && (
             <PaymentMethodPicker value={paymentMethod} onChange={setPaymentMethod} feePercent={feePercent} feeFixed={feeFixed} />
@@ -437,7 +447,7 @@ export default function Checkout() {
                 </div>
               )}
               <div className="flex justify-between text-sm" data-testid="checkout-shipping-row">
-                <span className="text-[#6E675F]">Shipping</span>
+                <span className="text-[#6E675F]">Shipping <span data-testid="checkout-shipping-method-label">({shippingMethodLabel(shippingMethod)})</span></span>
                 {shippingDue > 0 ? (
                   <span className="text-[#1A1A1A]" data-testid="checkout-shipping-amount">${shippingDue.toFixed(2)}</span>
                 ) : (

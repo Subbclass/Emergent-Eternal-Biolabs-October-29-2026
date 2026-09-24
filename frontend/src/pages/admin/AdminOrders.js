@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { CheckCircle2, Truck, XCircle, PackageCheck, Pencil, Printer, Search, Trash2, Camera, FileText, ChevronLeft, ChevronRight } from "lucide-react";
+import { CheckCircle2, Truck, XCircle, PackageCheck, Pencil, Printer, Search, Trash2, Camera, FileText, ChevronLeft, ChevronRight, Zap } from "lucide-react";
 import api from "../../lib/api";
 import { useAuth } from "../../context/AuthContext";
 import { Checkbox } from "../../components/ui/checkbox";
@@ -298,8 +298,13 @@ export const AdminOrders = () => {
                       {o.email}
                     </span>
                     {o.shipping_address && (
-                      <p className="text-xs text-[#8C7B6B] mt-1" data-testid={`admin-order-city-${o.order_number}`}>
+                      <p className="text-xs text-[#8C7B6B] mt-1 flex items-center gap-1.5" data-testid={`admin-order-city-${o.order_number}`}>
                         {o.shipping_address.city}, {o.shipping_address.province}
+                        {o.shipping_method === "express" && (
+                          <span className="inline-flex items-center gap-0.5 text-[10px] font-bold tracking-wide uppercase bg-[#FEF3E2] text-[#B45309] border border-[#B45309]/30 rounded px-1.5 py-0.5" data-testid={`admin-order-express-${o.order_number}`}>
+                            <Zap className="w-3 h-3" /> Express
+                          </span>
+                        )}
                       </p>
                     )}
                   </TableCell>
@@ -453,6 +458,9 @@ export const AdminOrders = () => {
                 <p>{dialogOrder.shipping_address.line1}{dialogOrder.shipping_address.line2 ? `, ${dialogOrder.shipping_address.line2}` : ""}</p>
                 <p>{dialogOrder.shipping_address.city}, {dialogOrder.shipping_address.province} {dialogOrder.shipping_address.postal_code}</p>
                 {dialogOrder.shipping_address.phone && <p className="text-[#6E675F]">Phone: {dialogOrder.shipping_address.phone}</p>}
+                <p className={`mt-2 pt-2 border-t border-[#DDD7CF] text-xs font-semibold ${dialogOrder.shipping_method === "express" ? "text-[#B45309]" : "text-[#6E675F]"}`} data-testid="dialog-shipping-method">
+                  Ship via: {dialogOrder.shipping_method === "express" ? "EXPRESS — Canada Post Xpresspost™" : "Standard — Canada Post Expedited Parcel™"}
+                </p>
               </div>
             )}
             <Label htmlFor="tracking-number">Tracking Number</Label>

@@ -7,6 +7,7 @@ import { useAuth } from "../context/AuthContext";
 import { StatusBadge } from "../components/StatusBadge";
 import { Seo } from "../components/Seo";
 import { EtransferSteps } from "../components/EtransferSteps";
+import { SHIPPING_METHODS, shippingMethodLabel } from "../components/ShippingMethodPicker";
 
 export default function OrderConfirmation() {
   const { id } = useParams();
@@ -186,6 +187,13 @@ export default function OrderConfirmation() {
             <p>{order.shipping_address.city}, {order.shipping_address.province} {order.shipping_address.postal_code}</p>
             {order.shipping_address.phone && <p className="text-sm text-[#6E675F] mt-1">Phone: {order.shipping_address.phone}</p>}
           </div>
+          <p className="text-sm text-[#6E675F] mt-3 pt-3 border-t border-[#DDD7CF] flex items-center gap-2" data-testid="confirmation-shipping-method">
+            <Truck className="w-4 h-4 text-[#8C7B6B]" />
+            <span>
+              <strong className="text-[#1A1A1A]">{shippingMethodLabel(order.shipping_method)} delivery</strong>
+              {" "}· {SHIPPING_METHODS[order.shipping_method]?.carrier || SHIPPING_METHODS.standard.carrier}
+            </span>
+          </p>
         </div>
       )}
 
@@ -238,7 +246,7 @@ export default function OrderConfirmation() {
             </div>
           )}
           <div className="flex justify-between text-sm" data-testid="confirmation-shipping-row">
-            <span className="text-[#6E675F]">Shipping</span>
+            <span className="text-[#6E675F]">Shipping <span data-testid="confirmation-shipping-method-label">({shippingMethodLabel(order.shipping_method)})</span></span>
             {(order.shipping_fee || 0) > 0 ? (
               <span className="text-[#1A1A1A]" data-testid="confirmation-shipping-amount">${order.shipping_fee.toFixed(2)}</span>
             ) : (

@@ -7,7 +7,7 @@ from collections.abc import Iterator
 import pytest
 import requests
 
-BASE_URL = os.environ.get("REACT_APP_BACKEND_URL", "https://admin-insights-22.preview.emergentagent.com").rstrip("/")
+BASE_URL = os.environ.get("REACT_APP_BACKEND_URL", "https://checkout-fix-50.preview.emergentagent.com").rstrip("/")
 API = f"{BASE_URL}/api"
 ADMIN = os.environ.get("TEST_GENERAL_SESSION_TOKEN", "general_test_session_token_001")
 BUYER = os.environ.get("TEST_BUYER_SESSION_TOKEN", "buyer_test_session_token_001")

@@ -1,44 +1,43 @@
-<analysis>**original_problem_statement**: The user requested designated email notifications for new incoming chat messages and new orders via the Admin Settings. Throughout the session, this evolved into adding an Unread Chat Badge, building a comprehensive in-app Analytics Dashboard (tracking visitors, referrers, bounce, and conversion rates), executing a Security Audit with fixes, passing a Deployment Health Check, and resolving two strict rounds of Code Review findings.
+<analysis>**original_problem_statement**: The user originally requested an ongoing batch of features: Daily Sales Digest emails, a Test Alert Button, Affiliate Link Sharing, Live Visitor Count, and Search Terms Tracking. During this session, the user reported a critical bug where real customers were receiving Order rejected at checkout. The user also requested a friendlier CAPTCHA error, a Blocked Checkout Log in the Admin panel to monitor anti-bot rejections, and security/code review fixes.
 
 **User's preferred language**: English (INSTRUCT next agent to respond in English only)
 
-**what currently exists?**: A fully functional, highly polished React + FastAPI + MongoDB e-commerce platform. It features modularized backend routes, AI chatbot, AI-harvested Research Bulletin, Referral Program, Coupon management, and a comprehensive admin panel. Recently hardened with strict CORS regex policies, rate-limit spoofing protection, and refactored backend logic. The app is deeply tested with a 350+ pytest suite. 
+**what currently exists?**: A fully functional React + FastAPI + MongoDB e-commerce platform. It features an AI chatbot, stackable coupons, comprehensive affiliate marketing tools, active Turnstile CAPTCHA, and strict anti-bot protections. It has recently been hardened against browser autofill false-positives (honeypot removal), secured via a strict CORS allowlist, and updated to correctly reverse referral points when orders are cancelled. A new Blocked Checkouts log exists in the Admin Stats tab.
 
 **Last working item**: 
-    - Last item agent was working: Resolving the 2nd round of Code Review findings (fixed IP extraction topology behind proxies, added unique index on , and added zero-division guards to conversion rate calculations).
-    - Status: RESOLVED
+    - Last item agent was working: Verifying the production deployment bundle to confirm that recent changes (Blocked Checkouts UI, honeypot removal) were successfully pushed to live, as the user was not seeing them. The agent diagnosed this as a client-side browser caching issue.
+    - Status: USER VERIFICATION PENDING
     - Agent Testing Done: Y
-    - Which testing method agent to use?: backend testing agent (Pytest via bash)
-    - User Testing Done: N
+    - Which testing method agent to use?: NA (verified via bash script parsing live production headers/bundle)
+    - User Testing Done: N (User needs to hard refresh their browser to see the latest deployed bundle).
 
 **All Pending/In progress Issue list**: 
-  - *No pending issues.* All reported bugs, security audit findings, and code review recommendations have been successfully fixed and verified.
+  None. All identified bugs, security vulnerabilities, and code-review findings have been resolved.
 
 **In progress Task List**: 
-  - *No in-progress tasks.* The application is in a stable, deployment-ready state.
+  None.
 
-**Upcoming and Future Tasks**
+**Upcoming and Future Tasks**:
     Upcoming Tasks:
     - Task 1: **Daily Sales Digest** - Send designated admin emails a morning summary of yesterday's orders, revenue, and open chats. (P1)
     - Task 2: **Test Alert Button** - Add a send test email button beside the notification list in Settings to confirm delivery in one click. (P2)
     - Task 3: **Live Visitor Count** - Show how many people are browsing the store right now at the top of the Analytics tab. (P2)
     - Task 4: **Search Terms Tracking** - Capture what visitors type into the store search to track product demand. (P2)
+    - Task 5: **Blocked Checkout Actions** - Add a Reach out button on each blocked-checkout row that opens a prefilled help email to that shopper (Suggested enhancement / P3)
+    - Task 6: **Referral Activity View** - Show admins which referrals paid out, got reversed, or are still pending so the points ledger is easy to audit (Suggested enhancement / P3)
 
 **Completed work in this session**
-- Built designated email notifications for new chats and orders via Resend (Settings UI + Backend) (DONE)
-- Implemented pulsing Unread Chat Badge and sorting for Admin Inbox (DONE)
-- Built full in-app Analytics Dashboard (visitors, page views, bounce rate, avg visit time) (DONE)
-- Added Referrer Sources and Conversion Rate metrics to Analytics (DONE)
-- Passed Security Audit: Fixed wildcard CORS, Chat Session ID predictability, and IP spoofing (DONE)
-- Passed Deployment Health Check (updated CORS regex for ) (DONE)
-- Passed Code Review 1: Refactored complex email/upsert functions, replaced  with  for comparisons, added test type hints (DONE)
-- Passed Code Review 2: Hardened proxy IP extraction, added  DB index, fixed math edge cases (DONE)
+- Removed checkout honeypot ( hidden field) which caused Order rejected via browser autofill (, ) (DONE)
+- Implemented friendlier verification error for Turnstile + auto-reset widget upon failure () (DONE)
+- Code Review fix: Reversed referral bonus points (deducted 100pts) when an order is cancelled/unverified/deleted () (DONE)
+- Added Blocked Checkout Log: UI and backend logging for anti-bot rejections (, , ) (DONE)
+- Security Audit fix: Pinned CORS to strict explicit allowlist, removing wildcards (, ) (DONE)
 
 **Earlier issues found/mentioned but not fixed**
-   - None. All issues have been resolved.
+   - None.
 
 **Known issue recurrence from previous fork**
-  - Issue recurrence in previous fork: None.
+  - Issue recurrence in previous fork: None
   - Recurrence count: 0
   - Status: RESOLVED
 
@@ -48,72 +47,69 @@
 **Key Technical Concepts**
 Frontend: React, TailwindCSS, Shadcn UI
 Backend: FastAPI, Async MongoDB (Motor)
-Integrations: Emergent Universal Key (GPT/Claude), Resend (emails), Turnstile, Google Auth. 
+Integrations: Emergent Universal Key, Resend, Turnstile.
 
 **key DB schema**
-  - : {session_id (indexed), status, messages, admin_unread, ...}
-  - : {key, notification_emails, etransfer_email, ...}
-  - : {id, items, total, status, ...}
-  -  (aggregated metrics): tracking views/visitors/sources.
+  - : {..., referral_awarded, coupons_applied, research_ack, package_protection}
+  - : {reason, user_id, email, name, ip, elapsed_ms, items, created_at}
+  - : {session_token, user_id, points, ...}
 
 **changes in tech stack**
-  - No changes in tech stack.
+  - None.
 
 **All files of reference** 
-  -  (Analytics aggregations and endpoints)
-  -  (Chat handling, unread toggles, session_id indexing)
-  -  (Strict IP proxy extraction for rate limiting)
-  -  (Refactored helper functions for Resend alerts)
-  -  (Dashboard UI)
-  -  (Tests for notifications)
-  -  (Tests for analytics)
+  -  (Order creation guards, rejection logging, referral deduction logic)
+  -  (Honeypot removed, friendlier Turnstile error logic added)
+  -  (New admin UI component to display  collection data)
+  -  (Hosts the  component at the bottom of the page)
+  -  &  (Strict CORS and trusted proxy IP extraction)
+  -  (New test suite for order rejection logging)
 
 **Areas that need refactoring**: 
-  - None. Thoroughly refactored during the two Code Review phases.
+  - None at the moment. All Code Review and Security Audit findings were fully addressed this session.
 
 **key api endpoints**
-  - 
-  - 
-  - 
+  -  (Turnstile captcha active; honeypot  removed)
+  -  (New endpoint fetching logged blocked checkouts)
 
 **Critical Info for New Agent** 
-- **Pytest Suite**: The pytest suite is massive (>350 tests) and strict. You MUST run the suite  after making backend changes to catch regressions.
-- **CORS Configuration**: CORS is strictly configured using a Regex to allow production and preview domains. Do not revert to .
-- **Bot Traffic Filter**: Bot UAs are filtered in analytics tracking; any tests hitting analytics endpoints must mock a browser User-Agent.
-- **Python Syntax**:  should NEVER be used for value comparisons in Python (e.g.,  is wrong). Always use .
-- **Admin Roles**: General Admins carry  internally due to legacy auth logic gating. This is intended behavior. 
+- **Turnstile CAPTCHA is ACTIVE**: Tests hitting  must use the  marker to mock or blank the  in the test environment, otherwise they will fail with 400.
+- **Strict CORS**: Do not use  for CORS origins. It has been strictly pinned down via  and explicit regex patterns for preview environments.
+- **Client IP Extraction**: The backend no longer blindly trusts  spoofable headers. It reads from right-to-left based on . Keep this in mind if a test tries to spoof an IP directly.
+- **Honeypot Removal**: The  field has been fully excised. Pydantic ignores extra fields, so old test payloads with  won't crash, but avoid re-introducing it.
 
 **documents and test reports created in this job** 
-  -  (Continuously updated)
-  - 
+  -  (Updated with Honeypot removal and Blocked Checkout feature history)
   - 
 
 **Last 10 User Messages and any pending HUMAN messages** 
- - User: Run deployment health check.
- - Agent: Ran it. Fixed CORS wildcard to support emergent.host deployments.
- - User: Run code review and apply suggested fixes (hardcoded secrets, complexity).
- - Agent: Refactored  and  complexity, fixed identity comparisons, removed secrets.
- - User: Run Code Review on the deployed app.
- - Agent: Ran code review agent. Discovered proxy IP vulnerability, missing DB index, and math edge cases. Fixed all, tested, and finished.
- - *No Pending Human Messages.*
+ - User: How do i see the rejected transaction list
+ - Agent: Explained it is located at  under Blocked Checkouts. Mentioned history prior to the update wasn't captured.
+ - User: Why didnt these changes get pushed in the recent redeploy
+ - Agent: Checked the live environment bundle headers and confirmed the newly added features *are* deployed to production. Explained that the user's browser is likely caching the old  via  limits or a PWA shortcut. Instructed the user to do a hard refresh.
+ - *Pending Human Messages*: None. Await the user's confirmation, or begin planning for Task 1: **Daily Sales Digest**.
 
 **Project Health Check:**
-Healthy. 100% Pytest pass rate. Ready for deployment.
+Healthy / Passes (Pytest 100% green, Deployment Agent passed).
 
 **3rd Party Integrations** 
- - OpenAI / Claude — uses Emergent LLM Key 
- - Emergent-managed Google Auth — uses Emergent internal
- - Cloudflare Turnstile (CAPTCHA) — requires User API Key
+ - OpenAI / Claude — uses Emergent LLM Key
+ - Cloudflare Turnstile (CAPTCHA) — requires User API Key (Active)
  - Resend (Emails) — requires User API Key
+ - Emergent Managed Google OAuth (Auth) - Active via Emergent Universal configuration.
 
 **Testing status**
-  - Testing agent used after significant changes: YES (Heavy reliance on Bash Pytest executions and playwright screenshots).
+  - Testing agent used after significant changes: YES (Deployment agent and Security Audit agent utilized)
   - Troubleshoot agent used after agent stuck in loop: NO
-  - Test files created: [, ]
-  - Known regressions: None.
+  - Test files created: 
+  - Known regressions: None
 
 **Credentials to test flow:**
-Check  and  files.
+Refer to  and environment variables.
 
 **What agent forgot to execute**
-- Nothing. The agent successfully handled all primary requirements, security audits, and code reviews, leaving the app in a deployable state.</analysis>
+- Nothing. All tasks were accomplished.
+
+**Debugging checklist for current issue**
+    Issue: No active bugs. Proceed with upcoming tasks (Start with Task 1: Daily Sales Digest).
+    To start Task 1: Check  and potentially create a cron job or scheduled task in  or  leveraging Resend to email .</analysis>

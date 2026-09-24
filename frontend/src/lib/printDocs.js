@@ -21,6 +21,9 @@ const openPrintWindow = (html) => {
 
 const AUTOPRINT = "<script>window.addEventListener('load', function(){ setTimeout(function(){ window.print(); }, 300); });</script>";
 
+const isExpress = (order) => order.shipping_method === "express";
+const shipMethodText = (order) => (isExpress(order) ? "EXPRESS — Canada Post Xpresspost" : "Standard — Canada Post Expedited Parcel");
+
 // 57mm x 32mm thermal label (Munbyn-compatible)
 export function printShippingLabel(order, shipFrom) {
   const a = order.shipping_address;
@@ -68,7 +71,7 @@ export function printShippingLabel(order, shipFrom) {
   <div class="label">
     <div class="to">${addr}</div>
     <div class="foot">
-      <span class="num">${esc(order.order_number)}</span>
+      <span class="num">${esc(order.order_number)}${isExpress(order) ? " · XPRESS" : ""}</span>
       <span class="from">FROM: ${esc(fromLine)}</span>
     </div>
   </div>
@@ -133,6 +136,7 @@ export function printPackingSlip(order) {
         <p><strong>Order:</strong> ${esc(order.order_number)}</p>
         <p><strong>Date:</strong> ${date}</p>
         <p><strong>Customer:</strong> ${esc(order.customer_name || order.email)}</p>
+        <p><strong>Shipping:</strong> ${isExpress(order) ? "<strong>" : ""}${shipMethodText(order)}${isExpress(order) ? "</strong>" : ""}</p>
       </div>
     </div>
     <div class="slip-to">

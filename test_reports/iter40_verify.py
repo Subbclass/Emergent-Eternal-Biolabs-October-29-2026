@@ -7,7 +7,7 @@ Handles 429 order cooldown with adaptive sleep. Cleans up created coupons/orders
 """
 import os, sys, time, json, uuid, requests
 
-BASE = os.environ.get("REACT_APP_BACKEND_URL", "https://admin-insights-22.preview.emergentagent.com").rstrip("/")
+BASE = os.environ.get("REACT_APP_BACKEND_URL", "https://checkout-fix-50.preview.emergentagent.com").rstrip("/")
 API = f"{BASE}/api"
 ADMIN = {"Authorization": "Bearer general_test_session_token_001"}
 BUYER = {"Authorization": "Bearer buyer_test_session_token_001"}

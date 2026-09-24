@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Calculator } from "lucide-react";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
+import { Switch } from "./ui/switch";
 
 const SyringeVisual = ({ units }) => {
   const capped = Math.max(0, Math.min(units, 100));
@@ -61,13 +62,22 @@ const SyringeVisual = ({ units }) => {
 export const ReconstitutionCalculator = () => {
   const [peptideMg, setPeptideMg] = useState(0);
   const [waterMl, setWaterMl] = useState(0);
-  const [doseMcg, setDoseMcg] = useState(0);
+  const [doseValue, setDoseValue] = useState(0);
+  const [doseUnit, setDoseUnit] = useState("mg");
+
+  const toggleDoseUnit = (toMcg) => {
+    const next = toMcg ? "mcg" : "mg";
+    if (next === doseUnit) return;
+    const v = parseFloat(doseValue);
+    if (v) setDoseValue(next === "mcg" ? +(v * 1000).toFixed(3) : +(v / 1000).toFixed(6));
+    setDoseUnit(next);
+  };
 
   const totalMcg = (parseFloat(peptideMg) || 0) * 1000;
   const water = parseFloat(waterMl) || 0;
   const concMcgPerMl = water > 0 ? totalMcg / water : 0; // mcg per mL
   const concMgPerMl = concMcgPerMl / 1000;
-  const dose = parseFloat(doseMcg) || 0;
+  const dose = (parseFloat(doseValue) || 0) * (doseUnit === "mg" ? 1000 : 1); // always mcg
   const drawMl = concMcgPerMl > 0 ? dose / concMcgPerMl : 0;
   const drawUnits = drawMl * 100; // insulin syringe units (U-100: 1 mL = 100 units)
   const dosesPerVial = dose > 0 ? Math.floor(totalMcg / dose) : 0;
@@ -90,13 +100,18 @@ export const ReconstitutionCalculator = () => {
           <Input id="calc-water" data-testid="calc-water-ml" type="number" min="0" step="0.5" value={waterMl} onChange={(e) => setWaterMl(e.target.value)} className="mt-1" />
         </div>
         <div>
-          <Label htmlFor="calc-dose" className="text-xs">Dose (mcg)</Label>
-          <Input id="calc-dose" data-testid="calc-dose-mcg" type="number" min="0" step="50" value={doseMcg} onChange={(e) => setDoseMcg(e.target.value)} className="mt-1" />
+          <Label htmlFor="calc-dose" className="text-xs">Dose (<span data-testid="calc-dose-unit-label">{doseUnit}</span>)</Label>
+          <Input id="calc-dose" data-testid="calc-dose-input" type="number" min="0" step={doseUnit === "mg" ? "0.05" : "50"} value={doseValue} onChange={(e) => setDoseValue(e.target.value)} className="mt-1" />
+          <div className="mt-2 flex items-center justify-end gap-1.5 select-none" data-testid="calc-dose-unit-toggle">
+            <button type="button" onClick={() => toggleDoseUnit(false)} className={`text-[11px] font-semibold ${doseUnit === "mg" ? "text-[#1A1A1A]" : "text-[#9C948B]"}`} data-testid="calc-dose-unit-mg">mg</button>
+            <Switch checked={doseUnit === "mcg"} onCheckedChange={toggleDoseUnit} className="scale-75 data-[state=checked]:bg-[#8C7B6B] data-[state=unchecked]:bg-[#8C7B6B]" aria-label="Switch dose unit between mg and mcg" data-testid="calc-dose-unit-switch" />
+            <button type="button" onClick={() => toggleDoseUnit(true)} className={`text-[11px] font-semibold ${doseUnit === "mcg" ? "text-[#1A1A1A]" : "text-[#9C948B]"}`} data-testid="calc-dose-unit-mcg">mcg</button>
+          </div>
         </div>
       </div>
 
       <p className="text-[11px] text-[#8C7B6B] font-semibold mt-2" data-testid="calc-mg-mcg-hint">
-        Conversion: 1 mg = 1000 mcg
+        Conversion: 1 mg = 1000 mcg{dose > 0 ? ` · your dose = ${doseUnit === "mg" ? `${dose.toFixed(0)} mcg` : `${(dose / 1000).toFixed(3).replace(/\.?0+$/, "")} mg`}` : ""}
       </p>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6">

@@ -132,6 +132,10 @@ class StoreSettings(BaseModel):
     volume_discounts: List[VolumeTier] = []
     free_shipping_threshold: float = 300.0
     shipping_fee: float = 20.0
+    express_shipping_fee: float = 30.0
+    express_shipping_enabled: bool = True
+    standard_shipping_eta: str = "2–8 business days"
+    express_shipping_eta: str = "1–2 business days"
     under_construction: bool = False
     ship_from: str = ""
     bundles_visible: bool = False
@@ -189,6 +193,7 @@ class OrderCreate(BaseModel):
     package_protection: bool = False
     research_ack: bool = False
     payment_method: str = "etransfer"
+    shipping_method: str = "standard"
     turnstile_token: Optional[str] = None
     elapsed_ms: Optional[int] = None
 
@@ -220,6 +225,7 @@ class Order(BaseModel):
     package_protection: float = 0.0
     research_ack: bool = False
     shipping_fee: float = 0.0
+    shipping_method: str = "standard"
     payment_method: str = "etransfer"
     card_fee: float = 0.0
     stripe_session_id: Optional[str] = None
