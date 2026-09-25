@@ -188,17 +188,40 @@ async def build_order_items(items_in: List[OrderItemIn]) -> tuple[List[OrderItem
 
 
 SHIPPING_METHODS = ("standard", "express")
+SHIPPING_MODES = ("automatic", "manual")
 
 
-async def shipping_for(merch_total: float, method: str = "standard") -> float:
+def shipping_fee_for(sdoc: dict, method: str, merch_total: float, units: int) -> float:
+    """Manual: the configured price, always charged. Automatic: rate table by unit count
+    (flat fees when no tier matches), Standard free at/over the free-shipping threshold."""
+    flat = float(sdoc.get("express_shipping_fee", 30.0)) if method == "express" else float(sdoc.get("shipping_fee", 20.0))
+    if sdoc.get("shipping_mode", "automatic") == "manual":
+        return flat
+    tiers = [t for t in (sdoc.get("shipping_rate_table") or []) if units >= int(t.get("min_qty", 1))]
+    fee = float(max(tiers, key=lambda t: t["min_qty"])[method]) if tiers else flat
+    if method == "standard" and merch_total >= float(sdoc.get("free_shipping_threshold", 300.0)):
+        return 0.0
+    return fee
+
+
+async def count_units(items: List[OrderItem]) -> int:
+    """Physical units in the parcel — bundles count each component vial."""
+    units = 0
+    for it in items:
+        if it.product_id.startswith("bundle:"):
+            bdoc = await db.bundles.find_one({"id": it.product_id[7:]}, {"_id": 0, "components": 1}) or {}
+            per_bundle = sum(int(c.get("quantity", 1)) for c in bdoc.get("components", []))
+            units += it.quantity * max(1, per_bundle)
+        else:
+            units += it.quantity
+    return units
+
+
+async def shipping_for(merch_total: float, method: str = "standard", units: int = 1) -> float:
     sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
-    if method == "express":
-        if not sdoc.get("express_shipping_enabled", True):
-            raise HTTPException(status_code=400, detail="Express shipping is not available right now — please choose Standard")
-        return float(sdoc.get("express_shipping_fee", 30.0))
-    threshold = float(sdoc.get("free_shipping_threshold", 300.0))
-    fee = float(sdoc.get("shipping_fee", 20.0))
-    return 0.0 if merch_total >= threshold else fee
+    if method == "express" and not sdoc.get("express_shipping_enabled", True):
+        raise HTTPException(status_code=400, detail="Express shipping is not available right now — please choose Standard")
+    return shipping_fee_for(sdoc, method, merch_total, units)
 
 
 async def card_fee_for(pre_fee_total: float) -> float:
@@ -323,7 +346,7 @@ async def _price_order(body: OrderCreate, user: User) -> dict:
     coupon_discount = round(sum(a["discount"] for a in applied), 2)
     after_coupon = round(merch_total - coupon_discount, 2)
     rewards_discount, points_used = await _resolve_rewards(user, body.redeem_points, after_coupon)
-    shipping = await shipping_for(merch_total, body.shipping_method)
+    shipping = await shipping_for(merch_total, body.shipping_method, await count_units(items))
     protection_base = round(after_coupon - rewards_discount + shipping, 2)
     package_protection = round(protection_base * 0.02, 2) if body.package_protection else 0.0
     pre_fee_total = round(protection_base + package_protection, 2)

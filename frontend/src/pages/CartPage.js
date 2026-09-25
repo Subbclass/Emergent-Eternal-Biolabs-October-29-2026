@@ -7,7 +7,7 @@ import api from "../lib/api";
 import { Seo } from "../components/Seo";
 
 export default function CartPage() {
-  const { items, updateQuantity, removeItem, subtotal, discountAmount, shipping, total, amountToFreeShip, freeShipThreshold, tiers } = useCart();
+  const { items, updateQuantity, removeItem, subtotal, discountAmount, shipping, total, amountToFreeShip, freeShipThreshold, freeShipEnabled, tiers } = useCart();
   const { user } = useAuth();
   const [rewards, setRewards] = useState(null);
   const navigate = useNavigate();
@@ -85,14 +85,15 @@ export default function CartPage() {
         })}
       </div>
 
-      {amountToFreeShip > 0 ? (
+      {amountToFreeShip > 0 && (
         <div className="mt-8 flex items-center gap-3 bg-[#F6F1E7] border border-[#D4B36A]/50 rounded-lg px-5 py-3" data-testid="free-shipping-nudge">
           <Truck className="w-4 h-4 text-[#8C7B6B] shrink-0" />
           <p className="text-sm text-[#1A1A1A]">
             Add <strong>${amountToFreeShip.toFixed(2)}</strong> more for <strong>FREE shipping</strong> (orders of ${freeShipThreshold}+ CAD ship free).
           </p>
         </div>
-      ) : (
+      )}
+      {freeShipEnabled && amountToFreeShip <= 0 && (
         <div className="mt-8 flex items-center gap-3 bg-[#EAF2EC] border border-[#2D6A4F]/30 rounded-lg px-5 py-3" data-testid="free-shipping-unlocked">
           <Truck className="w-4 h-4 text-[#2D6A4F] shrink-0" />
           <p className="text-sm text-[#2D6A4F] font-medium">You've unlocked FREE shipping on this order.</p>

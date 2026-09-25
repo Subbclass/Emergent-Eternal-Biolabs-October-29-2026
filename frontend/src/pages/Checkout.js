@@ -5,7 +5,7 @@ import { Turnstile } from "@marsidev/react-turnstile";
 import { toast } from "sonner";
 import api from "../lib/api";
 import { useAuth } from "../context/AuthContext";
-import { useCart } from "../context/CartContext";
+import { useCart, shippingFeeFor } from "../context/CartContext";
 import { Seo } from "../components/Seo";
 import { EtransferSteps } from "../components/EtransferSteps";
 import { ShippingAddressForm, validateShippingAddress, EMPTY_ADDRESS } from "../components/ShippingAddressForm";
@@ -53,7 +53,7 @@ function PaymentMethodPicker({ value, onChange, feePercent, feeFixed }) {
 
 export default function Checkout() {
   const { user, loading: authLoading } = useAuth();
-  const { items, subtotal, discountAmount, shipping, freeShipThreshold, shipCfg, clearCart } = useCart();
+  const { items, subtotal, discountAmount, shipCfg, units, clearCart } = useCart();
   const [settings, setSettings] = useState(null);
   const [placing, setPlacing] = useState(false);
   const [captchaToken, setCaptchaToken] = useState(null);
@@ -131,8 +131,9 @@ export default function Checkout() {
   });
   const afterDiscounts = running;
   const shipBase = +(subtotal - bulkApplied).toFixed(2);
-  const standardDue = shipping > 0 && shipBase >= freeShipThreshold ? 0 : shipping;
-  const shippingDue = shippingMethod === "express" ? shipCfg.expressFee : standardDue;
+  const standardDue = shippingFeeFor(shipCfg, "standard", shipBase, units);
+  const expressDue = shippingFeeFor(shipCfg, "express", shipBase, units);
+  const shippingDue = shippingMethod === "express" ? expressDue : standardDue;
   const redeemRate = settings?.rewards_redeem_rate || 100;
   const rewardsAvailable = !!settings?.rewards_enabled && (user?.points || 0) > 0;
   const rewardsValue = rewardsAvailable ? +Math.min(user.points / redeemRate, afterDiscounts).toFixed(2) : 0;
@@ -282,7 +283,7 @@ export default function Checkout() {
         <div className="lg:col-span-3">
           <ShippingAddressForm address={address} onChange={setAddress} />
 
-          <ShippingMethodPicker value={shippingMethod} onChange={setShippingMethod} cfg={shipCfg} standardDue={standardDue} />
+          <ShippingMethodPicker value={shippingMethod} onChange={setShippingMethod} cfg={shipCfg} standardDue={standardDue} expressDue={expressDue} />
 
           {settings?.card_payments_enabled && (
             <PaymentMethodPicker value={paymentMethod} onChange={setPaymentMethod} feePercent={feePercent} feeFixed={feeFixed} />

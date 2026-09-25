@@ -33,6 +33,11 @@ class VolumeTier(BaseModel):
     min_qty: int
     percent: float
 
+class ShippingTier(BaseModel):
+    min_qty: int
+    standard: float
+    express: float
+
 class Product(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     name: str
@@ -136,6 +141,8 @@ class StoreSettings(BaseModel):
     express_shipping_enabled: bool = True
     standard_shipping_eta: str = "2–8 business days"
     express_shipping_eta: str = "1–2 business days"
+    shipping_mode: str = "automatic"
+    shipping_rate_table: List[ShippingTier] = []
     under_construction: bool = False
     ship_from: str = ""
     bundles_visible: bool = False

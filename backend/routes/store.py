@@ -101,6 +101,16 @@ def _clean_notification_emails(emails: list) -> list:
     return cleaned[:10]
 
 
+def _clean_rate_table(tiers: list) -> list:
+    """Drop invalid rows, one tier per min_qty (last wins), sorted ascending."""
+    by_qty = {}
+    for t in tiers:
+        if t.min_qty < 1 or t.standard < 0 or t.express < 0:
+            raise HTTPException(status_code=400, detail="Shipping tiers need a quantity of at least 1 and non-negative prices")
+        by_qty[t.min_qty] = t
+    return [by_qty[q] for q in sorted(by_qty)][:20]
+
+
 @router.put("/admin/settings", response_model=StoreSettings)
 async def update_settings(body: StoreSettings, admin: User = Depends(require_admin)) -> StoreSettings:
     current = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or DEFAULT_SETTINGS
@@ -108,6 +118,11 @@ async def update_settings(body: StoreSettings, admin: User = Depends(require_adm
     if not body.etransfer_steps:
         body.etransfer_steps = list(DEFAULT_ETRANSFER_STEPS)
     body.notification_emails = _clean_notification_emails(body.notification_emails)
+    if body.shipping_mode not in ("automatic", "manual"):
+        raise HTTPException(status_code=400, detail="Shipping mode must be 'automatic' or 'manual'")
+    body.shipping_rate_table = _clean_rate_table(body.shipping_rate_table)
+    if min(body.shipping_fee, body.express_shipping_fee, body.free_shipping_threshold) < 0:
+        raise HTTPException(status_code=400, detail="Shipping prices cannot be negative")
     if not admin.is_super_admin:
         current_model = StoreSettings(**{k: v for k, v in current.items() if k != "key"})
         for field in ("etransfer_email", "etransfer_name", "instructions", "etransfer_steps"):

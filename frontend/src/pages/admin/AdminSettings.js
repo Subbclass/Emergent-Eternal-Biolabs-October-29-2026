@@ -8,6 +8,7 @@ import { Label } from "../../components/ui/label";
 import { Button } from "../../components/ui/button";
 import { Switch } from "../../components/ui/switch";
 import { useAuth } from "../../context/AuthContext";
+import { ShippingSettingsCard } from "./ShippingSettingsCard";
 
 export const AdminSettings = () => {
   const { user } = useAuth();
@@ -21,6 +22,7 @@ export const AdminSettings = () => {
         ...data,
         etransfer_steps: (data.etransfer_steps || []).map((s) => ({ text: s, _key: crypto.randomUUID() })),
         volume_discounts: (data.volume_discounts || []).map((t) => ({ ...t, _key: crypto.randomUUID() })),
+        shipping_rate_table: (data.shipping_rate_table || []).map((t) => ({ ...t, _key: crypto.randomUUID() })),
         notification_emails: (data.notification_emails || []).map((e) => ({ email: e, _key: crypto.randomUUID() })),
       }))
       .catch(() => toast.error("Failed to load settings"))
@@ -41,6 +43,11 @@ export const AdminSettings = () => {
       express_shipping_enabled: form.express_shipping_enabled ?? true,
       standard_shipping_eta: (form.standard_shipping_eta || "").trim() || "2–8 business days",
       express_shipping_eta: (form.express_shipping_eta || "").trim() || "1–2 business days",
+      shipping_mode: form.shipping_mode || "automatic",
+      shipping_rate_table: (form.shipping_rate_table || [])
+        .map((t) => ({ min_qty: parseInt(t.min_qty, 10) || 0, standard: parseFloat(t.standard) || 0, express: parseFloat(t.express) || 0 }))
+        .filter((t) => t.min_qty > 0)
+        .sort((a, b) => a.min_qty - b.min_qty),
       rewards_enabled: !!form.rewards_enabled,
       rewards_earn_rate: parseFloat(form.rewards_earn_rate) || 0,
       rewards_redeem_rate: parseFloat(form.rewards_redeem_rate) || 0,
@@ -62,6 +69,7 @@ export const AdminSettings = () => {
         ...f,
         etransfer_steps: payload.etransfer_steps.map((s) => ({ text: s, _key: crypto.randomUUID() })),
         volume_discounts: payload.volume_discounts.map((t) => ({ ...t, _key: crypto.randomUUID() })),
+        shipping_rate_table: payload.shipping_rate_table.map((t) => ({ ...t, _key: crypto.randomUUID() })),
         notification_emails: payload.notification_emails.map((e) => ({ email: e, _key: crypto.randomUUID() })),
       }));
       toast.success("Settings saved — checkout page updated");
@@ -160,59 +168,7 @@ export const AdminSettings = () => {
         </div>
       )}
 
-      <div className="border border-[#DDD7CF] rounded-lg bg-white p-8" data-testid="admin-shipping-settings">
-        <h2 className="font-display text-lg uppercase tracking-wide text-[#1A1A1A] mb-2">Shipping</h2>
-        <p className="text-sm text-[#6E675F] mb-6">
-          Customers choose between two Canada Post options at checkout. Orders at or above the threshold ship <strong>Standard</strong> for free;
-          Express is always charged at its flat rate.
-        </p>
-
-        <p className="text-xs tracking-[0.15em] uppercase font-semibold text-[#8C7B6B] mb-3">Standard · Canada Post Expedited Parcel™</p>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-          <div>
-            <Label htmlFor="s-threshold">Free Shipping Threshold (CAD)</Label>
-            <Input id="s-threshold" type="number" min="0" step="1" data-testid="settings-free-shipping-threshold" value={form.free_shipping_threshold} onChange={set("free_shipping_threshold")} className="mt-1" />
-          </div>
-          <div>
-            <Label htmlFor="s-shipfee">Standard Fee (CAD)</Label>
-            <Input id="s-shipfee" type="number" min="0" step="0.5" data-testid="settings-shipping-fee" value={form.shipping_fee} onChange={set("shipping_fee")} className="mt-1" />
-          </div>
-          <div>
-            <Label htmlFor="s-std-eta">Delivery Estimate</Label>
-            <Input id="s-std-eta" data-testid="settings-standard-eta" value={form.standard_shipping_eta ?? ""} onChange={set("standard_shipping_eta")} placeholder="2–8 business days" className="mt-1" />
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between mt-8 mb-3">
-          <p className="text-xs tracking-[0.15em] uppercase font-semibold text-[#8C7B6B]">Express · Canada Post Xpresspost™</p>
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-[#6E675F]">{form.express_shipping_enabled ?? true ? "Offered" : "Hidden"}</span>
-            <Switch
-              checked={form.express_shipping_enabled ?? true}
-              onCheckedChange={(v) => setForm((f) => ({ ...f, express_shipping_enabled: v }))}
-              data-testid="settings-express-enabled"
-            />
-          </div>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-          <div>
-            <Label htmlFor="s-expfee">Express Fee (CAD)</Label>
-            <Input id="s-expfee" type="number" min="0" step="0.5" data-testid="settings-express-fee" value={form.express_shipping_fee ?? 30} onChange={set("express_shipping_fee")} disabled={!(form.express_shipping_enabled ?? true)} className="mt-1 disabled:opacity-50" />
-          </div>
-          <div className="sm:col-span-2">
-            <Label htmlFor="s-exp-eta">Delivery Estimate</Label>
-            <Input id="s-exp-eta" data-testid="settings-express-eta" value={form.express_shipping_eta ?? ""} onChange={set("express_shipping_eta")} placeholder="1–2 business days" disabled={!(form.express_shipping_enabled ?? true)} className="mt-1 disabled:opacity-50" />
-          </div>
-        </div>
-        <p className="text-[11px] text-[#6E675F] mt-3">
-          Rates are yours to set — check current pricing at canadapost.ca (Expedited Parcel™ ≈ 2–8 business days, Xpresspost™ ≈ 1–2 business days nationally).
-        </p>
-
-        <div className="mt-6">
-          <Label htmlFor="s-shipfrom">Ship-From Address (printed on shipping labels)</Label>
-          <Textarea id="s-shipfrom" data-testid="settings-ship-from" value={form.ship_from || ""} onChange={set("ship_from")} rows={3} className="mt-1" placeholder={"Eternal Biolabs\n123 Example St\nCity, Province  A1A 1A1"} />
-        </div>
-      </div>
+      <ShippingSettingsCard form={form} setForm={setForm} set={set} />
 
       <div className="border border-[#DDD7CF] rounded-lg bg-white p-8" data-testid="admin-volume-discounts">
         <h2 className="font-display text-lg uppercase tracking-wide text-[#1A1A1A] mb-2">Volume Discounts (Store Default)</h2>

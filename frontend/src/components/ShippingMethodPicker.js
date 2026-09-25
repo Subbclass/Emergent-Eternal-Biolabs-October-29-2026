@@ -7,12 +7,12 @@ export const SHIPPING_METHODS = {
 
 export const shippingMethodLabel = (method) => SHIPPING_METHODS[method]?.label || "Standard";
 
-export function ShippingMethodPicker({ value, onChange, cfg, standardDue }) {
+export function ShippingMethodPicker({ value, onChange, cfg, standardDue, expressDue }) {
   const options = [
     { id: "standard", ...SHIPPING_METHODS.standard, eta: cfg.standardEta, fee: standardDue },
   ];
   if (cfg.expressEnabled) {
-    options.push({ id: "express", ...SHIPPING_METHODS.express, eta: cfg.expressEta, fee: cfg.expressFee });
+    options.push({ id: "express", ...SHIPPING_METHODS.express, eta: cfg.expressEta, fee: expressDue });
   }
   return (
     <div className="mb-8" data-testid="shipping-method-picker">
@@ -44,11 +44,11 @@ export function ShippingMethodPicker({ value, onChange, cfg, standardDue }) {
           );
         })}
       </div>
-      {cfg.expressEnabled && (
-        <p className="text-[11px] text-[#6E675F] mt-2" data-testid="shipping-method-note">
-          Both options are tracked. Free shipping over ${cfg.threshold} applies to Standard delivery.
-        </p>
-      )}
+      <p className="text-[11px] text-[#6E675F] mt-2" data-testid="shipping-method-note">
+        {cfg.mode === "manual"
+          ? "Both options are tracked by Canada Post."
+          : `Both options are tracked. Free shipping over $${cfg.threshold} applies to Standard delivery.`}
+      </p>
     </div>
   );
 }

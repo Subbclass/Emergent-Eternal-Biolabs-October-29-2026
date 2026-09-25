@@ -138,6 +138,71 @@ class TestOrderShippingMethod:
         assert r.status_code == 400
         assert "shipping method" in r.text.lower()
 
+@requires_turnstile_off
+class TestShippingModes:
+    """Manual = configured price always charged; Automatic = rate table by unit count + free Standard over threshold."""
+
+    @staticmethod
+    def _with_settings(patch: dict):
+        cur = requests.get(f"{API}/admin/settings", headers=H_ADMIN, timeout=15).json()
+        r = requests.put(f"{API}/admin/settings", json={**cur, **patch}, headers=H_ADMIN, timeout=15)
+        assert r.status_code == 200, r.text
+        return cur
+
+    @staticmethod
+    def _restore(cur: dict) -> None:
+        requests.put(f"{API}/admin/settings", json=cur, headers=H_ADMIN, timeout=15)
+
+    def test_manual_mode_ignores_free_threshold(self, cleanup_orders: list[str]) -> None:
+        pick = next(p for p in requests.get(f"{API}/products", timeout=15).json() if p.get("in_stock") and p.get("stock_quantity", 0) > 20)
+        cur = self._with_settings({"shipping_mode": "manual", "shipping_fee": 12.5, "express_shipping_fee": 41.0, "free_shipping_threshold": 1.0})
+        try:
+            r = _post_order(_body(pick["id"], items=[{"product_id": pick["id"], "quantity": 3}]))
+            assert r.status_code == 200, r.text
+            o = r.json()
+            cleanup_orders.append(o["id"])
+            assert o["subtotal"] > 1.0
+            assert o["shipping_fee"] == 12.5
+            r2 = _post_order(_body(pick["id"], shipping_method="express"))
+            assert r2.status_code == 200, r2.text
+            cleanup_orders.append(r2.json()["id"])
+            assert r2.json()["shipping_fee"] == 41.0
+        finally:
+            self._restore(cur)
+
+    def test_automatic_rate_table_by_units(self, cleanup_orders: list[str]) -> None:
+        pick = next(p for p in requests.get(f"{API}/products", timeout=15).json() if p.get("in_stock") and p.get("stock_quantity", 0) > 20)
+        table = [{"min_qty": 1, "standard": 9.0, "express": 19.0}, {"min_qty": 4, "standard": 14.0, "express": 24.0}]
+        cur = self._with_settings({"shipping_mode": "automatic", "shipping_rate_table": table, "free_shipping_threshold": 100000})
+        try:
+            pub = requests.get(f"{API}/settings", timeout=15).json()
+            assert pub["shipping_mode"] == "automatic"
+            assert [t["min_qty"] for t in pub["shipping_rate_table"]] == [1, 4]
+            r = _post_order(_body(pick["id"], items=[{"product_id": pick["id"], "quantity": 2}]))
+            assert r.status_code == 200, r.text
+            cleanup_orders.append(r.json()["id"])
+            assert r.json()["shipping_fee"] == 9.0
+            r = _post_order(_body(pick["id"], shipping_method="express", items=[{"product_id": pick["id"], "quantity": 5}]))
+            assert r.status_code == 200, r.text
+            cleanup_orders.append(r.json()["id"])
+            assert r.json()["shipping_fee"] == 24.0
+        finally:
+            self._restore(cur)
+
+    def test_rate_table_validation(self) -> None:
+        cur = requests.get(f"{API}/admin/settings", headers=H_ADMIN, timeout=15).json()
+        bad = {**cur, "shipping_rate_table": [{"min_qty": 0, "standard": 5, "express": 5}]}
+        assert requests.put(f"{API}/admin/settings", json=bad, headers=H_ADMIN, timeout=15).status_code == 400
+        bad_mode = {**cur, "shipping_mode": "psychic"}
+        assert requests.put(f"{API}/admin/settings", json=bad_mode, headers=H_ADMIN, timeout=15).status_code == 400
+        dup = {**cur, "shipping_rate_table": [{"min_qty": 3, "standard": 5, "express": 6}, {"min_qty": 3, "standard": 7, "express": 8}, {"min_qty": 1, "standard": 1, "express": 2}]}
+        r = requests.put(f"{API}/admin/settings", json=dup, headers=H_ADMIN, timeout=15)
+        try:
+            assert r.status_code == 200
+            assert [(t["min_qty"], t["standard"]) for t in r.json()["shipping_rate_table"]] == [(1, 1.0), (3, 7.0)]
+        finally:
+            requests.put(f"{API}/admin/settings", json=cur, headers=H_ADMIN, timeout=15)
+
     def test_express_disabled_400(self, cheap_product: str) -> None:
         cur = requests.get(f"{API}/admin/settings", headers=H_ADMIN, timeout=15).json()
         try:

@@ -40,12 +40,21 @@ async def _support_bot_system_message(user: Optional[User] = None) -> str:
     express_on = bool(sdoc.get("express_shipping_enabled", True))
     std_eta = sdoc.get("standard_shipping_eta") or "2–8 business days"
     exp_eta = sdoc.get("express_shipping_eta") or "1–2 business days"
-    shipping_fact = (
-        f"- Shipping (Canada Post, tracked): Standard (Expedited Parcel, {std_eta}) ${ship_fee:.2f}, "
-        f"FREE on orders over ${free_ship:.2f}"
-        + (f"; Express (Xpresspost, {exp_eta}) ${express_fee:.2f} flat — free-shipping threshold applies to Standard only.\n"
-           if express_on else ".\n")
-    )
+    manual = sdoc.get("shipping_mode", "automatic") == "manual"
+    table = sdoc.get("shipping_rate_table") or []
+    if manual:
+        std_price = f"${ship_fee:.2f} flat (no free-shipping threshold)"
+    elif table:
+        std_price = ("priced by order size — " + "; ".join(
+            f"{int(t['min_qty'])}+ units: Standard ${float(t['standard']):.2f} / Express ${float(t['express']):.2f}" for t in table)
+            + f"; FREE Standard on orders over ${free_ship:.2f}")
+    else:
+        std_price = f"${ship_fee:.2f}, FREE on orders over ${free_ship:.2f}"
+    express_part = ""
+    if express_on:
+        express_part = (f"; Express (Xpresspost, {exp_eta}) priced per the tiers above"
+                        if table and not manual else f"; Express (Xpresspost, {exp_eta}) ${express_fee:.2f} flat")
+    shipping_fact = f"- Shipping (Canada Post, tracked): Standard (Expedited Parcel, {std_eta}) {std_price}{express_part}.\n"
     earn = float(sdoc.get("rewards_earn_rate", 1.0))
     redeem = float(sdoc.get("rewards_redeem_rate", 100.0))
     if user:
