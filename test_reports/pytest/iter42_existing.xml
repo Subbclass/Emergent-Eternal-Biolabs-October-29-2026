@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="6" skipped="0" tests="56" time="358.263" timestamp="2026-09-25T17:30:02.858815+00:00" hostname="agent-env-8fff4588-2512-4273-a7c7-5e3704f3fe84"><testcase classname="tests.test_iteration21_roles.TestBlockUnblock" name="test_admin_blocks_customer_wipes_sessions_and_returns_403" time="0.579" /><testcase classname="tests.test_iteration21_roles.TestToggleUserSuper" name="test_general_can_promote_admin_to_super" time="0.167" /><testcase classname="tests.test_iteration21_roles.TestToggleUserSuper" name="test_general_can_demote_super" time="0.347" /><testcase classname="tests.test_iteration21_roles.TestToggleUserSuper" name="test_super_admin_gets_403_general_required" time="0.180" /><testcase classname="tests.test_iteration21_roles.TestBlockUnblock" name="test_admin_unblocks_customer_and_user_can_use_new_session" time="0.582" /><testcase classname="tests.test_iteration21_roles.TestToggleUserSuper" name="test_regular_admin_gets_403" time="0.151" /><testcase classname="tests.test_iteration21_roles.TestToggleUserSuper" name="test_general_targeting_self_400" time="0.148" /><testcase classname="tests.test_iteration21_roles.TestToggleUserSuper" name="test_general_targeting_another_general_403" time="0.155" /><testcase classname="tests.test_iteration21_roles.TestToggleUserSuper" name="test_unknown_user_404" time="0.198" /><testcase classname="tests.test_iteration21_roles.TestBlockUnblock" name="test_admin_blocking_admin_level_target_403" time="0.127" /><testcase classname="tests.test_iteration21_roles.TestBlockUnblock" name="test_super_blocking_general_403" time="0.131" /><testcase classname="tests.test_iteration21_roles.TestDeleteUser" name="test_super_deletes_customer_and_cascades" time="0.131" /><testcase classname="tests.test_iteration21_roles.TestBlockUnblock" name="test_general_blocking_super_200" time="0.173" /><testcase classname="tests.test_iteration21_roles.TestDeleteUser" name="test_super_deletes_admin" time="0.166" /><testcase classname="tests.test_iteration21_roles.TestBlockUnblock" name="test_buyer_calling_block_403_admin_required" time="0.143" /><testcase classname="tests.test_iteration21_roles.TestDeleteUser" name="test_super_deleting_super_level_403" time="0.169" /><testcase classname="tests.test_iteration21_roles.TestBlockUnblock" name="test_self_block_400" time="0.179" /><testcase classname="tests.test_iteration21_roles.TestDeleteUser" name="test_general_deletes_super" time="0.165" /><testcase classname="tests.test_iteration48_blocked_checkouts.TestBlockedCheckoutLog" name="test_too_fast_rejection_is_logged" time="0.285"><failure message="assert 429 == 400&#10; +  where 429 = &lt;Response [429]&gt;.status_code">self = &lt;test_iteration48_blocked_checkouts.TestBlockedCheckoutLog object at 0xfb51fcee8150&gt;
+db = Database(MongoClient(host=['localhost:27017'], document_class=dict, tz_aware=False, connect=True), 'test_database')
+
+    def test_too_fast_rejection_is_logged(self, db: pymongo.database.Database) -&gt; None:
+        r = requests.post(f"{API}/orders", headers={**BUYER_H, "X-Forwarded-For": SPOOFED_IP}, json={
+            "items": [{"product_id": _first_product_id(), "quantity": 3}],
+            "elapsed_ms": 700, "research_ack": True, "shipping_address": ADDRESS,
+        }, timeout=15)
+&gt;       assert r.status_code == 400
+E       assert 429 == 400
+E        +  where 429 = &lt;Response [429]&gt;.status_code
+
+tests/test_iteration48_blocked_checkouts.py:45: AssertionError</failure></testcase><testcase classname="tests.test_iteration21_roles.TestDeleteUser" name="test_super_delete_general_403" time="0.126" /><testcase classname="tests.test_iteration21_roles.TestDeleteUser" name="test_general_delete_self_400" time="0.159" /><testcase classname="tests.test_iteration48_blocked_checkouts.TestBlockedCheckoutLog" name="test_empty_cart_is_not_a_bot_rejection" time="0.141"><failure message="assert (429 == 400)&#10; +  where 429 = &lt;Response [429]&gt;.status_code">self = &lt;test_iteration48_blocked_checkouts.TestBlockedCheckoutLog object at 0xfb51fcee9150&gt;
+db = Database(MongoClient(host=['localhost:27017'], document_class=dict, tz_aware=False, connect=True), 'test_database')
+
+    def test_empty_cart_is_not_a_bot_rejection(self, db: pymongo.database.Database) -&gt; None:
+        before = db.order_rejections.count_documents({"user_id": BUYER_ID})
+        r = requests.post(f"{API}/orders", headers=BUYER_H, json={
+            "items": [], "elapsed_ms": 5000, "research_ack": True, "shipping_address": ADDRESS,
+        }, timeout=15)
+&gt;       assert r.status_code == 400 and "empty" in r.text.lower()
+E       assert (429 == 400)
+E        +  where 429 = &lt;Response [429]&gt;.status_code
+
+tests/test_iteration48_blocked_checkouts.py:60: AssertionError</failure></testcase><testcase classname="tests.test_iteration21_roles.TestDeleteUser" name="test_regular_admin_delete_403" time="0.165" /><testcase classname="tests.test_iteration48_blocked_checkouts.TestBlockedCheckoutLog" name="test_admin_log_lists_rejection_with_summary" time="0.144"><failure message="assert 0 &gt;= 1">self = &lt;test_iteration48_blocked_checkouts.TestBlockedCheckoutLog object at 0xfb51fcecb390&gt;
+
+    def test_admin_log_lists_rejection_with_summary(self) -&gt; None:
+        r = requests.get(f"{API}/admin/order-rejections", headers=ADMIN_H, timeout=15)
+        assert r.status_code == 200, r.text
+        data = r.json()
+        assert set(data["reasons"]) == {"too_fast", "rate_limited", "cooldown", "captcha_failed"}
+        summary = data["summary"]
+        assert summary["total_7d"] &gt;= 1 and summary["total_30d"] &gt;= summary["total_7d"]
+&gt;       assert summary["by_reason_7d"]["too_fast"] &gt;= 1
+E       assert 0 &gt;= 1
+
+tests/test_iteration48_blocked_checkouts.py:70: AssertionError</failure></testcase><testcase classname="tests.test_iteration21_roles.TestToggleUserAdmin" name="test_super_promote_customer" time="0.149" /><testcase classname="tests.test_iteration48_blocked_checkouts.TestBlockedCheckoutLog" name="test_admin_log_limit_is_capped" time="0.127" /><testcase classname="tests.test_iteration21_roles.TestToggleUserAdmin" name="test_super_demote_clears_super_flag" time="0.132" /><testcase classname="tests.test_iteration48_blocked_checkouts.TestBlockedCheckoutLog" name="test_admin_log_requires_admin" time="0.314" /><testcase classname="tests.test_iteration21_roles.TestToggleUserAdmin" name="test_super_targeting_super_403" time="0.125" /><testcase classname="tests.test_iteration21_roles.TestToggleUserAdmin" name="test_super_targeting_self_400" time="0.147" /><testcase classname="tests.test_iteration21_roles.TestToggleUserAdmin" name="test_regular_admin_gets_403" time="0.145" /><testcase classname="tests.test_iteration50_shipping_methods.TestShippingModes" name="test_manual_mode_ignores_free_threshold" time="98.987" /><testcase classname="tests.test_iteration50_shipping_methods.TestOrderShippingMethod" name="test_default_is_standard" time="21.981"><failure message="assert 12.5 == 20.0">self = &lt;test_iteration50_shipping_methods.TestOrderShippingMethod object at 0xfb51fceca990&gt;
+cheap_product = '8eb1ae6b-9519-4c1a-bc23-40ce14b2b10b'
+settings = {'etransfer_email': 'hypersunrise1991@gmail.com', 'etransfer_name': 'hyper sunrise', 'instructions': 'FOLLOW THESE INS...l and exact amount to verify your payment.', 'Include your order number {ORDER_NUMBER} in the transfer message.'], ...}
+cleanup_orders = ['4329e7e4-c54c-48ef-b892-8c7181fdb588']
+
+    def test_default_is_standard(self, cheap_product: str, settings: dict, cleanup_orders: list[str]) -&gt; None:
+        r = _post_order(_body(cheap_product))
+        assert r.status_code == 200, r.text
+        o = r.json()
+        cleanup_orders.append(o["id"])
+        assert o["shipping_method"] == "standard"
+&gt;       assert o["shipping_fee"] == settings["shipping_fee"]
+E       assert 12.5 == 20.0
+
+tests/test_iteration50_shipping_methods.py:110: AssertionError</failure></testcase><testcase classname="tests.test_iteration50_shipping_methods.TestOrderShippingMethod" name="test_express_charges_express_fee" time="107.885"><failure message="assert 19.0 == 30.0">self = &lt;test_iteration50_shipping_methods.TestOrderShippingMethod object at 0xfb51fcecb010&gt;
+cheap_product = '8eb1ae6b-9519-4c1a-bc23-40ce14b2b10b'
+settings = {'etransfer_email': 'hypersunrise1991@gmail.com', 'etransfer_name': 'hyper sunrise', 'instructions': 'FOLLOW THESE INS...l and exact amount to verify your payment.', 'Include your order number {ORDER_NUMBER} in the transfer message.'], ...}
+cleanup_orders = ['b28306a6-b5a1-4454-8616-daf43eaf39cb']
+
+    def test_express_charges_express_fee(self, cheap_product: str, settings: dict, cleanup_orders: list[str]) -&gt; None:
+        r = _post_order(_body(cheap_product, shipping_method="express"))
+        assert r.status_code == 200, r.text
+        o = r.json()
+        cleanup_orders.append(o["id"])
+        assert o["shipping_method"] == "express"
+&gt;       assert o["shipping_fee"] == settings["express_shipping_fee"]
+E       assert 19.0 == 30.0
+
+tests/test_iteration50_shipping_methods.py:118: AssertionError</failure></testcase><testcase classname="tests.test_iteration50_shipping_methods.TestShippingModes" name="test_automatic_rate_table_by_units" time="93.884" /><testcase classname="tests.test_iteration50_shipping_methods.TestOrderShippingMethod" name="test_express_ignores_free_shipping_threshold" time="93.946"><failure message="AssertionError: {&quot;detail&quot;:&quot;Express shipping is not available right now — please choose Standard&quot;}&#10;assert 400 == 200&#10; +  where 400 = &lt;Response [400]&gt;.status_code">self = &lt;test_iteration50_shipping_methods.TestOrderShippingMethod object at 0xfb51fcecb610&gt;
+settings = {'etransfer_email': 'hypersunrise1991@gmail.com', 'etransfer_name': 'hyper sunrise', 'instructions': 'FOLLOW THESE INS...l and exact amount to verify your payment.', 'Include your order number {ORDER_NUMBER} in the transfer message.'], ...}
+cleanup_orders = []
+
+    def test_express_ignores_free_shipping_threshold(self, settings: dict, cleanup_orders: list[str]) -&gt; None:
+        r = requests.get(f"{API}/products", timeout=15)
+        threshold = settings["free_shipping_threshold"]
+        pick = next((p for p in r.json() if p.get("in_stock") and p.get("stock_quantity", 0) &gt; 20), None)
+        if not pick:
+            pytest.skip("no stocked product")
+        qty = int(threshold // pick["price"]) + 1
+        r = _post_order(_body(pick["id"], shipping_method="express", items=[{"product_id": pick["id"], "quantity": qty}]))
+&gt;       assert r.status_code == 200, r.text
+E       AssertionError: {"detail":"Express shipping is not available right now — please choose Standard"}
+E       assert 400 == 200
+E        +  where 400 = &lt;Response [400]&gt;.status_code
+
+tests/test_iteration50_shipping_methods.py:130: AssertionError</failure></testcase><testcase classname="tests.test_iteration50_shipping_methods.TestShippingModes" name="test_rate_table_validation" time="0.666" /><testcase classname="tests.test_iteration50_shipping_methods.TestShippingModes" name="test_express_disabled_400" time="30.907" /><testcase classname="tests.test_iteration50_shipping_methods.TestOrderShippingMethod" name="test_invalid_method_400" time="0.141" /><testcase classname="tests.test_iteration39_features.TestPointsAdjust" name="test_grant_and_deduct_roundtrip" time="0.396" /><testcase classname="tests.test_iteration39_features.TestPointsAdjust" name="test_zero_amount_rejected" time="0.136" /><testcase classname="tests.test_iteration39_features.TestPointsAdjust" name="test_non_admin_blocked" time="0.204" /><testcase classname="tests.test_iteration39_features.TestAffiliateCoupons" name="test_invalid_commission_type_rejected" time="0.126" /><testcase classname="tests.test_iteration39_features.TestPointsAdjust" name="test_over_deduct_floors_at_zero_then_restore" time="0.377" /><testcase classname="tests.test_iteration50_shipping_methods.TestSettingsExposeShippingOptions" name="test_public_settings_have_express_fields" time="0.120" /><testcase classname="tests.test_iteration50_shipping_methods.TestSettingsExposeShippingOptions" name="test_admin_can_update_express_fee_and_eta" time="0.484" /><testcase classname="tests.test_iteration39_features.TestAffiliateCoupons" name="test_affiliate_fields_persisted" time="0.899" /><testcase classname="tests.test_iteration39_features.TestAffiliateCoupons" name="test_commission_accrues_on_paid_order" time="32.196" /><testcase classname="tests.test_iteration39_features.TestPackageProtection" name="test_protection_math" time="63.133" /><testcase classname="tests.test_iteration39_features.TestResearchAck" name="test_missing_research_ack_400" time="93.600" /><testcase classname="tests.test_iteration39_features.TestPackageProtection" name="test_protection_off" time="31.483" /><testcase classname="tests.test_iteration21_roles.TestAdminUsersListFields" name="test_list_contains_role_flags_for_every_row" time="0.120" /><testcase classname="tests.test_iteration21_roles.TestAdminUsersListFields" name="test_general_admin_flag_true_only_for_general" time="0.137" /><testcase classname="tests.test_iteration39_features.TestTicker" name="test_ticker_flow" time="0.933" /><testcase classname="tests.test_iteration39_features.TestResearchAck" name="test_with_research_ack_ok" time="0.273" /><testcase classname="tests.test_iteration48_blocked_checkouts.TestRejectionFloodProtection" name="test_too_fast_spam_is_rate_limited_and_log_capped" time="2.593" /></testsuite></testsuites>

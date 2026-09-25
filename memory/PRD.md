@@ -644,3 +644,12 @@ Accepted/low: CORS wildcard (documented same-origin trade-off), payments/status 
 - Backend routes/orders.py: shipping_fee_for(sdoc, method, merch_total, units) pure rule + count_units(items) (bundles count component vials) + shipping_for(merch, method, units). Chatbot facts (support.py) describe the active mode/tiers.
 - Frontend: CartContext exports shippingFeeFor()/cartUnits() mirroring backend; pricing exposes units, expressShipping, freeShipEnabled; bundle cart lines store units_per_item. CartPage hides both free-shipping banners in manual mode. Checkout picker gets tiered expressDue; note text mode-aware. New pages/admin/ShippingSettingsCard.js (mode picker cards shipping-mode-manual/-automatic, manual price fields, automatic: threshold + tier editor shipping-tier-{i} qty/standard/express + fallback prices; switching to automatic with empty table seeds a 1-vial tier from current fees). AdminSettings hydrates/saves shipping_rate_table.
 - NOTE: production redeploy needed.
+
+### 2026-06 fork (batch 52) — Code review pass 9: complexity refactors (VERIFIED by testing_agent iteration_42.json: 22/22 regression tests PASS, new file tests/test_iteration42_refactor_regression.py)
+- deps.get_current_user (CC14→1): _bearer_or_cookie_token / _is_preview_host / _session_expired / _load_session / _load_user. Auth matrix unchanged (200 valid, 401 none/bogus/expired/test-token-on-prod-host, 403 blocked).
+- support._support_bot_system_message (CC16→2): _standard_price_fact / _express_price_fact / _shipping_fact / _order_lines / _order_context.
+- orders.create_order (CC11→1): _validate_order_request / _build_order / _persist_order / _send_order_placed_emails.
+- store.update_settings (CC12→6): _normalize_settings / _assert_etransfer_unchanged (ETRANSFER_FIELDS const); dropped unused Optional import.
+- emails._items_table (CC11→1): _summary_row / _discount_lines / _charge_lines (identical HTML verified by unit script).
+- `is` literal flags: the 3 production sites are `is None`/`is not None` (canonical, unchanged — 6th consecutive false positive); the 2 test `is True/False` asserts → truthiness. Repo-wide regex scan: zero `is <literal>` comparisons remain.
+- Test isolation: test_iteration50 merged into ONE class (TestShippingMethods) so --dist loadscope keeps its settings-mutating tests on a single worker (tester saw cross-class races under -n 2).

@@ -78,7 +78,9 @@ def cleanup_orders() -> Iterator[list[str]]:
         requests.delete(f"{API}/admin/orders/{oid}", headers=H_ADMIN, timeout=15)
 
 
-class TestSettingsExposeShippingOptions:
+class TestShippingMethods:
+    """Single class on purpose: loadscope keeps all settings-mutating tests on one xdist worker."""
+
     def test_public_settings_have_express_fields(self, settings: dict) -> None:
         assert "express_shipping_fee" in settings
         assert "express_shipping_enabled" in settings
@@ -98,9 +100,7 @@ class TestSettingsExposeShippingOptions:
         finally:
             requests.put(f"{API}/admin/settings", json=cur, headers=H_ADMIN, timeout=15)
 
-
-@requires_turnstile_off
-class TestOrderShippingMethod:
+    @requires_turnstile_off
     def test_default_is_standard(self, cheap_product: str, settings: dict, cleanup_orders: list[str]) -> None:
         r = _post_order(_body(cheap_product))
         assert r.status_code == 200, r.text
@@ -109,6 +109,7 @@ class TestOrderShippingMethod:
         assert o["shipping_method"] == "standard"
         assert o["shipping_fee"] == settings["shipping_fee"]
 
+    @requires_turnstile_off
     def test_express_charges_express_fee(self, cheap_product: str, settings: dict, cleanup_orders: list[str]) -> None:
         r = _post_order(_body(cheap_product, shipping_method="express"))
         assert r.status_code == 200, r.text
@@ -119,6 +120,7 @@ class TestOrderShippingMethod:
         expected_total = round(o["subtotal"] - o["discount_amount"] - o["coupon_discount"] - o["rewards_discount"] + o["shipping_fee"], 2)
         assert o["total"] == expected_total
 
+    @requires_turnstile_off
     def test_express_ignores_free_shipping_threshold(self, settings: dict, cleanup_orders: list[str]) -> None:
         r = requests.get(f"{API}/products", timeout=15)
         threshold = settings["free_shipping_threshold"]
@@ -133,14 +135,12 @@ class TestOrderShippingMethod:
         assert o["subtotal"] - o["discount_amount"] >= threshold
         assert o["shipping_fee"] == settings["express_shipping_fee"]
 
+    @requires_turnstile_off
     def test_invalid_method_400(self, cheap_product: str) -> None:
         r = _post_order(_body(cheap_product, shipping_method="drone"))
         assert r.status_code == 400
         assert "shipping method" in r.text.lower()
-
-@requires_turnstile_off
-class TestShippingModes:
-    """Manual = configured price always charged; Automatic = rate table by unit count + free Standard over threshold."""
+    # --- modes: Manual = configured price always charged; Automatic = rate table by unit count + free Standard over threshold ---
 
     @staticmethod
     def _with_settings(patch: dict):
@@ -153,6 +153,7 @@ class TestShippingModes:
     def _restore(cur: dict) -> None:
         requests.put(f"{API}/admin/settings", json=cur, headers=H_ADMIN, timeout=15)
 
+    @requires_turnstile_off
     def test_manual_mode_ignores_free_threshold(self, cleanup_orders: list[str]) -> None:
         pick = next(p for p in requests.get(f"{API}/products", timeout=15).json() if p.get("in_stock") and p.get("stock_quantity", 0) > 20)
         cur = self._with_settings({"shipping_mode": "manual", "shipping_fee": 12.5, "express_shipping_fee": 41.0, "free_shipping_threshold": 1.0})
@@ -170,6 +171,7 @@ class TestShippingModes:
         finally:
             self._restore(cur)
 
+    @requires_turnstile_off
     def test_automatic_rate_table_by_units(self, cleanup_orders: list[str]) -> None:
         pick = next(p for p in requests.get(f"{API}/products", timeout=15).json() if p.get("in_stock") and p.get("stock_quantity", 0) > 20)
         table = [{"min_qty": 1, "standard": 9.0, "express": 19.0}, {"min_qty": 4, "standard": 14.0, "express": 24.0}]
@@ -203,6 +205,7 @@ class TestShippingModes:
         finally:
             requests.put(f"{API}/admin/settings", json=cur, headers=H_ADMIN, timeout=15)
 
+    @requires_turnstile_off
     def test_express_disabled_400(self, cheap_product: str) -> None:
         cur = requests.get(f"{API}/admin/settings", headers=H_ADMIN, timeout=15).json()
         try:
