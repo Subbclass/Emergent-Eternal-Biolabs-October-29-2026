@@ -60,24 +60,41 @@ def _coupon_lines(order: dict) -> str:
     return out
 
 
-def _items_table(order: dict) -> str:
+def _summary_row(label: str, amount: str, color: str = "", bold: bool = False) -> str:
+    style = "padding:6px 0;" + (f"color:{color};" if color else "")
+    if bold:
+        style = "padding:10px 0;font-weight:bold;border-top:1px solid #DDD7CF;"
+    return f"<tr><td colspan='2' style='{style}'>{label}</td><td align='right' style='{style}'>{amount}</td></tr>"
+
+
+def _discount_lines(order: dict) -> str:
     items = order.get("items", [])
-    rows = "".join(_item_row(i) for i in items)
-    extras = ""
     per_line_discounts = any(float(i.get("discount_percent") or 0) > 0 for i in items)
+    out = ""
     if order.get("discount_amount") and not per_line_discounts:
-        extras += f"<tr><td colspan='2' style='padding:6px 0;color:#2D6A4F;'>Bulk discounts</td><td align='right' style='padding:6px 0;color:#2D6A4F;'>−{_money(order['discount_amount'])}</td></tr>"
-    extras += _coupon_lines(order)
+        out += _summary_row("Bulk discounts", f"−{_money(order['discount_amount'])}", "#2D6A4F")
+    out += _coupon_lines(order)
     if order.get("rewards_discount"):
-        extras += f"<tr><td colspan='2' style='padding:6px 0;color:#8A6D2F;'>Rewards applied</td><td align='right' style='padding:6px 0;color:#8A6D2F;'>−{_money(order['rewards_discount'])}</td></tr>"
+        out += _summary_row("Rewards applied", f"−{_money(order['rewards_discount'])}", "#8A6D2F")
+    return out
+
+
+def _charge_lines(order: dict) -> str:
+    out = ""
+    if order.get("package_protection"):
+        out += _summary_row("Package Protection (signature on delivery)", _money(order["package_protection"]))
     ship = order.get("shipping_fee", 0)
     ship_label = "Express — Canada Post Xpresspost™" if order.get("shipping_method") == "express" else "Standard — Canada Post Expedited Parcel™"
-    if order.get("package_protection"):
-        extras += f"<tr><td colspan='2' style='padding:6px 0;'>Package Protection (signature on delivery)</td><td align='right' style='padding:6px 0;'>{_money(order['package_protection'])}</td></tr>"
-    extras += f"<tr><td colspan='2' style='padding:6px 0;'>Shipping <span style='color:#6E675F;font-size:12px;'>({ship_label})</span></td><td align='right' style='padding:6px 0;'>{_money(ship) if ship else 'FREE'}</td></tr>"
+    out += _summary_row(f"Shipping <span style='color:#6E675F;font-size:12px;'>({ship_label})</span>", _money(ship) if ship else "FREE")
     if order.get("card_fee"):
-        extras += f"<tr><td colspan='2' style='padding:6px 0;'>Card processing fee</td><td align='right' style='padding:6px 0;'>{_money(order['card_fee'])}</td></tr>"
-    total = f"<tr><td colspan='2' style='padding:10px 0;font-weight:bold;border-top:1px solid #DDD7CF;'>Total</td><td align='right' style='padding:10px 0;font-weight:bold;border-top:1px solid #DDD7CF;'>{_money(order['total'])}</td></tr>"
+        out += _summary_row("Card processing fee", _money(order["card_fee"]))
+    return out
+
+
+def _items_table(order: dict) -> str:
+    rows = "".join(_item_row(i) for i in order.get("items", []))
+    extras = _discount_lines(order) + _charge_lines(order)
+    total = _summary_row("Total", _money(order["total"]), bold=True)
     return f"<table role='presentation' width='100%' cellpadding='0' cellspacing='0' style='font-size:14px;margin:16px 0;'>{rows}{extras}{total}</table>"
 
 

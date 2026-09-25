@@ -48,7 +48,7 @@ class TestBlockedCheckoutLog:
         assert doc, "rejection was not recorded"
         assert doc["email"] == "buyer.tester@example.com"
         assert doc["elapsed_ms"] == 700 and doc["items"] == 3
-        assert doc["had_token"] is False
+        assert not doc["had_token"]
         assert doc["ip"] and doc["ip"] != SPOOFED_IP, "client-controlled XFF hop must not be trusted"
         assert isinstance(doc["ts"], datetime)  # real datetime for the TTL index
 

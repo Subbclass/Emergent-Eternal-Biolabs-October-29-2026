@@ -32,64 +32,73 @@ def _support_rate_ok(key: str, max_n: int = SUPPORT_RATE_MAX) -> bool:
     return True
 
 
-async def _support_bot_system_message(user: Optional[User] = None) -> str:
-    sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
+def _standard_price_fact(sdoc: dict, manual: bool, table: list) -> str:
     ship_fee = float(sdoc.get("shipping_fee", 20.0))
     free_ship = float(sdoc.get("free_shipping_threshold", 300.0))
-    express_fee = float(sdoc.get("express_shipping_fee", 30.0))
-    express_on = bool(sdoc.get("express_shipping_enabled", True))
-    std_eta = sdoc.get("standard_shipping_eta") or "2–8 business days"
-    exp_eta = sdoc.get("express_shipping_eta") or "1–2 business days"
-    manual = sdoc.get("shipping_mode", "automatic") == "manual"
-    table = sdoc.get("shipping_rate_table") or []
     if manual:
-        std_price = f"${ship_fee:.2f} flat (no free-shipping threshold)"
-    elif table:
-        std_price = ("priced by order size — " + "; ".join(
-            f"{int(t['min_qty'])}+ units: Standard ${float(t['standard']):.2f} / Express ${float(t['express']):.2f}" for t in table)
-            + f"; FREE Standard on orders over ${free_ship:.2f}")
-    else:
-        std_price = f"${ship_fee:.2f}, FREE on orders over ${free_ship:.2f}"
-    express_part = ""
-    if express_on:
-        express_part = (f"; Express (Xpresspost, {exp_eta}) priced per the tiers above"
-                        if table and not manual else f"; Express (Xpresspost, {exp_eta}) ${express_fee:.2f} flat")
-    shipping_fact = f"- Shipping (Canada Post, tracked): Standard (Expedited Parcel, {std_eta}) {std_price}{express_part}.\n"
+        return f"${ship_fee:.2f} flat (no free-shipping threshold)"
+    if table:
+        tiers = "; ".join(f"{int(t['min_qty'])}+ units: Standard ${float(t['standard']):.2f} / Express ${float(t['express']):.2f}" for t in table)
+        return f"priced by order size — {tiers}; FREE Standard on orders over ${free_ship:.2f}"
+    return f"${ship_fee:.2f}, FREE on orders over ${free_ship:.2f}"
+
+
+def _express_price_fact(sdoc: dict, table: list) -> str:
+    if not sdoc.get("express_shipping_enabled", True):
+        return ""
+    exp_eta = sdoc.get("express_shipping_eta") or "1–2 business days"
+    express_price = "priced per the tiers above" if table else f"${float(sdoc.get('express_shipping_fee', 30.0)):.2f} flat"
+    return f"; Express (Xpresspost, {exp_eta}) {express_price}"
+
+
+def _shipping_fact(sdoc: dict) -> str:
+    std_eta = sdoc.get("standard_shipping_eta") or "2–8 business days"
+    manual = sdoc.get("shipping_mode", "automatic") == "manual"
+    table = [] if manual else (sdoc.get("shipping_rate_table") or [])
+    return (f"- Shipping (Canada Post, tracked): Standard (Expedited Parcel, {std_eta}) "
+            f"{_standard_price_fact(sdoc, manual, table)}{_express_price_fact(sdoc, table)}.\n")
+
+
+def _order_lines(docs: list) -> str:
+    lines = []
+    for o in docs:
+        placed = (o.get("created_at") or "")[:10]
+        tracking = o.get("tracking_number") or "not yet assigned"
+        lines.append(f"- Order {o['order_number']}: status {o.get('status')}, total ${float(o.get('total', 0)):.2f}, "
+                     f"placed {placed}, tracking: {tracking}")
+    return "\n".join(lines)
+
+
+async def _order_context(user: Optional[User]) -> str:
+    if not user:
+        return ("\nThis visitor is NOT signed in. If they ask about a specific order's status or tracking, "
+                "ask them to sign in (My Orders shows everything) or leave their email so the team can look it up.\n")
+    docs = await db.orders.find(
+        {"user_id": user.user_id},
+        {"_id": 0, "order_number": 1, "status": 1, "total": 1, "created_at": 1, "tracking_number": 1},
+    ).sort("created_at", -1).to_list(5)
+    if not docs:
+        return f"\nTHIS CUSTOMER IS SIGNED IN as {user.email} and has not placed any orders yet.\n"
+    return (f"\nTHIS CUSTOMER IS SIGNED IN as {user.email}. Their most recent orders (newest first):\n"
+            + _order_lines(docs)
+            + "\nYou MAY share these order details (status, tracking, totals) with them when asked.\n")
+
+
+async def _support_bot_system_message(user: Optional[User] = None) -> str:
+    sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
     earn = float(sdoc.get("rewards_earn_rate", 1.0))
     redeem = float(sdoc.get("rewards_redeem_rate", 100.0))
-    if user:
-        docs = await db.orders.find(
-            {"user_id": user.user_id},
-            {"_id": 0, "order_number": 1, "status": 1, "total": 1, "created_at": 1, "tracking_number": 1},
-        ).sort("created_at", -1).to_list(5)
-        if docs:
-            lines = []
-            for o in docs:
-                placed = (o.get("created_at") or "")[:10]
-                tracking = o.get("tracking_number") or "not yet assigned"
-                lines.append(f"- Order {o['order_number']}: status {o.get('status')}, total ${float(o.get('total', 0)):.2f}, "
-                             f"placed {placed}, tracking: {tracking}")
-            order_context = (
-                f"\nTHIS CUSTOMER IS SIGNED IN as {user.email}. Their most recent orders (newest first):\n"
-                + "\n".join(lines)
-                + "\nYou MAY share these order details (status, tracking, totals) with them when asked.\n"
-            )
-        else:
-            order_context = f"\nTHIS CUSTOMER IS SIGNED IN as {user.email} and has not placed any orders yet.\n"
-    else:
-        order_context = ("\nThis visitor is NOT signed in. If they ask about a specific order's status or tracking, "
-                         "ask them to sign in (My Orders shows everything) or leave their email so the team can look it up.\n")
     return (
         "You are the friendly support assistant for Eternal Biolabs (eternalbiolabs.ca), a Canadian online store "
         "selling research peptides for laboratory research use only.\n"
         "STORE FACTS:\n"
         "- Payment: Interac e-Transfer at checkout. Orders stay 'pending' until the transfer is matched, then they are verified and shipped.\n"
-        + shipping_fact +
+        + _shipping_fact(sdoc) +
         f"- Rewards: earn {earn:g} point(s) per $1 spent; {redeem:g} points = $1 off at checkout (requires an account).\n"
         "- Volume discounts apply automatically when buying multiples of the same product; the Bundles page has curated stacks at extra savings.\n"
         "- Third-party lab results are on the Lab Results page; a reconstitution calculator is on the Calculator page.\n"
         "- Customers can track orders under My Orders after signing in (email/password or Google — same email is the same account).\n"
-        + order_context +
+        + await _order_context(user) +
         "RULES:\n"
         "- Be concise (2-4 sentences), warm and professional.\n"
         "- NEVER give medical, dosing, or usage advice — all products are for laboratory research use only; politely decline such questions.\n"

@@ -8,7 +8,7 @@ from core import db, logger
 from models import User
 
 
-async def get_current_user(request: Request) -> User:
+def _bearer_or_cookie_token(request: Request) -> str:
     token = request.cookies.get("session_token")
     if not token:
         auth_header = request.headers.get("Authorization", "")
@@ -16,28 +16,48 @@ async def get_current_user(request: Request) -> User:
             token = auth_header[7:]
     if not token:
         raise HTTPException(status_code=401, detail="Not authenticated")
-    session = await db.user_sessions.find_one({"session_token": token}, {"_id": 0})
-    if not session:
-        raise HTTPException(status_code=401, detail="Invalid session")
-    if session.get("is_test"):
-        # Seeded test sessions only work on preview/local hosts — never in production.
-        host = (request.headers.get("x-forwarded-host") or request.headers.get("host", "")).split(":")[0].lower()
-        if not (host.endswith(".preview.emergentagent.com") or host in ("localhost", "127.0.0.1")):
-            raise HTTPException(status_code=401, detail="Invalid session")
+    return token
+
+
+def _is_preview_host(request: Request) -> bool:
+    host = (request.headers.get("x-forwarded-host") or request.headers.get("host", "")).split(":")[0].lower()
+    return host.endswith(".preview.emergentagent.com") or host in ("localhost", "127.0.0.1")
+
+
+def _session_expired(session: dict) -> bool:
     expires_at = session["expires_at"]
     if isinstance(expires_at, str):
         expires_at = datetime.fromisoformat(expires_at)
     if not expires_at.tzinfo:
         expires_at = expires_at.replace(tzinfo=timezone.utc)
-    if expires_at < datetime.now(timezone.utc):
+    return expires_at < datetime.now(timezone.utc)
+
+
+async def _load_session(request: Request) -> dict:
+    session = await db.user_sessions.find_one({"session_token": _bearer_or_cookie_token(request)}, {"_id": 0})
+    if not session:
+        raise HTTPException(status_code=401, detail="Invalid session")
+    # Seeded test sessions only work on preview/local hosts — never in production.
+    if session.get("is_test") and not _is_preview_host(request):
+        raise HTTPException(status_code=401, detail="Invalid session")
+    if _session_expired(session):
         raise HTTPException(status_code=401, detail="Session expired")
-    user_doc = await db.users.find_one({"user_id": session["user_id"]}, {"_id": 0})
+    return session
+
+
+async def _load_user(user_id: str) -> User:
+    user_doc = await db.users.find_one({"user_id": user_id}, {"_id": 0})
     if not user_doc:
         raise HTTPException(status_code=401, detail="User not found")
     if user_doc.get("is_blocked"):
         raise HTTPException(status_code=403, detail="This account has been blocked.")
     user_doc.setdefault("is_admin", False)
     return User(**user_doc)
+
+
+async def get_current_user(request: Request) -> User:
+    session = await _load_session(request)
+    return await _load_user(session["user_id"])
 
 
 async def get_optional_user(request: Request) -> Optional[User]:

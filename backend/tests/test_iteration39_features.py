@@ -78,7 +78,7 @@ class TestResearchAck:
         r = _post_order(body)
         assert r.status_code == 200, r.text
         data = r.json()
-        assert data["research_ack"] is True
+        assert data["research_ack"]
         # cleanup
         requests.delete(f"{API}/admin/orders/{data['id']}", headers=H_ADMIN)
 

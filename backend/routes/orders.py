@@ -358,19 +358,17 @@ async def _price_order(body: OrderCreate, user: User) -> dict:
             "shipping": shipping, "card_fee": card_fee, "total": round(pre_fee_total + card_fee, 2)}
 
 
-@router.post("/orders", response_model=Order)
-async def create_order(body: OrderCreate, request: Request, user: User = Depends(get_current_user)) -> Order:
-    await enforce_order_guards(body, request, user)
+async def _validate_order_request(body: OrderCreate) -> ShippingAddress:
     if not body.research_ack:
         raise HTTPException(status_code=400, detail="Please confirm the research-use acknowledgment to place your order")
     await _validate_payment_method(body.payment_method)
     if body.shipping_method not in SHIPPING_METHODS:
         raise HTTPException(status_code=400, detail="Invalid shipping method")
-    shipping_address = validate_shipping_address(body.shipping_address)
-    p = await _price_order(body, user)
-    for a in p["coupons"]:
-        await claim_coupon_use(a["coupon"])
-    order = Order(
+    return validate_shipping_address(body.shipping_address)
+
+
+def _build_order(body: OrderCreate, user: User, p: dict, shipping_address: ShippingAddress) -> Order:
+    return Order(
         id=str(uuid.uuid4()),
         order_number=f"SP-{uuid.uuid4().hex[:6].upper()}",
         user_id=user.user_id, email=user.email, customer_name=user.name,
@@ -389,16 +387,35 @@ async def create_order(body: OrderCreate, request: Request, user: User = Depends
         shipping_address=shipping_address,
         created_at=datetime.now(timezone.utc).isoformat()
     )
+
+
+async def _persist_order(order: Order, p: dict, user: User) -> None:
+    for a in p["coupons"]:
+        await claim_coupon_use(a["coupon"])
     await db.orders.insert_one(order.model_dump())
     if p["points_used"]:
         await db.users.update_one({"user_id": user.user_id}, {"$inc": {"points": -p["points_used"]}})
     _last_order_at[user.user_id] = _time.time()
-    if body.payment_method == "etransfer":
+
+
+async def _send_order_placed_emails(order: Order, request: Request) -> None:
+    base_url = base_url_from(request)
+    if order.payment_method == "etransfer":
         sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
-        send_order_email("placed", order.model_dump(), sdoc, base_url_from(request))
+        send_order_email("placed", order.model_dump(), sdoc, base_url)
     recipients = await notification_recipients()
     if recipients:
-        send_new_order_alert_email(order.model_dump(), recipients, base_url_from(request))
+        send_new_order_alert_email(order.model_dump(), recipients, base_url)
+
+
+@router.post("/orders", response_model=Order)
+async def create_order(body: OrderCreate, request: Request, user: User = Depends(get_current_user)) -> Order:
+    await enforce_order_guards(body, request, user)
+    shipping_address = await _validate_order_request(body)
+    p = await _price_order(body, user)
+    order = _build_order(body, user, p, shipping_address)
+    await _persist_order(order, p, user)
+    await _send_order_placed_emails(order, request)
     return order
 
 @router.get("/orders/my", response_model=List[Order])

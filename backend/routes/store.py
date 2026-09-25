@@ -2,7 +2,6 @@ import re
 import uuid
 import secrets
 from datetime import datetime, timezone
-from typing import Optional
 from fastapi import APIRouter, HTTPException, Request, Response, Depends
 
 from core import db
@@ -111,23 +110,32 @@ def _clean_rate_table(tiers: list) -> list:
     return [by_qty[q] for q in sorted(by_qty)][:20]
 
 
-@router.put("/admin/settings", response_model=StoreSettings)
-async def update_settings(body: StoreSettings, admin: User = Depends(require_admin)) -> StoreSettings:
-    current = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or DEFAULT_SETTINGS
-    body.etransfer_steps = [s.strip() for s in body.etransfer_steps if s.strip()]
-    if not body.etransfer_steps:
-        body.etransfer_steps = list(DEFAULT_ETRANSFER_STEPS)
+def _normalize_settings(body: StoreSettings) -> StoreSettings:
+    body.etransfer_steps = [s.strip() for s in body.etransfer_steps if s.strip()] or list(DEFAULT_ETRANSFER_STEPS)
     body.notification_emails = _clean_notification_emails(body.notification_emails)
     if body.shipping_mode not in ("automatic", "manual"):
         raise HTTPException(status_code=400, detail="Shipping mode must be 'automatic' or 'manual'")
     body.shipping_rate_table = _clean_rate_table(body.shipping_rate_table)
     if min(body.shipping_fee, body.express_shipping_fee, body.free_shipping_threshold) < 0:
         raise HTTPException(status_code=400, detail="Shipping prices cannot be negative")
+    return body
+
+
+ETRANSFER_FIELDS = ("etransfer_email", "etransfer_name", "instructions", "etransfer_steps")
+
+
+def _assert_etransfer_unchanged(body: StoreSettings, current: dict) -> None:
+    current_model = StoreSettings(**{k: v for k, v in current.items() if k != "key"})
+    if any(getattr(body, f) != getattr(current_model, f) for f in ETRANSFER_FIELDS):
+        raise HTTPException(status_code=403, detail="Only a super admin can change e-transfer settings.")
+
+
+@router.put("/admin/settings", response_model=StoreSettings)
+async def update_settings(body: StoreSettings, admin: User = Depends(require_admin)) -> StoreSettings:
+    current = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or DEFAULT_SETTINGS
+    body = _normalize_settings(body)
     if not admin.is_super_admin:
-        current_model = StoreSettings(**{k: v for k, v in current.items() if k != "key"})
-        for field in ("etransfer_email", "etransfer_name", "instructions", "etransfer_steps"):
-            if getattr(body, field) != getattr(current_model, field):
-                raise HTTPException(status_code=403, detail="Only a super admin can change e-transfer settings.")
+        _assert_etransfer_unchanged(body, current)
     await db.settings.update_one({"key": "store_settings"}, {"$set": body.model_dump()}, upsert=True)
     changed = [k for k, v in body.model_dump().items() if current.get(k) != v]
     if changed:
