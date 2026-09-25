@@ -1,0 +1,25 @@
+{
+  "summary": "Iteration 43: verified CORS widening (CORS_ORIGIN_REGEX for *.eternalbiolabs.ca / *.emergent.host / *.preview.emergentagent.com) plus the compensating CSRF cookie guard in backend/deps.py. Backend: 14 new tests in test_iteration43_cors_csrf.py (cookie auth for legitimate callers, CSRF ignore of sibling shared-platform origins, Bearer unaffected by Origin, CORS preflight ACAO echoing for allow-listed + regex-matched origins, denial of evil origin). Full regression: test_iteration43_cors_csrf.py + test_iteration42_refactor_regression.py + test_iteration21_roles.py = 58 passed, 6 skipped (Turnstile-gated), 0 failed. Frontend smoke: buyer cookie → /my-orders renders rewards banner + orders list; general-admin cookie → /admin?tab=orders renders orders table with a pending order; email/password login (password.tester@example.com) returns 200 with Set-Cookie session_token; subsequent /api/auth/me returns 200. No auth regression detected.",
+  "backend_issues": {"critical": [], "minor": [
+    {"endpoint": "OPTIONS /api/orders (same-host origin via public URL)", "issue": "Cloudflare edge returns 400 when Origin == request Host (a preflight browsers never actually issue). Backend itself returns 200 with correct ACAO when tested directly against localhost with a spoofed Host header. Not a functional regression, but noted as an edge-proxy quirk."}
+  ]},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_iteration43_cors_csrf.py",
+    "/app/test_reports/pytest/iter43_cors_csrf.xml",
+    "/app/test_reports/pytest/iter43_all.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "deps._cookie_origin_trusted correctly treats Origin as advisory (permits when absent) and denies only sibling shared-platform hosts — this is the minimum-scope CSRF guard needed to keep CORS_ORIGIN_REGEX broad.",
+    "server.py strips '*' from CORS_ORIGINS before wiring CORSMiddleware to avoid the Starlette 'reflect any origin on credentialed request' pitfall — good defensive check to keep.",
+    "The seeded `is_test` sessions are already restricted to preview/localhost via _load_session, so widening CORS_ORIGIN_REGEX to preview siblings does not expose test cookies on production."
+  ],
+  "updated_files": ["/app/backend/tests/test_iteration43_cors_csrf.py"],
+  "success_rate": {"backend": "100% (58/58 non-skipped)", "frontend": "100% (smoke)"},
+  "test_credentials": "See /app/memory/test_credentials.md — buyer_test_session_token_001, general_test_session_token_001, password.tester@example.com / TestPass123!",
+  "seed_data_creation": "None. password.tester account already existed and login is idempotent.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "test_iteration43_cors_csrf.py is a good regression file for future CORS/CSRF changes — 14 tests hitting both public URL and localhost:8001 (for the sibling-preview case that the edge proxy would otherwise rewrite). The Cloudflare edge returns 400 for OPTIONS whose Origin equals the request Host — if a future test needs to verify same-origin preflight through the public URL, expect this."
+}
