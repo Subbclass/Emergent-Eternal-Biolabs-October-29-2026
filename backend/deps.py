@@ -8,8 +8,32 @@ from core import db, logger
 from models import User
 
 
+def _request_host(request: Request) -> str:
+    return (request.headers.get("x-forwarded-host") or request.headers.get("host", "")).split(":")[0].lower()
+
+
+SHARED_PLATFORM_DOMAINS = ("emergent.host", "preview.emergentagent.com", "preview.emergentcf.cloud")
+
+
+def _cookie_origin_trusted(request: Request) -> bool:
+    """CSRF guard for the ambient session cookie. CORS_ORIGIN_REGEX admits the shared platform domains
+    (deploy portability), so sibling apps hosted there must not be able to ride a customer's cookie.
+    Origin is absent on same-origin GETs/curl; the edge proxy may rewrite it to the internal Host."""
+    origin = request.headers.get("origin", "").strip().lower()
+    if not origin:
+        return True
+    first_party = {o.strip().lower().rstrip("/") for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip() and o.strip() != "*"}
+    origin_host = origin.split("://", 1)[-1].split("/", 1)[0].split(":")[0]
+    own_hosts = {_request_host(request), request.headers.get("host", "").split(":")[0].lower()}
+    if origin in first_party or origin_host in own_hosts:
+        return True
+    return not any(origin_host == d or origin_host.endswith("." + d) for d in SHARED_PLATFORM_DOMAINS)
+
+
 def _bearer_or_cookie_token(request: Request) -> str:
     token = request.cookies.get("session_token")
+    if token and not _cookie_origin_trusted(request):
+        token = None
     if not token:
         auth_header = request.headers.get("Authorization", "")
         if auth_header.startswith("Bearer "):
@@ -20,7 +44,7 @@ def _bearer_or_cookie_token(request: Request) -> str:
 
 
 def _is_preview_host(request: Request) -> bool:
-    host = (request.headers.get("x-forwarded-host") or request.headers.get("host", "")).split(":")[0].lower()
+    host = _request_host(request)
     return host.endswith(".preview.emergentagent.com") or host in ("localhost", "127.0.0.1")
 
 
