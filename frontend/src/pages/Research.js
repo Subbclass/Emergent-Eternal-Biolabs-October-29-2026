@@ -1,25 +1,33 @@
 import { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { Newspaper, ExternalLink, ArrowLeft, ArrowRight } from "lucide-react";
 import api from "../lib/api";
 import { Seo } from "../components/Seo";
+import { GuidesGrid } from "../components/guide/GuidesGrid";
 
 const isNewStudy = (iso) => iso && Date.now() - new Date(iso).getTime() < 7 * 24 * 3600 * 1000;
 
 export default function Research() {
   const [posts, setPosts] = useState(null);
+  const [guides, setGuides] = useState([]);
+  const { hash } = useLocation();
 
   useEffect(() => {
     api.get("/bulletin?limit=100")
       .then(({ data }) => setPosts(data))
       .catch(() => setPosts([]));
+    api.get("/guides").then(({ data }) => setGuides(data)).catch(() => setGuides([]));
   }, []);
+
+  useEffect(() => {
+    if (hash === "#guides" && guides.length) document.getElementById("guides")?.scrollIntoView({ behavior: "smooth" });
+  }, [hash, guides.length]);
 
   return (
     <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 py-16" data-testid="research-page">
       <Seo
-        title="Peptide Research Bulletin"
-        description="Plain-language summaries of published academic studies on research peptides — BPC-157, TB-500, GLP-1 analogues and more, curated from the scientific literature."
+        title="Peptide Research Guides & Bulletin"
+        description="Citation-backed research guides on every peptide we carry plus plain-language summaries of published academic studies — BPC-157, TB-500, GLP-1 analogues and more. No dosing guidance."
         path="/research"
         jsonLd={
           posts?.length
@@ -45,11 +53,20 @@ export default function Research() {
       <Link to="/" data-testid="research-back-link" className="inline-flex items-center gap-2 text-xs tracking-[0.15em] uppercase font-semibold text-[#6E675F] hover:text-[#1A1A1A] transition-colors mb-8">
         <ArrowLeft className="w-4 h-4" /> Back to shop
       </Link>
+      <p className="text-[10px] tracking-[0.3em] uppercase font-semibold text-[#8C7B6B] mb-2">Eternal Biolabs Research Desk</p>
+      <h1 className="font-display text-xl sm:text-3xl uppercase tracking-wide text-[#1A1A1A] mb-3">Research</h1>
+      <p className="text-base text-[#6E675F] max-w-2xl mb-14">
+        Reference guides on each peptide we carry and plain-language summaries of published studies — curated from the scientific literature. For laboratory research only; no dosing or usage guidance.
+      </p>
+
+      <GuidesGrid guides={guides} />
+
       <div className="flex items-center gap-3 mb-3">
         <Newspaper className="w-6 h-6 text-[#8C7B6B]" />
-        <h1 className="font-display text-xl sm:text-3xl uppercase tracking-wide text-[#1A1A1A]">Research Bulletin</h1>
+        <h2 className="font-display text-base sm:text-lg uppercase tracking-wide text-[#1A1A1A]">Research Bulletin</h2>
+        <div className="flex-1 h-px bg-[#DDD7CF]" />
       </div>
-      <p className="text-base text-[#6E675F] max-w-2xl mb-12">
+      <p className="text-sm text-[#6E675F] max-w-2xl mb-10">
         Plain-language summaries of published academic studies on research peptides, curated from the scientific literature.
       </p>
 

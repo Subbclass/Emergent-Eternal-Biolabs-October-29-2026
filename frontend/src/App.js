@@ -27,6 +27,7 @@ import LabResults from "./pages/LabResults";
 import CalculatorPage from "./pages/CalculatorPage";
 import Bundles from "./pages/Bundles";
 import Research from "./pages/Research";
+import GuidePage from "./pages/GuidePage";
 
 function AppRouter() {
   const location = useLocation();
@@ -97,6 +98,7 @@ function AppRouter() {
           <Route path="/calculator" element={<CalculatorPage />} />
           <Route path="/bundles" element={<Bundles />} />
           <Route path="/research" element={<Research />} />
+          <Route path="/guides/:slug" element={<GuidePage />} />
         </Routes>
       </main>
       <Footer />

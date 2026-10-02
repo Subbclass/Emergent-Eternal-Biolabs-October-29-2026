@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useParams, Link } from "react-router-dom";
-import { ArrowLeft, Minus, Plus, ShoppingBag, BadgeCheck, FlaskConical, FileText, Calculator, ArrowRight, Gift, Newspaper } from "lucide-react";
+import { ArrowLeft, Minus, Plus, ShoppingBag, BadgeCheck, FlaskConical, FileText, Calculator, ArrowRight, Gift, Newspaper, BookOpen } from "lucide-react";
 import { toast } from "sonner";
 import api from "../lib/api";
 import { useCart } from "../context/CartContext";
@@ -37,6 +37,7 @@ export default function ProductDetail() {
   const [loading, setLoading] = useState(true);
   const [rewards, setRewards] = useState(null);
   const [studies, setStudies] = useState([]);
+  const [guide, setGuide] = useState(null);
   const { addItem, tiers } = useCart();
 
   const loadProduct = useCallback(() => {
@@ -55,6 +56,7 @@ export default function ProductDetail() {
     api.get("/bulletin?limit=100")
       .then(({ data }) => setStudies(data.filter((p) => p.shop_product_id === id)))
       .catch(() => {});
+    api.get(`/guides/for-product/${id}`).then(({ data }) => setGuide(data)).catch(() => setGuide(null));
   }, [id]);
 
   if (loading) {
@@ -232,6 +234,17 @@ export default function ProductDetail() {
           >
             <Calculator className="w-4 h-4" /> Reconstitution Calculator <ArrowRight className="w-3.5 h-3.5" />
           </Link>
+          {guide && (
+            <Link
+              to={`/guides/${guide.slug}`}
+              data-testid="product-guide-link"
+              className="mt-5 flex items-center gap-3 border border-[#8C7B6B]/40 bg-[#F3EFE9] rounded-lg px-4 py-3 hover:border-[#8C7B6B] transition-colors"
+            >
+              <BookOpen className="w-4 h-4 text-[#8C7B6B] shrink-0" />
+              <span className="text-sm text-[#1A1A1A] flex-1">Read the <strong>{guide.peptide}</strong> research guide — what it is, research areas, evidence &amp; references</span>
+              <ArrowRight className="w-4 h-4 text-[#8C7B6B] shrink-0" />
+            </Link>
+          )}
         </div>
       </div>
 

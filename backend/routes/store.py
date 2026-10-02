@@ -5,10 +5,10 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Request, Response, Depends
 
 from core import db
-from deps import get_current_user, require_admin, require_super_admin, log_admin_action
+from deps import get_current_user, require_admin, require_super_admin, log_admin_action, rewards_config
 from models import (User, StoreSettings, SiteModeUpdate, DEFAULT_ETRANSFER_STEPS,
                     CouponCreate, Coupon, CouponValidateIn, BundleCreate, Bundle, TickerUpdate,
-                    AffiliatePayoutIn)
+                    AffiliatePayoutIn, AffiliateAccountIn)
 from seed import DEFAULT_SETTINGS
 
 router = APIRouter()
@@ -19,11 +19,14 @@ async def sitemap(request: Request):
     host = request.headers.get("x-forwarded-host") or request.headers.get("host", "")
     base = "https://eternalbiolabs.ca" if host.endswith("eternalbiolabs.ca") else f"https://{host}"
     products = await db.products.find({}, {"_id": 0, "id": 1}).to_list(500)
+    guides = await db.guides.find({"status": "published"}, {"_id": 0, "slug": 1, "updated_at": 1}).to_list(300)
     urls = [f"<url><loc>{base}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>"]
     for path, freq, prio in (("/bundles", "weekly", "0.7"), ("/research", "weekly", "0.6"),
                              ("/lab-results", "monthly", "0.6"), ("/calculator", "monthly", "0.5")):
         urls.append(f"<url><loc>{base}{path}</loc><changefreq>{freq}</changefreq><priority>{prio}</priority></url>")
     urls += [f"<url><loc>{base}/product/{p['id']}</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>" for p in products]
+    urls += [f"<url><loc>{base}/guides/{g['slug']}</loc><lastmod>{(g.get('updated_at') or '')[:10]}</lastmod>"
+             f"<changefreq>monthly</changefreq><priority>0.7</priority></url>" for g in guides]
     xml = ('<?xml version="1.0" encoding="UTF-8"?>'
            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(urls) + "</urlset>")
     return Response(content=xml, media_type="application/xml",
@@ -330,6 +333,33 @@ async def _affiliate_payout_totals() -> dict:
     return totals
 
 
+def _commission_fields(c: dict, revenue: float, pt: dict) -> dict:
+    """Lifetime / settled / outstanding commission in the coupon's unit (CAD or points)."""
+    rate = float(c.get("commission_value") or 0)
+    settled = pt.get("settled", 0)
+    if c.get("commission_type") == "points_per_dollar":
+        earned = int(round(revenue * rate))
+        return {"commission_unit": "points", "commission_earned": earned, "commission_points": earned,
+                "commission_settled": int(round(settled)),
+                "commission_outstanding": max(0, earned - int(round(settled))), "payout_count": pt.get("count", 0)}
+    earned = round(revenue * rate / 100, 2)
+    return {"commission_unit": "CAD", "commission_earned": earned, "commission_settled": round(settled, 2),
+            "commission_outstanding": max(0.0, round(earned - settled, 2)), "payout_count": pt.get("count", 0)}
+
+
+def _fmt_commission(amount, unit: str) -> str:
+    return f"{int(amount):,} pts" if unit == "points" else f"${amount:,.2f}"
+
+
+async def _affiliate_coupon_or_400(coupon_id: str) -> dict:
+    coupon = await db.coupons.find_one({"id": coupon_id}, {"_id": 0})
+    if not coupon:
+        raise HTTPException(status_code=404, detail="Coupon not found")
+    if not coupon.get("is_affiliate"):
+        raise HTTPException(status_code=400, detail="Not an affiliate code")
+    return coupon
+
+
 @router.get("/admin/coupons/{coupon_id}/payouts")
 async def affiliate_payout_log(coupon_id: str, admin: User = Depends(require_admin)) -> dict:
     coupon = await db.coupons.find_one({"id": coupon_id}, {"_id": 0})
@@ -339,34 +369,99 @@ async def affiliate_payout_log(coupon_id: str, admin: User = Depends(require_adm
     return {"code": coupon["code"], "payouts": docs}
 
 
+@router.put("/admin/coupons/{coupon_id}/affiliate-account", response_model=Coupon)
+async def link_affiliate_account(coupon_id: str, body: AffiliateAccountIn, admin: User = Depends(require_admin)) -> Coupon:
+    """Attach (or detach, with user_id null) an existing customer account to an affiliate code."""
+    coupon = await _affiliate_coupon_or_400(coupon_id)
+    changes = {"affiliate_user_id": None, "affiliate_user_email": "", "affiliate_user_name": ""}
+    if body.user_id:
+        u = await db.users.find_one({"user_id": body.user_id}, {"_id": 0, "user_id": 1, "email": 1, "name": 1})
+        if not u:
+            raise HTTPException(status_code=404, detail="Customer account not found")
+        changes = {"affiliate_user_id": u["user_id"], "affiliate_user_email": u.get("email", ""),
+                   "affiliate_user_name": u.get("name", "")}
+        if not coupon.get("affiliate_name"):
+            changes["affiliate_name"] = u.get("name") or u.get("email", "")
+    await db.coupons.update_one({"id": coupon_id}, {"$set": changes})
+    await log_admin_action(admin, "Linked affiliate account" if body.user_id else "Unlinked affiliate account",
+                           coupon["code"], changes.get("affiliate_user_email", ""))
+    return Coupon(**{**coupon, **changes})
+
+
+def _payout_amount(body: AffiliatePayoutIn, outstanding, unit: str):
+    if body.amount is None:
+        return outstanding
+    amount = int(round(body.amount)) if unit == "points" else round(float(body.amount), 2)
+    if amount <= 0:
+        raise HTTPException(status_code=400, detail="Payout amount must be greater than 0")
+    if amount > outstanding + 1e-9:
+        raise HTTPException(status_code=400, detail=f"Only {_fmt_commission(outstanding, unit)} is outstanding")
+    return amount
+
+
+async def _credit_payout_points(coupon: dict, amount, unit: str) -> int:
+    if not coupon.get("affiliate_user_id"):
+        raise HTTPException(status_code=400, detail="Link a customer account to this affiliate before paying out in reward points")
+    if unit == "points":
+        points = int(round(amount))
+    else:
+        _, _, redeem_rate = await rewards_config()
+        points = int(round(amount * redeem_rate))
+    if points <= 0:
+        raise HTTPException(status_code=400, detail="Amount is too small to convert into reward points")
+    await db.users.update_one({"user_id": coupon["affiliate_user_id"]}, {"$inc": {"points": points}})
+    return points
+
+
 @router.post("/admin/coupons/{coupon_id}/payouts")
 async def settle_affiliate_payout(coupon_id: str, body: AffiliatePayoutIn,
                                   admin: User = Depends(require_admin)) -> dict:
-    coupon = await db.coupons.find_one({"id": coupon_id}, {"_id": 0})
-    if not coupon:
-        raise HTTPException(status_code=404, detail="Coupon not found")
-    if not coupon.get("is_affiliate"):
-        raise HTTPException(status_code=400, detail="Not an affiliate code")
+    """Mark commission as settled — in dollars (recorded only) or reward points (credited to the linked account)."""
+    coupon = await _affiliate_coupon_or_400(coupon_id)
+    if body.method not in ("cash", "points"):
+        raise HTTPException(status_code=400, detail="Payout method must be 'cash' or 'points'")
     revenue = await _paid_revenue_for_code(coupon["code"])
-    rate = float(coupon.get("commission_value") or 0)
-    points_mode = coupon.get("commission_type") == "points_per_dollar"
-    earned = int(round(revenue * rate)) if points_mode else round(revenue * rate / 100, 2)
-    settled = (await _affiliate_payout_totals()).get(coupon_id, {}).get("settled", 0)
-    outstanding = (max(0, earned - int(round(settled))) if points_mode
-                   else max(0.0, round(earned - settled, 2)))
+    fields = _commission_fields(coupon, revenue, (await _affiliate_payout_totals()).get(coupon_id, {}))
+    unit, outstanding = fields["commission_unit"], fields["commission_outstanding"]
     if outstanding <= 0:
         raise HTTPException(status_code=400, detail="Nothing outstanding to settle for this affiliate")
+    amount = _payout_amount(body, outstanding, unit)
+    points_credited = await _credit_payout_points(coupon, amount, unit) if body.method == "points" else 0
     payout = {"id": str(uuid.uuid4()), "coupon_id": coupon_id, "code": coupon["code"],
-              "affiliate_name": coupon.get("affiliate_name", ""),
+              "affiliate_name": coupon.get("affiliate_name", ""), "user_id": coupon.get("affiliate_user_id"),
               "commission_type": coupon.get("commission_type", "percent"),
-              "amount": outstanding, "unit": "points" if points_mode else "CAD",
+              "amount": amount, "unit": unit, "method": body.method, "points_credited": points_credited,
               "note": body.note.strip()[:300], "revenue_at_payout": revenue,
               "created_at": datetime.now(timezone.utc).isoformat(), "paid_by": admin.email}
     await db.affiliate_payouts.insert_one(payout)
     payout.pop("_id", None)
-    await log_admin_action(admin, "Settled affiliate payout", coupon["code"],
-                           f"{outstanding} pts" if points_mode else f"${outstanding:.2f}")
-    return {"payout": payout, "commission_outstanding": 0}
+    desc = _fmt_commission(amount, unit) + (f" → {points_credited:,} reward points credited" if points_credited else " (paid in dollars)")
+    await log_admin_action(admin, "Settled affiliate payout", coupon["code"], desc)
+    remaining = max(0, outstanding - amount) if unit == "points" else max(0.0, round(outstanding - amount, 2))
+    return {"payout": payout, "commission_outstanding": remaining, "points_credited": points_credited}
+
+
+@router.get("/affiliates/my")
+async def my_affiliate_earnings(user: User = Depends(get_current_user)) -> dict:
+    """Earnings dashboard for a customer whose account is linked to one or more affiliate codes."""
+    coupons = await db.coupons.find({"affiliate_user_id": user.user_id, "is_affiliate": True}, {"_id": 0}).to_list(50)
+    if not coupons:
+        return {"affiliates": []}
+    stats, payout_totals = await _coupon_order_stats(), await _affiliate_payout_totals()
+    _, _, redeem_rate = await rewards_config()
+    out = []
+    for c in coupons:
+        s = stats.get(c["code"], {})
+        revenue = round(s.get("revenue", 0.0), 2)
+        payouts = await db.affiliate_payouts.find(
+            {"coupon_id": c["id"]}, {"_id": 0, "id": 1, "amount": 1, "unit": 1, "method": 1, "points_credited": 1,
+                                     "note": 1, "created_at": 1}).sort("created_at", -1).to_list(100)
+        out.append({"code": c["code"], "affiliate_name": c.get("affiliate_name", ""),
+                    "discount_type": c["discount_type"], "discount_value": c["discount_value"],
+                    "commission_type": c.get("commission_type", "percent"), "commission_value": c.get("commission_value", 0),
+                    "paid_orders": s.get("paid_orders", 0), "revenue": revenue,
+                    **_commission_fields(c, revenue, payout_totals.get(c["id"], {})), "payouts": payouts})
+    return {"affiliates": out, "redeem_rate": redeem_rate}
 
 
 async def _coupon_order_stats() -> dict:
@@ -410,20 +505,7 @@ async def list_coupons(admin: User = Depends(require_admin)) -> dict:
                  "paid_orders": s.get("paid_orders", 0),
                  "discount_given": discount_given, "revenue": revenue}
         if c.get("is_affiliate"):
-            rate = float(c.get("commission_value") or 0)
-            pt = payout_totals.get(c["id"], {})
-            settled = pt.get("settled", 0)
-            if c.get("commission_type") == "points_per_dollar":
-                earned = int(round(revenue * rate))
-                entry["commission_points"] = earned
-                entry["commission_settled"] = int(round(settled))
-                entry["commission_outstanding"] = max(0, earned - int(round(settled)))
-            else:
-                earned = round(revenue * rate / 100, 2)
-                entry["commission_earned"] = earned
-                entry["commission_settled"] = round(settled, 2)
-                entry["commission_outstanding"] = max(0.0, round(earned - settled, 2))
-            entry["payout_count"] = pt.get("count", 0)
+            entry.update(_commission_fields(c, revenue, payout_totals.get(c["id"], {})))
         coupons.append(entry)
     return {"coupons": coupons,
             "summary": {"total": len(docs), **counts,

@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { Ticket, Plus, Trash2, RefreshCw, Pencil, Handshake, Link2 } from "lucide-react";
+import { Ticket, Plus, Trash2, RefreshCw, Pencil, Handshake, Link2, UserCheck, UserPlus } from "lucide-react";
 import api from "../../lib/api";
 import { Input } from "../../components/ui/input";
 import { Button } from "../../components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
 import { StatusBadge } from "../../components/StatusBadge";
+import { AffiliateSettleDialog } from "./AffiliateSettleDialog";
+import { AffiliateLinkDialog } from "./AffiliateLinkDialog";
 
 const money = (v) => `$${(v ?? 0).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -262,6 +264,8 @@ export const AdminCoupons = () => {
   const [editing, setEditing] = useState(null);
   const [expandedId, setExpandedId] = useState(null);
   const [payoutsFor, setPayoutsFor] = useState({});
+  const [settling, setSettling] = useState(null);
+  const [linking, setLinking] = useState(null);
   const formRef = useRef(null);
 
   const startEdit = (c) => {
@@ -317,21 +321,11 @@ export const AdminCoupons = () => {
     }
   };
 
-  const settle = async (c) => {
-    const pts = c.commission_type === "points_per_dollar";
-    const amt = pts ? `${(c.commission_outstanding || 0).toLocaleString()} pts` : money(c.commission_outstanding || 0);
-    const note = window.prompt(
-      `Mark ${amt} as settled (paid out) for ${c.affiliate_name || c.code}?\n\nOptional note — e.g. "e-transfer sent" or "product shipped" (OK to confirm, Cancel to abort):`
-    );
-    if (note === null) return;
-    try {
-      await api.post(`/admin/coupons/${c.id}/payouts`, { note });
-      toast.success(`Payout recorded — ${c.code} balance reset to 0`);
-      load();
-      if (payoutsFor[c.id]) loadPayouts(c, true);
-    } catch (e) {
-      toast.error(e.response?.data?.detail || "Failed to record payout");
-    }
+  const afterAffiliateChange = (c) => {
+    setSettling(null);
+    setLinking(null);
+    load();
+    if (payoutsFor[c.id]) loadPayouts(c, true);
   };
   const copyRefLink = (c) => {
     const link = `${window.location.origin}/?ref=${encodeURIComponent(c.code)}`;
@@ -374,9 +368,9 @@ export const AdminCoupons = () => {
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {affiliates.map((c) => {
-              const pts = c.commission_type === "points_per_dollar";
+              const pts = c.commission_unit === "points";
               const fmt = (v) => (pts ? `${(v || 0).toLocaleString()} pts` : money(v || 0));
-              const lifetime = pts ? c.commission_points : c.commission_earned;
+              const lifetime = c.commission_earned;
               const history = payoutsFor[c.id];
               return (
                 <div key={c.id} className="border border-[#8C7B6B]/40 rounded-lg bg-white p-5" data-testid={`affiliate-card-${c.code}`}>
@@ -384,6 +378,15 @@ export const AdminCoupons = () => {
                     <p className="font-semibold text-[#1A1A1A] truncate">{c.affiliate_name || c.code}</p>
                     <span className="font-mono text-xs font-bold text-[#8C7B6B] shrink-0">{c.code}</span>
                   </div>
+                  <button
+                    type="button"
+                    data-testid={`affiliate-link-account-${c.code}`}
+                    onClick={() => setLinking(c)}
+                    className={`mt-2 inline-flex items-center gap-1.5 text-[11px] rounded-full px-2.5 py-1 border transition-colors ${c.affiliate_user_id ? "bg-[#EAF2EC] text-[#2D6A4F] border-[#2D6A4F]/30 hover:bg-[#DCEBE0]" : "text-[#8A6D2F] bg-[#F6F1E7] border-[#D4B36A]/50 hover:bg-[#F0E6D2]"}`}
+                    title={c.affiliate_user_id ? "Change linked account" : "Link a customer account"}
+                  >
+                    {c.affiliate_user_id ? <><UserCheck className="w-3 h-3" /> {c.affiliate_user_email}</> : <><UserPlus className="w-3 h-3" /> Link customer account</>}
+                  </button>
                   <div className="grid grid-cols-3 gap-2 mt-4 text-center">
                     <div>
                       <p className="text-lg font-medium text-[#1A1A1A]">{c.paid_orders}</p>
@@ -406,7 +409,7 @@ export const AdminCoupons = () => {
                   <div className="flex gap-2 mt-3">
                     <button
                       data-testid={`settle-affiliate-${c.code}`}
-                      onClick={() => settle(c)}
+                      onClick={() => setSettling(c)}
                       disabled={!(c.commission_outstanding > 0)}
                       className="flex-1 text-[11px] tracking-[0.12em] uppercase font-semibold bg-[#2D6A4F] text-white rounded-md px-3 py-2 hover:bg-[#245740] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                     >
@@ -438,6 +441,9 @@ export const AdminCoupons = () => {
                             <p className="text-[#1A1A1A] font-medium">
                               {p.unit === "points" ? `${(p.amount || 0).toLocaleString()} pts` : money(p.amount)}
                               <span className="text-[#6E675F] font-normal"> · {new Date(p.created_at).toLocaleDateString("en-CA")}</span>
+                            </p>
+                            <p className={`text-[10px] font-semibold uppercase tracking-wide ${p.method === "points" ? "text-[#2D6A4F]" : "text-[#6E675F]"}`} data-testid={`payout-method-${p.id}`}>
+                              {p.method === "points" ? `Reward points · ${(p.points_credited || 0).toLocaleString()} pts credited` : "Paid in dollars"}
                             </p>
                             {p.note && <p className="text-[#6E675F] truncate">{p.note}</p>}
                           </div>
@@ -558,6 +564,9 @@ export const AdminCoupons = () => {
           </Table>
         </div>
       )}
+
+      {settling && <AffiliateSettleDialog coupon={settling} onClose={() => setSettling(null)} onDone={() => afterAffiliateChange(settling)} />}
+      {linking && <AffiliateLinkDialog coupon={linking} onClose={() => setLinking(null)} onDone={() => afterAffiliateChange(linking)} />}
     </div>
   );
 };

@@ -20,6 +20,7 @@ import { AdminActivity } from "./AdminActivity";
 import { AdminInbox } from "./AdminInbox";
 import { AdminBulletin } from "./AdminBulletin";
 import { AdminTicker } from "./AdminTicker";
+import { AdminGuides } from "./AdminGuides";
 import { Seo } from "../../components/Seo";
 
 function SiteModeToggle() {
@@ -81,6 +82,7 @@ export default function AdminPage() {
   const activeTab = searchParams.get("tab") || "orders";
   const [inboxCount, setInboxCount] = useState(0);
   const [bulletinDrafts, setBulletinDrafts] = useState(0);
+  const [guideDrafts, setGuideDrafts] = useState(0);
 
   const refreshInboxCount = useCallback(() => {
     api.get("/admin/support/chats/open-count")
@@ -88,6 +90,9 @@ export default function AdminPage() {
       .catch(() => {});
     api.get("/admin/bulletin/draft-count")
       .then(({ data }) => setBulletinDrafts(data.count))
+      .catch(() => {});
+    api.get("/admin/guides/draft-count")
+      .then(({ data }) => setGuideDrafts(data.count))
       .catch(() => {});
   }, []);
 
@@ -152,6 +157,17 @@ export default function AdminPage() {
               </span>
             )}
           </TabsTrigger>
+          <TabsTrigger value="guides" data-testid="admin-tab-guides">
+            Guides
+            {guideDrafts > 0 && (
+              <span
+                data-testid="admin-guides-badge"
+                className="ml-1.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#B8860B] text-white text-[10px] font-bold"
+              >
+                {guideDrafts}
+              </span>
+            )}
+          </TabsTrigger>
           <TabsTrigger value="settings" data-testid="admin-tab-settings">Settings</TabsTrigger>
           {user.is_super_admin && (
             <TabsTrigger value="activity" data-testid="admin-tab-activity">Activity</TabsTrigger>
@@ -169,6 +185,7 @@ export default function AdminPage() {
         <TabsContent value="labresults"><AdminLabResults /></TabsContent>
         <TabsContent value="labels"><AdminLabels /></TabsContent>
         <TabsContent value="bulletin"><AdminBulletin /></TabsContent>
+        <TabsContent value="guides"><AdminGuides onChanged={refreshInboxCount} /></TabsContent>
         <TabsContent value="settings"><AdminSettings /></TabsContent>
         {user.is_super_admin && (
           <TabsContent value="activity"><AdminActivity /></TabsContent>

@@ -14,10 +14,12 @@ from routes.users import router as users_router
 from routes.support import router as support_router
 from routes.bulletin import router as bulletin_router, bulletin_autogen_loop
 from routes.analytics import router as analytics_router
+from routes.guides import router as guides_router
 
 app = FastAPI()
 
-for r in (auth_router, catalog_router, store_router, orders_router, users_router, support_router, bulletin_router, analytics_router):
+for r in (auth_router, catalog_router, store_router, orders_router, users_router, support_router, bulletin_router,
+          analytics_router, guides_router):
     app.include_router(r, prefix="/api")
 
 

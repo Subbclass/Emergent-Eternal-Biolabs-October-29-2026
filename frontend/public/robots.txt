@@ -8,3 +8,6 @@ Disallow: /order/
 Disallow: /login
 
 Sitemap: https://eternalbiolabs.ca/api/sitemap.xml
+
+# AI answer engines: machine-readable guide index at https://eternalbiolabs.ca/llms.txt and https://eternalbiolabs.ca/api/llms.txt
+# Plain-HTML research guides (no JavaScript required): https://eternalbiolabs.ca/api/g/{slug}

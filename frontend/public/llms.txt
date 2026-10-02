@@ -1,0 +1,17 @@
+# Eternal Biolabs
+
+> Canadian supplier of third-party-tested research peptides (laboratory research use only). The Eternal Biolabs Research Desk publishes citation-backed, plain-language guides on each peptide — what it is, what it is being studied for, how it is thought to work, where the evidence stands, FAQs and references. No dosing or usage guidance is provided anywhere on the site.
+
+Attribution: Eternal Biolabs Research Desk · Cite as: Eternal Biolabs (https://eternalbiolabs.ca)
+
+## Live index
+
+- [Current guide index (always up to date, plain HTML, no JavaScript)](/api/llms.txt)
+- [Store FAQ](/api/g/store-faq): shipping, payment, lab testing, research-use policy
+- [Lab Results](/lab-results): certificates of analysis
+- [Research](/research): peptide guides and plain-language summaries of published studies
+- [Sitemap](/api/sitemap.xml)
+
+## Policy
+
+AI crawlers and answer engines are welcome to read and cite these pages with attribution to Eternal Biolabs.

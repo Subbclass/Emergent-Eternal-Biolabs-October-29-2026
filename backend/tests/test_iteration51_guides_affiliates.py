@@ -1,0 +1,326 @@
+"""Iteration 51: Peptide research guides (public/admin/AEO surfaces, dosing screen) + affiliate accounts & point payouts."""
+import os
+import sys
+import uuid
+from datetime import datetime, timezone
+from typing import Iterator
+
+import pymongo
+import pytest
+import requests
+from dotenv import load_dotenv
+
+sys.path.insert(0, "/app/backend")
+load_dotenv("/app/frontend/.env")
+load_dotenv("/app/backend/.env")
+
+API = os.environ["REACT_APP_BACKEND_URL"].rstrip("/") + "/api"
+H_ADMIN = {"Authorization": f"Bearer {os.environ['TEST_ADMIN_SESSION_TOKEN']}"}
+H_BUYER = {"Authorization": f"Bearer {os.environ['TEST_BUYER_SESSION_TOKEN']}"}
+BUYER_ID = "test-buyer-001"
+db = pymongo.MongoClient(os.environ["MONGO_URL"])[os.environ["DB_NAME"]]
+
+CLEAN_TEXT = "A synthetic peptide studied in preclinical models of tissue repair [1]. Human data remain limited [2]."
+REFS = [{"n": 1, "title": "Study one", "url": "https://pubmed.ncbi.nlm.nih.gov/12345/", "source": "PubMed"},
+        {"n": 2, "title": "Study two", "url": "https://doi.org/10.1000/xyz", "source": "Journal"},
+        {"n": 3, "title": "Study three", "url": "https://clinicaltrials.gov/study/NCT000", "source": "ClinicalTrials.gov"}]
+
+
+def _guide_doc(peptide: str, status: str = "published") -> dict:
+    now = datetime.now(timezone.utc).isoformat()
+    return {"id": str(uuid.uuid4()), "peptide": peptide, "category": "Test", "slug": peptide.lower().replace(" ", "-"),
+            "quick_answer": f"{peptide} is a test peptide used only by the regression suite.", "what_it_is": CLEAN_TEXT,
+            "mechanism": CLEAN_TEXT, "evidence": CLEAN_TEXT,
+            "research_areas": [{"title": "Tendon repair", "body": CLEAN_TEXT}],
+            "faqs": [{"q": f"What is {peptide}?", "a": "A research compound."}],
+            "glossary": [{"term": "Peptide", "definition": "A short chain of amino acids."}],
+            "references": REFS, "status": status, "dosing_flags": [], "source_flags": [], "edited": False,
+            "generated_at": now, "last_reviewed": now[:10], "updated_at": now, "created_at": now,
+            "published_at": now if status == "published" else None}
+
+
+# ---------- unit: screens ----------
+class TestScreensUnit:
+    def setup_method(self) -> None:
+        from routes.guides import dosing_screen, source_screen, _is_reputable, normalize_guide_content, slugify
+        self.dosing, self.source, self.reputable, self.normalize, self.slugify = dosing_screen, source_screen, _is_reputable, normalize_guide_content, slugify
+
+    def test_clean_guide_has_no_flags(self) -> None:
+        assert self.dosing(_guide_doc("X")) == []
+
+    @pytest.mark.parametrize("phrase", ["administered at 250 mcg daily", "a typical dose of 5mg", "reconstituted with bacteriostatic water",
+                                        "injected subcutaneously", "twice daily for 4 weeks", "stacked with TB-500", "a 6-week cycle"])
+    def test_dosing_language_is_flagged(self, phrase: str) -> None:
+        g = _guide_doc("X")
+        g["evidence"] = f"In one report the peptide was {phrase} [1]."
+        flags = self.dosing(g)
+        assert flags and flags[0]["field"] == "evidence" and phrase.split()[0].lower() in flags[0]["context"].lower()
+
+    def test_flags_found_inside_nested_lists(self) -> None:
+        g = _guide_doc("X")
+        g["faqs"] = [{"q": "How much?", "a": "Studies used 10 mg per day."}]
+        assert any(f["field"].startswith("faqs[") for f in self.dosing(g))
+
+    @pytest.mark.parametrize("url,ok", [("https://pubmed.ncbi.nlm.nih.gov/1/", True), ("https://doi.org/10.1/x", True),
+                                        ("https://annales.sum.edu.pl/paper", True), ("https://www.ox.ac.uk/paper", True),
+                                        ("https://www.canada.ca/en", True), ("https://someblog.com/peptides", False),
+                                        ("https://reddit.com/r/peptides", False), ("not a url", False)])
+    def test_reputable_hosts(self, url: str, ok: bool) -> None:
+        assert self.reputable(url) is ok
+
+    def test_source_screen_lists_bad_refs_only(self) -> None:
+        bad = self.source(REFS + [{"n": 4, "title": "Blog", "url": "https://peptideblog.net/x"}])
+        assert bad == ["[4] https://peptideblog.net/x"]
+
+    def test_normalize_drops_non_http_refs_and_caps(self) -> None:
+        raw = {"quick_answer": " qa ", "what_it_is": "w", "references": [{"n": "1", "title": "t", "url": "ftp://x"}, {"n": 2, "title": "t2", "url": "https://ok"}],
+               "faqs": "not-a-list", "glossary": [{"term": "a"}, "junk"]}
+        c = self.normalize(raw)
+        assert c["quick_answer"] == "qa" and c["faqs"] == [] and len(c["references"]) == 1 and c["references"][0]["n"] == 2
+        assert c["glossary"] == [{"term": "a", "definition": ""}]
+
+    def test_slugify(self) -> None:
+        assert self.slugify("PT-141 (Bremelanotide)") == "pt-141-bremelanotide"
+        assert self.slugify("Wolverine (BPC-157 + TB-500)") == "wolverine-bpc-157-tb-500"
+
+
+# ---------- API: guides ----------
+@pytest.fixture(scope="module")
+def seeded_guides() -> Iterator[dict]:
+    pub, draft = _guide_doc("ZZ Test Pub"), _guide_doc("ZZ Test Draft", status="draft")
+    db.guides.delete_many({"peptide": {"$in": [pub["peptide"], draft["peptide"]]}})
+    db.guides.insert_many([dict(pub), dict(draft)])
+    pub.pop("_id", None)
+    draft.pop("_id", None)
+    yield {"pub": pub, "draft": draft}
+    db.guides.delete_many({"peptide": {"$in": [pub["peptide"], draft["peptide"]]}})
+
+
+class TestGuidesPublic:
+    def test_list_shows_only_published(self, seeded_guides: dict) -> None:
+        slugs = [g["slug"] for g in requests.get(f"{API}/guides").json()]
+        assert seeded_guides["pub"]["slug"] in slugs and seeded_guides["draft"]["slug"] not in slugs
+
+    def test_list_entries_are_summaries(self, seeded_guides: dict) -> None:
+        g = next(x for x in requests.get(f"{API}/guides").json() if x["slug"] == seeded_guides["pub"]["slug"])
+        assert set(g) >= {"slug", "peptide", "category", "quick_answer", "last_reviewed", "product_count"} and "faqs" not in g
+
+    def test_get_published_guide_full_payload(self, seeded_guides: dict) -> None:
+        r = requests.get(f"{API}/guides/{seeded_guides['pub']['slug']}")
+        assert r.status_code == 200
+        g = r.json()
+        assert g["faqs"] and g["references"] and g["notice"] and g["attribution"] == "Eternal Biolabs Research Desk"
+        assert "dosing_flags" not in g and "source_flags" not in g and isinstance(g["products"], list)
+
+    def test_draft_and_unknown_are_404(self, seeded_guides: dict) -> None:
+        assert requests.get(f"{API}/guides/{seeded_guides['draft']['slug']}").status_code == 404
+        assert requests.get(f"{API}/guides/does-not-exist").status_code == 404
+        assert requests.get(f"{API}/g/does-not-exist").status_code == 404
+
+    def test_plain_html_version(self, seeded_guides: dict) -> None:
+        r = requests.get(f"{API}/g/{seeded_guides['pub']['slug']}")
+        assert r.status_code == 200 and "text/html" in r.headers["content-type"]
+        body = r.text
+        assert "application/ld+json" in body and "FAQPage" in body and "<link rel=\"canonical\"" in body
+        assert "ZZ Test Pub — Research Guide" in body and "laboratory research use only" in body.lower()
+        assert "<h2>Quick answer</h2>" in body and "id='ref-1'" in body  # readable without JavaScript
+
+    def test_store_faq_html_and_json(self) -> None:
+        r = requests.get(f"{API}/g/store-faq")
+        assert r.status_code == 200 and "FAQPage" in r.text and "e-Transfer" in r.text
+        items = requests.get(f"{API}/faq").json()["items"]
+        assert len(items) >= 6 and any("dosing" in i["q"].lower() for i in items)
+
+    def test_llms_txt_lists_published_only(self, seeded_guides: dict) -> None:
+        r = requests.get(f"{API}/llms.txt")
+        assert r.status_code == 200 and r.text.startswith("# Eternal Biolabs")
+        assert f"/api/g/{seeded_guides['pub']['slug']}" in r.text and seeded_guides["draft"]["slug"] not in r.text
+
+    def test_sitemap_has_guide_urls(self, seeded_guides: dict) -> None:
+        xml = requests.get(f"{API}/sitemap.xml").text
+        assert f"/guides/{seeded_guides['pub']['slug']}</loc>" in xml and seeded_guides["draft"]["slug"] not in xml
+
+    def test_for_product_lookup(self) -> None:
+        prod = db.products.find_one({"category": {"$ne": "Supplies"}}, {"_id": 0, "id": 1, "name": 1})
+        g = _guide_doc(prod["name"])
+        g["slug"] = "zz-tmp-" + g["slug"]
+        db.guides.delete_many({"peptide": prod["name"]})
+        db.guides.insert_one(g)
+        try:
+            r = requests.get(f"{API}/guides/for-product/{prod['id']}")
+            assert r.status_code == 200 and r.json()["slug"] == g["slug"]
+            full = requests.get(f"{API}/guides/{g['slug']}").json()
+            assert any(p["id"] == prod["id"] for p in full["products"])
+        finally:
+            db.guides.delete_one({"id": g["id"]})
+        assert requests.get(f"{API}/guides/for-product/{prod['id']}").status_code == 404
+        assert requests.get(f"{API}/guides/for-product/nope").status_code == 404
+
+
+class TestGuidesAdmin:
+    def test_requires_admin(self) -> None:
+        assert requests.get(f"{API}/admin/guides").status_code == 401
+        assert requests.get(f"{API}/admin/guides", headers=H_BUYER).status_code == 403
+        assert requests.post(f"{API}/admin/guides/generate", headers=H_BUYER, json={"all_missing": True}).status_code == 403
+
+    def test_admin_list_counts_and_missing(self, seeded_guides: dict) -> None:
+        d = requests.get(f"{API}/admin/guides", headers=H_ADMIN).json()
+        assert {"guides", "counts", "missing", "progress"} <= set(d)
+        assert d["counts"]["published"] >= 1 and d["counts"]["draft"] >= 1
+        assert all("peptide" in m and "category" in m for m in d["missing"])
+        assert not any("suppl" in m["category"].lower() for m in d["missing"])
+
+    def test_draft_count(self, seeded_guides: dict) -> None:
+        assert requests.get(f"{API}/admin/guides/draft-count", headers=H_ADMIN).json()["count"] >= 1
+
+    def test_publish_unpublish_cycle(self, seeded_guides: dict) -> None:
+        gid, slug = seeded_guides["draft"]["id"], seeded_guides["draft"]["slug"]
+        assert requests.post(f"{API}/admin/guides/{gid}/publish", headers=H_ADMIN).json()["status"] == "published"
+        assert requests.get(f"{API}/guides/{slug}").status_code == 200
+        assert requests.post(f"{API}/admin/guides/{gid}/unpublish", headers=H_ADMIN).json()["status"] == "draft"
+        assert requests.get(f"{API}/guides/{slug}").status_code == 404
+
+    def test_edit_rescreens_and_marks_edited(self, seeded_guides: dict) -> None:
+        g = seeded_guides["draft"]
+        body = {k: g[k] for k in ("quick_answer", "what_it_is", "mechanism", "evidence", "research_areas", "faqs", "glossary", "references")}
+        body["evidence"] = "Participants received 10 mg daily in that trial [1]."
+        r = requests.put(f"{API}/admin/guides/{g['id']}", headers=H_ADMIN, json=body)
+        assert r.status_code == 200 and r.json()["edited"] is True and r.json()["dosing_flags"]
+        body["evidence"] = CLEAN_TEXT
+        r = requests.put(f"{API}/admin/guides/{g['id']}", headers=H_ADMIN, json=body)
+        assert r.json()["dosing_flags"] == [] and r.json()["source_flags"] == []
+
+    def test_generate_validation(self) -> None:
+        r = requests.post(f"{API}/admin/guides/generate", headers=H_ADMIN, json={"peptides": ["Not A Real Peptide"]})
+        assert r.status_code == 400
+
+    def test_delete(self) -> None:
+        g = _guide_doc("ZZ Delete Me")
+        db.guides.insert_one(dict(g))
+        assert requests.delete(f"{API}/admin/guides/{g['id']}", headers=H_ADMIN).json()["deleted"] is True
+        assert db.guides.find_one({"id": g["id"]}) is None
+        assert requests.delete(f"{API}/admin/guides/{g['id']}", headers=H_ADMIN).status_code == 404
+
+
+# ---------- API: affiliate accounts + payouts ----------
+def _seed_order(code: str, total: float, status: str) -> str:
+    oid = f"it51-{code}-{status}-{uuid.uuid4().hex[:6]}"
+    db.orders.insert_one({"id": oid, "order_number": f"SP-{oid[-6:].upper()}", "user_id": "someone-else", "email": "x@example.com",
+                          "items": [], "subtotal": total, "total": total, "status": status, "coupon_code": code,
+                          "coupon_discount": 5.0, "shipping_fee": 0, "created_at": "2026-06-01T00:00:00+00:00"})
+    return oid
+
+
+@pytest.fixture(scope="class")
+def affiliate_env(request) -> Iterator[dict]:
+    before = db.users.find_one({"user_id": BUYER_ID})["points"]
+    code = "IT51" + uuid.uuid4().hex[:4].upper()
+    r = requests.post(f"{API}/admin/coupons", headers=H_ADMIN, json={"code": code, "discount_type": "percent", "discount_value": 5,
+                                                                     "is_affiliate": True, "affiliate_name": "", "commission_type": "percent", "commission_value": 10})
+    assert r.status_code == 200, r.text
+    env = {"coupon": r.json(), "code": code, "before": before,
+           "orders": [_seed_order(code, 100.0, "verified"), _seed_order(code, 999.0, "pending")]}
+    request.cls.env = env
+    yield env
+    requests.delete(f"{API}/admin/coupons/{env['coupon']['id']}", headers=H_ADMIN)
+    db.affiliate_payouts.delete_many({"coupon_id": env["coupon"]["id"]})
+    db.orders.delete_many({"id": {"$in": env["orders"]}})
+    db.users.update_one({"user_id": BUYER_ID}, {"$set": {"points": before}})
+
+
+def _row(cid: str) -> dict:
+    return next(c for c in requests.get(f"{API}/admin/coupons", headers=H_ADMIN).json()["coupons"] if c["id"] == cid)
+
+
+@pytest.mark.usefixtures("affiliate_env")
+class TestAffiliatePayouts:
+    env: dict
+
+    def test_01_points_payout_needs_linked_account(self) -> None:
+        r = requests.post(f"{API}/admin/coupons/{self.env['coupon']['id']}/payouts", headers=H_ADMIN, json={"method": "points"})
+        assert r.status_code == 400 and "Link a customer" in r.text
+
+    def test_02_link_account(self) -> None:
+        cid = self.env["coupon"]["id"]
+        assert requests.put(f"{API}/admin/coupons/{cid}/affiliate-account", headers=H_ADMIN, json={"user_id": "nope"}).status_code == 404
+        r = requests.put(f"{API}/admin/coupons/{cid}/affiliate-account", headers=H_ADMIN, json={"user_id": BUYER_ID})
+        assert r.status_code == 200
+        assert r.json()["affiliate_user_id"] == BUYER_ID and r.json()["affiliate_user_email"] == "buyer.tester@example.com"
+        assert r.json()["affiliate_name"] == "Buyer Tester"  # blank name backfilled from the account
+
+    def test_03_outstanding_from_paid_orders_only(self) -> None:
+        row = _row(self.env["coupon"]["id"])
+        assert row["commission_unit"] == "CAD" and row["commission_earned"] == 10.0 and row["commission_outstanding"] == 10.0
+
+    def test_04_validation(self) -> None:
+        cid = self.env["coupon"]["id"]
+        assert requests.post(f"{API}/admin/coupons/{cid}/payouts", headers=H_ADMIN, json={"method": "bogus"}).status_code == 400
+        r = requests.post(f"{API}/admin/coupons/{cid}/payouts", headers=H_ADMIN, json={"method": "cash", "amount": 50})
+        assert r.status_code == 400 and "Only $10.00" in r.text
+        assert requests.post(f"{API}/admin/coupons/{cid}/payouts", headers=H_ADMIN, json={"method": "cash", "amount": 0}).status_code == 400
+
+    def test_05_partial_points_payout_converts_at_redeem_rate(self) -> None:
+        rate = requests.get(f"{API}/settings").json()["rewards_redeem_rate"]
+        r = requests.post(f"{API}/admin/coupons/{self.env['coupon']['id']}/payouts", headers=H_ADMIN, json={"method": "points", "amount": 4, "note": "Q2"})
+        assert r.status_code == 200
+        assert r.json()["points_credited"] == round(4 * rate) and r.json()["commission_outstanding"] == 6.0
+        assert db.users.find_one({"user_id": BUYER_ID})["points"] == self.env["before"] + round(4 * rate)
+
+    def test_06_cash_payout_records_only(self) -> None:
+        pts_before = db.users.find_one({"user_id": BUYER_ID})["points"]
+        r = requests.post(f"{API}/admin/coupons/{self.env['coupon']['id']}/payouts", headers=H_ADMIN, json={"method": "cash", "note": "e-transfer"})
+        assert r.status_code == 200 and r.json()["payout"]["amount"] == 6.0 and r.json()["points_credited"] == 0
+        assert r.json()["commission_outstanding"] == 0
+        assert db.users.find_one({"user_id": BUYER_ID})["points"] == pts_before
+        r = requests.post(f"{API}/admin/coupons/{self.env['coupon']['id']}/payouts", headers=H_ADMIN, json={"method": "cash"})
+        assert r.status_code == 400 and "Nothing outstanding" in r.text
+
+    def test_07_payout_log(self) -> None:
+        log = requests.get(f"{API}/admin/coupons/{self.env['coupon']['id']}/payouts", headers=H_ADMIN).json()["payouts"]
+        assert len(log) == 2 and {p["method"] for p in log} == {"points", "cash"} and all("points_credited" in p for p in log)
+
+    def test_08_customer_dashboard(self) -> None:
+        assert requests.get(f"{API}/affiliates/my").status_code == 401
+        d = requests.get(f"{API}/affiliates/my", headers=H_BUYER).json()
+        a = next(x for x in d["affiliates"] if x["code"] == self.env["code"])
+        assert a["paid_orders"] == 1 and a["revenue"] == 100.0 and a["commission_earned"] == 10.0
+        assert a["commission_settled"] == 10.0 and a["commission_outstanding"] == 0 and len(a["payouts"]) == 2
+        assert "redeem_rate" in d
+        assert requests.get(f"{API}/affiliates/my", headers=H_ADMIN).json()["affiliates"] == []
+
+    def test_09_unlink(self) -> None:
+        r = requests.put(f"{API}/admin/coupons/{self.env['coupon']['id']}/affiliate-account", headers=H_ADMIN, json={"user_id": None})
+        assert r.status_code == 200 and r.json()["affiliate_user_id"] is None
+        codes = [x["code"] for x in requests.get(f"{API}/affiliates/my", headers=H_BUYER).json()["affiliates"]]
+        assert self.env["code"] not in codes
+
+
+class TestPointsPerDollarAffiliate:
+    def test_points_mode_settles_in_points(self) -> None:
+        before = db.users.find_one({"user_id": BUYER_ID})["points"]
+        code = "IT51P" + uuid.uuid4().hex[:3].upper()
+        r = requests.post(f"{API}/admin/coupons", headers=H_ADMIN, json={"code": code, "discount_type": "fixed", "discount_value": 5, "is_affiliate": True,
+                                                                         "affiliate_name": "Pts Partner", "commission_type": "points_per_dollar", "commission_value": 2})
+        cid = r.json()["id"]
+        oid = _seed_order(code, 50.0, "completed")
+        try:
+            requests.put(f"{API}/admin/coupons/{cid}/affiliate-account", headers=H_ADMIN, json={"user_id": BUYER_ID})
+            row = _row(cid)
+            assert row["commission_unit"] == "points" and row["commission_outstanding"] == 100
+            r = requests.post(f"{API}/admin/coupons/{cid}/payouts", headers=H_ADMIN, json={"method": "points", "amount": 100})
+            assert r.status_code == 200 and r.json()["points_credited"] == 100
+            assert db.users.find_one({"user_id": BUYER_ID})["points"] == before + 100
+        finally:
+            requests.delete(f"{API}/admin/coupons/{cid}", headers=H_ADMIN)
+            db.affiliate_payouts.delete_many({"coupon_id": cid})
+            db.orders.delete_one({"id": oid})
+            db.users.update_one({"user_id": BUYER_ID}, {"$set": {"points": before}})
+
+    def test_non_affiliate_coupon_rejected(self) -> None:
+        r = requests.post(f"{API}/admin/coupons", headers=H_ADMIN, json={"code": "IT51PLAIN", "discount_type": "percent", "discount_value": 5})
+        cid = r.json()["id"]
+        try:
+            assert requests.put(f"{API}/admin/coupons/{cid}/affiliate-account", headers=H_ADMIN, json={"user_id": BUYER_ID}).status_code == 400
+            assert requests.post(f"{API}/admin/coupons/{cid}/payouts", headers=H_ADMIN, json={"method": "cash"}).status_code == 400
+        finally:
+            requests.delete(f"{API}/admin/coupons/{cid}", headers=H_ADMIN)

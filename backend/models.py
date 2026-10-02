@@ -172,6 +172,44 @@ class PointsAdjustIn(BaseModel):
 
 class AffiliatePayoutIn(BaseModel):
     note: str = ""
+    amount: Optional[float] = None
+    method: str = "cash"
+
+class AffiliateAccountIn(BaseModel):
+    user_id: Optional[str] = None
+
+class GuideSection(BaseModel):
+    title: str
+    body: str
+
+class GuideFaq(BaseModel):
+    q: str
+    a: str
+
+class GuideTerm(BaseModel):
+    term: str
+    definition: str
+
+class GuideRef(BaseModel):
+    n: int
+    title: str
+    url: str
+    source: str = ""
+
+class GuideIn(BaseModel):
+    quick_answer: str
+    what_it_is: str
+    research_areas: List[GuideSection] = []
+    mechanism: str = ""
+    evidence: str = ""
+    faqs: List[GuideFaq] = []
+    glossary: List[GuideTerm] = []
+    references: List[GuideRef] = []
+
+class GuideGenerateIn(BaseModel):
+    peptides: List[str] = []
+    all_missing: bool = False
+    force: bool = False
 
 class OrderItemIn(BaseModel):
     product_id: str
@@ -287,6 +325,9 @@ class Coupon(BaseModel):
     affiliate_name: str = ""
     commission_type: str = "percent"
     commission_value: float = 0.0
+    affiliate_user_id: Optional[str] = None
+    affiliate_user_email: str = ""
+    affiliate_user_name: str = ""
     uses_count: int = 0
     created_at: str
     created_by: str = ""
