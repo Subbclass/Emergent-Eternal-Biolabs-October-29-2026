@@ -680,3 +680,9 @@ Accepted/low: CORS wildcard (documented same-origin trade-off), payments/status 
 - P1: Owner runs guide generation + reviews drafts; Daily Sales Digest (skipped earlier)
 - P2 (PRD Phase 2/3): guide comparison pages, related-guide links, per-guide view counts in Analytics, dead-link flagging; affiliate email notifications, CSV exports, monthly statements; affiliate self-service application; French guide versions
 - P2: Test Alert Button in Settings, Live Visitor Count, Search Terms Tracking
+
+### 2026-06 fork (batch 52) — Code review pass (VERIFIED: 76 tests green across the 4 touched suites + radon/pyflakes/pylint clean)
+- Undefined variables (2, unlocated): pyflakes + pylint undefined-variable/used-before-assignment + CRA eslint all clean — pytest fixture-injection false positives again.
+- Complexity: routes/guides.py `_clean_list` → `_coerce_field` + `_clean_row` + slim `_clean_list` (CC ≤4); `admin_generate_guides` (13) → `_generation_targets()` helper. Behavior verified identical via normalize unit checks.
+- Tests: iter23 referral mega-test → class fixture `referral_flow` + `TestReferralAwardLifecycle` (3 ordered stage tests) with `_register`/`_set_status`/`_referral_cleanup` helpers; iter48 log test → `_rejection_log()` helper + 2 focused tests; iter51 dashboard → 4 focused tests. iter43 fully type-annotated.
+- `is` comparisons: `is True` literals in iter51 → truthiness / `== ok`. All other flagged lines (iter22/31/34/37, support.py:171) are `is None`/`is not None` — canonical PEP 8, unchanged (false positives, same as rounds 3–5).

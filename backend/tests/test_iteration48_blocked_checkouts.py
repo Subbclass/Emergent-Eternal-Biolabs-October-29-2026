@@ -36,6 +36,12 @@ def _first_product_id() -> str:
     return r.json()[0]["id"]
 
 
+def _rejection_log() -> dict:
+    r = requests.get(f"{API}/admin/order-rejections", headers=ADMIN_H, timeout=15)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
 class TestBlockedCheckoutLog:
     def test_too_fast_rejection_is_logged(self, db: pymongo.database.Database) -> None:
         r = requests.post(f"{API}/orders", headers={**BUYER_H, "X-Forwarded-For": SPOOFED_IP}, json={
@@ -60,16 +66,16 @@ class TestBlockedCheckoutLog:
         assert r.status_code == 400 and "empty" in r.text.lower()
         assert db.order_rejections.count_documents({"user_id": BUYER_ID}) == before
 
-    def test_admin_log_lists_rejection_with_summary(self) -> None:
-        r = requests.get(f"{API}/admin/order-rejections", headers=ADMIN_H, timeout=15)
-        assert r.status_code == 200, r.text
-        data = r.json()
+    def test_admin_log_reasons_and_summary(self) -> None:
+        data = _rejection_log()
         assert set(data["reasons"]) == {"too_fast", "rate_limited", "cooldown", "captcha_failed"}
         summary = data["summary"]
         assert summary["total_7d"] >= 1 and summary["total_30d"] >= summary["total_7d"]
         assert summary["by_reason_7d"]["too_fast"] >= 1
         assert summary["unique_customers_7d"] >= 1
-        mine = [x for x in data["recent"] if x["user_id"] == BUYER_ID and x["created_at"] >= STARTED_AT]
+
+    def test_admin_log_recent_contains_this_runs_rejection(self) -> None:
+        mine = [x for x in _rejection_log()["recent"] if x["user_id"] == BUYER_ID and x["created_at"] >= STARTED_AT]
         assert mine and mine[0]["reason"] == "too_fast"
         assert "_id" not in mine[0]
 

@@ -133,24 +133,26 @@ def _extract_json_object(text: str) -> dict:
         return {}
 
 
+def _coerce_field(value, limit: int, kind: str):
+    if kind != "int":
+        return str(value or "").strip()[:limit]
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _clean_row(item, keys: dict) -> Optional[dict]:
+    if not isinstance(item, dict):
+        return None
+    row = {k: _coerce_field(item.get(k), limit, kind) for k, (limit, kind) in keys.items()}
+    has_text = any(isinstance(v, str) and v for v in row.values())
+    return row if has_text else None
+
+
 def _clean_list(items, keys: dict, cap: int) -> list[dict]:
-    out = []
-    for it in items if isinstance(items, list) else []:
-        if not isinstance(it, dict):
-            continue
-        row = {}
-        for k, (limit, kind) in keys.items():
-            v = it.get(k)
-            if kind == "int":
-                try:
-                    row[k] = int(v)
-                except (TypeError, ValueError):
-                    row[k] = 0
-            else:
-                row[k] = str(v or "").strip()[:limit]
-        if any(isinstance(v, str) and v for v in row.values()):
-            out.append(row)
-    return out[:cap]
+    rows = (_clean_row(it, keys) for it in (items if isinstance(items, list) else []))
+    return [r for r in rows if r][:cap]
 
 
 def normalize_guide_content(raw: dict) -> dict:
@@ -448,19 +450,22 @@ async def admin_guides_draft_count(admin: User = Depends(require_admin)) -> dict
     return {"count": await db.guides.count_documents({"status": "draft"})}
 
 
+async def _generation_targets(body: GuideGenerateIn) -> list[dict]:
+    types = await peptide_types()
+    if body.all_missing:
+        have = {d["peptide"] async for d in db.guides.find({}, {"_id": 0, "peptide": 1})}
+        return [t for t in types if t["peptide"] not in have]
+    wanted = {p.strip() for p in body.peptides if p.strip()}
+    return [t for t in types if t["peptide"] in wanted]
+
+
 @router.post("/admin/guides/generate")
 async def admin_generate_guides(body: GuideGenerateIn, admin: User = Depends(require_admin)) -> dict:
     if not os.environ.get("EMERGENT_LLM_KEY"):
         raise HTTPException(status_code=503, detail="AI generation is not configured")
     if _gen_state["running"]:
         raise HTTPException(status_code=409, detail="A generation run is already in progress")
-    types = await peptide_types()
-    if body.all_missing:
-        have = {d["peptide"] async for d in db.guides.find({}, {"_id": 0, "peptide": 1})}
-        targets = [t for t in types if t["peptide"] not in have]
-    else:
-        wanted = {p.strip() for p in body.peptides if p.strip()}
-        targets = [t for t in types if t["peptide"] in wanted]
+    targets = await _generation_targets(body)
     if not targets:
         raise HTTPException(status_code=400, detail="Nothing to generate — every peptide already has a guide")
     _gen_state.update({"running": True, "total": len(targets), "done": 0, "current": "", "results": [],

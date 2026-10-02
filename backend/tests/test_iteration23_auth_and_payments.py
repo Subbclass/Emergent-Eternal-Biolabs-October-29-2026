@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import uuid
 from datetime import datetime, timedelta, timezone
+from typing import Iterator, Optional
 
 import pymongo
 import pytest
@@ -232,54 +233,76 @@ class TestReferralProgram:
         assert r.status_code == 400
         assert "yourself" in r.json()["detail"].lower()
 
-    def test_referral_awards_100_to_both_once_on_first_verified_order(self, db: object) -> None:
-        # Dedicated referrer — the shared buyer's points are mutated by parallel workers.
-        referrer_email = f"test_refsrc_{uuid.uuid4().hex[:8]}@example.com"
-        rr = requests.post(f"{API}/auth/register",
-                           json={"name": "Ref Src", "email": referrer_email,
-                                 "password": "GoodPass123!"}, timeout=15)
-        assert rr.status_code == 200, rr.text
-        ref_uid = rr.json()["user_id"]
-        before = int(db.users.find_one({"email": referrer_email}).get("points") or 0)
-        email = f"test_refnew_{uuid.uuid4().hex[:8]}@example.com"
-        r = requests.post(f"{API}/auth/register",
-                          json={"name": "Ref New", "email": email, "password": "GoodPass123!",
-                                "referral_email": referrer_email}, timeout=15)
-        assert r.status_code == 200, r.text
-        uid = r.json()["user_id"]
-        oid = f"TEST_refflow_{uuid.uuid4().hex[:8]}"
-        db.orders.insert_one({"id": oid, "order_number": "SP-REFT", "user_id": uid,
-                              "email": email, "customer_name": "Ref New", "items": [],
-                              "subtotal": 0.0, "total": 0.0, "shipping_fee": 0.0,
-                              "status": "pending", "payment_method": "etransfer",
-                              "created_at": _iso()})
-        try:
-            hdr = {"Authorization": f"Bearer {GENERAL_TOKEN}"}
-            rv = requests.put(f"{API}/admin/orders/{oid}/status",
-                              json={"status": "verified"}, headers=hdr, timeout=15)
-            assert rv.status_code == 200, rv.text
-            newu = db.users.find_one({"user_id": uid})
-            assert newu["points"] == 100 and newu["referral_awarded"]
-            assert int(db.users.find_one({"email": referrer_email})["points"]) == before + 100
-            # Re-verify must NOT double-award
-            requests.put(f"{API}/admin/orders/{oid}/status", json={"status": "pending"}, headers=hdr, timeout=15)
-            requests.put(f"{API}/admin/orders/{oid}/status", json={"status": "verified"}, headers=hdr, timeout=15)
-            assert db.users.find_one({"user_id": uid})["points"] == 100
-            assert int(db.users.find_one({"email": referrer_email})["points"]) == before + 100
-            assert db.orders.find_one({"id": oid})["referral_awarded"]
-            # Cancelling the awarding order claws the bonus back from both parties
-            rc = requests.put(f"{API}/admin/orders/{oid}/status", json={"status": "cancelled"}, headers=hdr, timeout=15)
-            assert rc.status_code == 200, rc.text
-            cancelled_user = db.users.find_one({"user_id": uid})
-            assert cancelled_user["points"] == 0 and not cancelled_user["referral_awarded"]
-            assert int(db.users.find_one({"email": referrer_email})["points"]) == before
-            assert not db.orders.find_one({"id": oid})["referral_awarded"]
-        finally:
-            db.orders.delete_one({"id": oid})
-            db.users.delete_one({"user_id": uid})
-            db.user_sessions.delete_many({"user_id": uid})
-            db.users.delete_one({"user_id": ref_uid})
-            db.user_sessions.delete_many({"user_id": ref_uid})
+def _referral_cleanup(db: object, oid: str, uid: str, ref_uid: str) -> None:
+    db.orders.delete_one({"id": oid})
+    for u in (uid, ref_uid):
+        db.users.delete_one({"user_id": u})
+        db.user_sessions.delete_many({"user_id": u})
+
+
+def _register(email: str, name: str, referral_email: Optional[str] = None) -> str:
+    payload = {"name": name, "email": email, "password": "GoodPass123!"}
+    if referral_email:
+        payload["referral_email"] = referral_email
+    r = requests.post(f"{API}/auth/register", json=payload, timeout=15)
+    assert r.status_code == 200, r.text
+    return r.json()["user_id"]
+
+
+def _set_status(oid: str, status: str) -> requests.Response:
+    return requests.put(f"{API}/admin/orders/{oid}/status", json={"status": status},
+                        headers={"Authorization": f"Bearer {GENERAL_TOKEN}"}, timeout=15)
+
+
+@pytest.fixture(scope="class")
+def referral_flow(request, db: object) -> Iterator[dict]:
+    """Dedicated referrer + referred user + one pending order (the shared buyer's points move under xdist)."""
+    referrer_email = f"test_refsrc_{uuid.uuid4().hex[:8]}@example.com"
+    ref_uid = _register(referrer_email, "Ref Src")
+    email = f"test_refnew_{uuid.uuid4().hex[:8]}@example.com"
+    uid = _register(email, "Ref New", referrer_email)
+    oid = f"TEST_refflow_{uuid.uuid4().hex[:8]}"
+    db.orders.insert_one({"id": oid, "order_number": "SP-REFT", "user_id": uid,
+                          "email": email, "customer_name": "Ref New", "items": [],
+                          "subtotal": 0.0, "total": 0.0, "shipping_fee": 0.0,
+                          "status": "pending", "payment_method": "etransfer",
+                          "created_at": _iso()})
+    ctx = {"oid": oid, "uid": uid, "ref_uid": ref_uid, "referrer_email": referrer_email,
+           "before": int(db.users.find_one({"email": referrer_email}).get("points") or 0)}
+    request.cls.ctx = ctx
+    yield ctx
+    _referral_cleanup(db, oid, uid, ref_uid)
+
+
+@pytest.mark.usefixtures("referral_flow")
+class TestReferralAwardLifecycle:
+    """Stages run in order: first verification awards both parties once; re-verify is idempotent; cancel claws back."""
+    ctx: dict
+
+    def _referrer_points(self, db: object) -> int:
+        return int(db.users.find_one({"email": self.ctx["referrer_email"]})["points"])
+
+    def test_01_first_verification_awards_100_to_both(self, db: object) -> None:
+        rv = _set_status(self.ctx["oid"], "verified")
+        assert rv.status_code == 200, rv.text
+        newu = db.users.find_one({"user_id": self.ctx["uid"]})
+        assert newu["points"] == 100 and newu["referral_awarded"]
+        assert self._referrer_points(db) == self.ctx["before"] + 100
+        assert db.orders.find_one({"id": self.ctx["oid"]})["referral_awarded"]
+
+    def test_02_reverify_does_not_double_award(self, db: object) -> None:
+        _set_status(self.ctx["oid"], "pending")
+        _set_status(self.ctx["oid"], "verified")
+        assert db.users.find_one({"user_id": self.ctx["uid"]})["points"] == 100
+        assert self._referrer_points(db) == self.ctx["before"] + 100
+
+    def test_03_cancel_claws_back_from_both(self, db: object) -> None:
+        rc = _set_status(self.ctx["oid"], "cancelled")
+        assert rc.status_code == 200, rc.text
+        cancelled_user = db.users.find_one({"user_id": self.ctx["uid"]})
+        assert cancelled_user["points"] == 0 and not cancelled_user["referral_awarded"]
+        assert self._referrer_points(db) == self.ctx["before"]
+        assert not db.orders.find_one({"id": self.ctx["oid"]})["referral_awarded"]
 
 
 # =====================================================================

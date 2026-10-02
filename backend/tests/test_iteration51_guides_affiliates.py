@@ -66,7 +66,7 @@ class TestScreensUnit:
                                         ("https://www.canada.ca/en", True), ("https://someblog.com/peptides", False),
                                         ("https://reddit.com/r/peptides", False), ("not a url", False)])
     def test_reputable_hosts(self, url: str, ok: bool) -> None:
-        assert self.reputable(url) is ok
+        assert self.reputable(url) == ok
 
     def test_source_screen_lists_bad_refs_only(self) -> None:
         bad = self.source(REFS + [{"n": 4, "title": "Blog", "url": "https://peptideblog.net/x"}])
@@ -185,7 +185,7 @@ class TestGuidesAdmin:
         body = {k: g[k] for k in ("quick_answer", "what_it_is", "mechanism", "evidence", "research_areas", "faqs", "glossary", "references")}
         body["evidence"] = "Participants received 10 mg daily in that trial [1]."
         r = requests.put(f"{API}/admin/guides/{g['id']}", headers=H_ADMIN, json=body)
-        assert r.status_code == 200 and r.json()["edited"] is True and r.json()["dosing_flags"]
+        assert r.status_code == 200 and r.json()["edited"] and r.json()["dosing_flags"]
         body["evidence"] = CLEAN_TEXT
         r = requests.put(f"{API}/admin/guides/{g['id']}", headers=H_ADMIN, json=body)
         assert r.json()["dosing_flags"] == [] and r.json()["source_flags"] == []
@@ -197,7 +197,7 @@ class TestGuidesAdmin:
     def test_delete(self) -> None:
         g = _guide_doc("ZZ Delete Me")
         db.guides.insert_one(dict(g))
-        assert requests.delete(f"{API}/admin/guides/{g['id']}", headers=H_ADMIN).json()["deleted"] is True
+        assert requests.delete(f"{API}/admin/guides/{g['id']}", headers=H_ADMIN).json()["deleted"]
         assert db.guides.find_one({"id": g["id"]}) is None
         assert requests.delete(f"{API}/admin/guides/{g['id']}", headers=H_ADMIN).status_code == 404
 
@@ -279,13 +279,22 @@ class TestAffiliatePayouts:
         log = requests.get(f"{API}/admin/coupons/{self.env['coupon']['id']}/payouts", headers=H_ADMIN).json()["payouts"]
         assert len(log) == 2 and {p["method"] for p in log} == {"points", "cash"} and all("points_credited" in p for p in log)
 
-    def test_08_customer_dashboard(self) -> None:
+    def test_08_customer_dashboard_requires_auth(self) -> None:
         assert requests.get(f"{API}/affiliates/my").status_code == 401
+
+    def test_08_customer_dashboard_numbers(self) -> None:
+        d = requests.get(f"{API}/affiliates/my", headers=H_BUYER).json()
+        assert "redeem_rate" in d
+        a = next(x for x in d["affiliates"] if x["code"] == self.env["code"])
+        assert (a["paid_orders"], a["revenue"], a["commission_earned"]) == (1, 100.0, 10.0)
+        assert (a["commission_settled"], a["commission_outstanding"]) == (10.0, 0)
+
+    def test_08_customer_dashboard_payout_history(self) -> None:
         d = requests.get(f"{API}/affiliates/my", headers=H_BUYER).json()
         a = next(x for x in d["affiliates"] if x["code"] == self.env["code"])
-        assert a["paid_orders"] == 1 and a["revenue"] == 100.0 and a["commission_earned"] == 10.0
-        assert a["commission_settled"] == 10.0 and a["commission_outstanding"] == 0 and len(a["payouts"]) == 2
-        assert "redeem_rate" in d
+        assert len(a["payouts"]) == 2 and {p["method"] for p in a["payouts"]} == {"points", "cash"}
+
+    def test_08_customer_dashboard_empty_for_unlinked_account(self) -> None:
         assert requests.get(f"{API}/affiliates/my", headers=H_ADMIN).json()["affiliates"] == []
 
     def test_09_unlink(self) -> None:
