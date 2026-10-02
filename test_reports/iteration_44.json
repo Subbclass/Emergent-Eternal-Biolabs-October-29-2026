@@ -1,0 +1,28 @@
+{
+  "summary": "Iteration 44: Frontend-only QA of Phase 1 — (A) Peptide Research Guides and (B) Affiliate accounts & point payouts. All critical user journeys passed end-to-end: public /research guides section + guide-card-bpc-157 → /guides/bpc-157 with all 12 data-testid blocks (breadcrumb, title, meta, quick-answer, shop-box with 3 shop links, research-areas, FAQ accordion expands, glossary, references with 15 ref links, RUO notice, desktop TOC, plain-HTML link), citation marker guide-cite-1 href=#ref-1, <title> contains 'BPC-157 Research Guide', JSON-LD contains both Article + FAQPage, no horizontal overflow at 390px (scrollWidth==innerWidth==390), shop box present on mobile, /guides/does-not-exist shows guide-not-found. Product page /product/<bpc-157-id> shows product-guide-link → /guides/bpc-157; /product/<tb-500-id> correctly does NOT render product-guide-link. Admin → Guides: tab, stat cards (1 published / 0 draft / 27 missing), missing chips, filter pills, guide-row-bpc-157, Generate missing (27) button present but NOT clicked. Unpublish → row DRAFT, admin-guides-badge appears, /research no longer lists guide; re-publish → PUBLISHED. Edit QA append ' (edited)' → toast 'Guide saved — no flags remaining', row shows 'EDITED', public QA contains '(edited)'; restored QA. Edit evidence to flagged string → warning toast 'Saved — 1 flag(s) still need attention', guide-flags-toggle-bpc-157 appears + expands showing passage; restored evidence → toast 'Guide saved — no flags remaining'. Admin → Coupons: created QATEST-AFF (percent 5% off, affiliate, 10% commission cash), affiliate-card-QATEST-AFF appears; link-account dialog found buyer.tester@example.com, chip updated, name became 'Buyer Tester'. Settle disabled at $0 outstanding. Inserted MongoDB order qa-aff-order (sub=100, coupon QATEST-AFF) → refresh → OWED $10.00. Settle in points (amount 4) → preview '400 reward points will be credited' → confirm → toast '400 reward points credited to buyer.tester@example.com', outstanding $6.00, buyer points 500→900 in DB. Settle in cash (default $6.00) → toast '$6.00 recorded as paid in dollars', outstanding $0.00, Mark Settled disabled. Payout log toggle shows 2 entries ($6.00 PAID IN DOLLARS and $4.00 REWARD POINTS · 400 PTS CREDITED). Buyer /my-orders: affiliate-earnings panel + affiliate-earnings-QATEST-AFF card with copy link, lifetime $10.00 / settled $10.00 / outstanding $0.00, payout history with 2 rows, rewards banner shows 900 pts. Admin.tester /my-orders correctly does NOT render affiliate-earnings (no linked code). CLEANUP: coupon QATEST-AFF deleted via UI, qa-aff-order removed, 2 affiliate_payouts removed, buyer points reset to 500. BPC-157 guide left published, QA restored to original, flags cleared (dosing_flags=[], source_flags=[]).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration51_guides_affiliates.py"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "GuidePage/GuideBits data-testid coverage is excellent (every required testid resolved on first try).",
+    "Settle dialog correctly defaults method to 'points' when account linked, computes 400-pts preview via rewards_redeem_rate (100 pts = $1), disables Mark Settled at $0 outstanding, and defaults amount to full outstanding on reopen.",
+    "AffiliateEarnings on /my-orders is correctly scoped to accounts with a linked affiliate code — admin.tester (no link) renders no affiliate-earnings block.",
+    "Admin guides badge (admin-guides-badge) refreshes on action without needing manual reload; onChanged callback working.",
+    "Minor: the review-request spec referenced product URL '/products/:id' but the app route is '/product/:id' (singular). Not a bug (shop links use the correct singular path), but worth noting so future scripts use the correct form.",
+    "Minor: TB-500 product (and other no-guide products) correctly omit product-guide-link — good."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a (frontend-only run)", "frontend": "100% (all required flows passed)"},
+  "test_credentials": "admin_test_session_token_001 (admin.tester), buyer_test_session_token_001 (buyer.tester, 500 pts)",
+  "seed_data_creation": "Transient only: created+deleted coupon QATEST-AFF via UI; inserted+removed order qa-aff-order and 2 affiliate_payouts via Mongo; buyer points temporarily 500→900→500 (final state restored). BPC-157 guide left PUBLISHED with original quick_answer and empty flags.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Phase 1 Guides + Affiliate payouts fully verified end-to-end from UI; backend already covered by test_iteration51_guides_affiliates.py (47 tests). All test data cleaned up. If re-running the affiliate flow, note: product detail route is /product/:id (singular), coupon-form-type values are 'percent'|'fixed' (select_option 'percent'), coupon-form-commission-type values are 'percent'|'fixed' (default 'percent'='% of attributed sales (cash)'). Settle dialog method defaults to 'points' only when the coupon has a linked_user_id. The admin guides badge updates immediately via onChanged (no need to wait 30s)."
+}
