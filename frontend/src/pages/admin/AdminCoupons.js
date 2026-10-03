@@ -565,8 +565,8 @@ export const AdminCoupons = () => {
         </div>
       )}
 
-      {settling && <AffiliateSettleDialog coupon={settling} onClose={() => setSettling(null)} onDone={() => afterAffiliateChange(settling)} />}
-      {linking && <AffiliateLinkDialog coupon={linking} onClose={() => setLinking(null)} onDone={() => afterAffiliateChange(linking)} />}
+      {settling && <AffiliateSettleDialog key={settling.id} coupon={settling} onClose={() => setSettling(null)} onDone={() => afterAffiliateChange(settling)} />}
+      {linking && <AffiliateLinkDialog key={linking.id} coupon={linking} onClose={() => setLinking(null)} onDone={() => afterAffiliateChange(linking)} />}
     </div>
   );
 };

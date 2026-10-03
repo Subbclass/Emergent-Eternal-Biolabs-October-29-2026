@@ -81,7 +81,10 @@ export function GuideEditDialog({ guide, onClose, onSaved }) {
       const payload = { ...form, references: form.references.map((r) => ({ ...r, n: parseInt(r.n, 10) || 0 })) };
       const { data } = await api.put(`/admin/guides/${guide.id}`, payload);
       const flags = (data.dosing_flags?.length || 0) + (data.source_flags?.length || 0);
-      toast[flags ? "warning" : "success"](flags ? `Saved — ${flags} flag(s) still need attention` : "Guide saved — no flags remaining");
+      const demoted = guide.status === "published" && data.status === "draft";
+      toast[flags ? "warning" : "success"](flags
+        ? `Saved — ${flags} flag(s) still need attention${demoted ? "; guide moved to draft until you republish" : ""}`
+        : "Guide saved — no flags remaining");
       onSaved();
     } catch (e) {
       toast.error(e.response?.data?.detail || "Failed to save guide");

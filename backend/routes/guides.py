@@ -397,9 +397,19 @@ async def get_guide(slug: str) -> dict:
     return {**g, "products": await _variants_for(g["peptide"]), "attribution": RESEARCH_DESK, "notice": RUO_NOTICE}
 
 
+_HOST_RE = re.compile(r"^[a-z0-9.-]+(?::\d+)?$")
+
+
 def _base_from(request: Request) -> str:
-    host = request.headers.get("x-forwarded-host") or request.headers.get("host", "")
-    return "https://eternalbiolabs.ca" if host.endswith("eternalbiolabs.ca") else f"https://{host}"
+    host = (request.headers.get("x-forwarded-host") or request.headers.get("host", "")).lower()
+    if host.endswith("eternalbiolabs.ca"):
+        return "https://eternalbiolabs.ca"
+    return f"https://{host}" if _HOST_RE.match(host) else "https://eternalbiolabs.ca"
+
+
+def _json_ld(data: dict) -> str:
+    """JSON for a <script> context — escape characters that could close the element."""
+    return json.dumps(data).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
 
 def _cite_links(text: str) -> str:
@@ -451,8 +461,10 @@ HTML_CSS = (
 
 def _page_shell(*, title: str, description: str, canonical: str, json_ld: dict, body: str, base: str,
                 interactive_url: Optional[str] = None) -> str:
-    alt = f"<link rel='alternate' type='text/html' href='{interactive_url}' title='Interactive version'>" if interactive_url else ""
-    open_btn = f"<a class='btn' href='{interactive_url}'>Open interactive version</a>" if interactive_url else ""
+    canonical, base = html.escape(canonical, quote=True), html.escape(base, quote=True)
+    interactive = html.escape(interactive_url, quote=True) if interactive_url else ""
+    alt = f"<link rel='alternate' type='text/html' href='{interactive}' title='Interactive version'>" if interactive else ""
+    open_btn = f"<a class='btn' href='{interactive}'>Open interactive version</a>" if interactive else ""
     return f"""<!DOCTYPE html><html lang="en-CA"><head><meta charset="utf-8">
 <title>{html.escape(title)}</title>
 <meta name="description" content="{html.escape(description[:300])}">
@@ -460,7 +472,7 @@ def _page_shell(*, title: str, description: str, canonical: str, json_ld: dict, 
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Michroma&family=Outfit:wght@400;500;600&display=swap">
 <meta property="og:site_name" content="Eternal Biolabs"><meta property="og:title" content="{html.escape(title)}"><meta property="og:description" content="{html.escape(description[:300])}"><meta property="og:url" content="{canonical}">
-<script type="application/ld+json">{json.dumps(json_ld)}</script>
+<script type="application/ld+json">{_json_ld(json_ld)}</script>
 <style>{HTML_CSS}</style></head><body><div class="wrap">
 <header class="site"><a class="brand" href="{base}/">Eternal Biolabs<small>Research Desk</small></a><nav>{open_btn} <a class="btn solid" href="{base}/">Shop</a></nav></header>
 {body}
@@ -528,8 +540,9 @@ def _bulletin_json_ld(posts: list[dict], base: str) -> dict:
 
 
 def _bulletin_card(p: dict, base: str) -> str:
-    src = f" <a href='{html.escape(p['source_url'])}' rel='noopener'>Read the study</a>" if p.get("source_url") else ""
-    shop = f" · <a href='{base}/product/{p['shop_product_id']}'>Shop {html.escape(p['shop_product_name'])}</a>" if p.get("shop_product_id") else ""
+    url = p.get("source_url") or ""
+    src = f" <a href='{html.escape(url)}' rel='noopener'>Read the study</a>" if url.startswith(("http://", "https://")) else ""
+    shop = f" · <a href='{base}/product/{html.escape(str(p['shop_product_id']))}'>Shop {html.escape(p['shop_product_name'])}</a>" if p.get("shop_product_id") else ""
     tag = f"<span class='tag'>{html.escape(p['peptide'])}</span>" if p.get("peptide") else ""
     meta = f"{html.escape(p.get('journal') or '')}{(' · ' + str(p['year'])) if p.get('year') else ''}"
     return (f"<article class='card' id='study-{html.escape(p['id'])}'>{tag}<span class='meta'>{meta}</span>"
@@ -665,18 +678,24 @@ async def _generation_targets(body: GuideGenerateIn) -> list[dict]:
     return [t for t in types if t["peptide"] in wanted]
 
 
+_gen_lock = asyncio.Lock()
+_gen_task: Optional[asyncio.Task] = None
+
+
 @router.post("/admin/guides/generate")
 async def admin_generate_guides(body: GuideGenerateIn, admin: User = Depends(require_admin)) -> dict:
+    global _gen_task
     if not os.environ.get("EMERGENT_LLM_KEY"):
         raise HTTPException(status_code=503, detail="AI generation is not configured")
-    if _gen_state["running"]:
-        raise HTTPException(status_code=409, detail="A generation run is already in progress")
-    targets = await _generation_targets(body)
-    if not targets:
-        raise HTTPException(status_code=400, detail="Nothing to generate — every peptide already has a guide")
-    _gen_state.update({"running": True, "total": len(targets), "done": 0, "current": "", "results": [],
-                       "started_at": datetime.now(timezone.utc).isoformat(), "finished_at": None})
-    asyncio.create_task(_run_generation(targets, body.force))
+    async with _gen_lock:  # check-then-claim is atomic across interleaving requests
+        if _gen_state["running"]:
+            raise HTTPException(status_code=409, detail="A generation run is already in progress")
+        targets = await _generation_targets(body)
+        if not targets:
+            raise HTTPException(status_code=400, detail="Nothing to generate — every peptide already has a guide")
+        _gen_state.update({"running": True, "total": len(targets), "done": 0, "current": "", "results": [],
+                           "started_at": datetime.now(timezone.utc).isoformat(), "finished_at": None})
+        _gen_task = asyncio.create_task(_run_generation(targets, body.force))
     await log_admin_action(admin, "Started guide generation", details=f"{len(targets)} peptide(s)" + (" (force)" if body.force else ""))
     return {"started": len(targets), "progress": _gen_state}
 
@@ -693,10 +712,14 @@ async def admin_update_guide(guide_id: str, body: GuideIn, admin: User = Depends
     g = await _get_guide_or_404(guide_id)
     content = normalize_guide_content(body.model_dump())
     now = datetime.now(timezone.utc).isoformat()
+    dosing, sources = dosing_screen(content), source_screen(content["references"])
     updates = {**content, "edited": True, "updated_at": now, "last_reviewed": now[:10],
-               "dosing_flags": dosing_screen(content), "source_flags": source_screen(content["references"])}
+               "dosing_flags": dosing, "source_flags": sources}
+    if (dosing or sources) and g.get("status") == "published":  # never leave flagged text live; admin can re-publish explicitly
+        updates["status"] = "draft"
     await db.guides.update_one({"id": guide_id}, {"$set": updates})
-    await log_admin_action(admin, "Edited research guide", g["peptide"])
+    await log_admin_action(admin, "Edited research guide", g["peptide"],
+                           "moved to draft (flags)" if updates.get("status") == "draft" else "")
     return {**g, **updates}
 
 

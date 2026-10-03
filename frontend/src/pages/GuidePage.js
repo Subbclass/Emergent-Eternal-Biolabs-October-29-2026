@@ -118,7 +118,7 @@ export default function GuidePage() {
             <SectionHeading id="areas">What it is being researched for</SectionHeading>
             <ol className="space-y-6" data-testid="guide-research-areas">
               {guide.research_areas.map((a, i) => (
-                <li key={a.title} className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-4">
+                <li key={`area-${i}`} className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-4">
                   <span className="font-display text-sm text-[#8C7B6B] pt-1">{String(i + 1).padStart(2, "0")}</span>
                   <div>
                     <h3 className="text-base font-semibold text-[#1A1A1A]">{a.title}</h3>
@@ -143,7 +143,7 @@ export default function GuidePage() {
             <SectionHeading id="faq">Frequently asked questions</SectionHeading>
             <Accordion type="single" collapsible className="border border-[#DDD7CF] rounded-lg bg-white px-5" data-testid="guide-faq">
               {guide.faqs.map((f, i) => (
-                <AccordionItem key={f.q} value={`faq-${i}`} className="border-[#EFEBE6]">
+                <AccordionItem key={`faq-${i}`} value={`faq-${i}`} className="border-[#EFEBE6]">
                   <AccordionTrigger className="text-left text-sm font-semibold text-[#1A1A1A] hover:no-underline py-4" data-testid={`guide-faq-trigger-${i}`}>{f.q}</AccordionTrigger>
                   <AccordionContent className="text-sm leading-relaxed text-[#3D3833] pb-5"><Cited text={f.a} /></AccordionContent>
                 </AccordionItem>
@@ -155,8 +155,8 @@ export default function GuidePage() {
             <section className="mt-14">
               <SectionHeading id="glossary">Glossary</SectionHeading>
               <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4" data-testid="guide-glossary">
-                {guide.glossary.map((t) => (
-                  <div key={t.term} className="border-t border-[#DDD7CF] pt-3">
+                {guide.glossary.map((t, i) => (
+                  <div key={`term-${i}`} className="border-t border-[#DDD7CF] pt-3">
                     <dt className="text-sm font-semibold text-[#1A1A1A]">{t.term}</dt>
                     <dd className="text-sm text-[#6E675F] mt-1 leading-relaxed">{t.definition}</dd>
                   </div>
@@ -168,8 +168,8 @@ export default function GuidePage() {
           <section className="mt-14">
             <SectionHeading id="references">References</SectionHeading>
             <ol className="space-y-3" data-testid="guide-references">
-              {guide.references.map((r) => (
-                <li key={r.n} id={`ref-${r.n}`} className="grid grid-cols-[2rem_minmax(0,1fr)] gap-2 text-sm scroll-mt-28">
+              {guide.references.map((r, i) => (
+                <li key={`ref-${i}-${r.n}`} id={`ref-${r.n}`} className="grid grid-cols-[2rem_minmax(0,1fr)] gap-2 text-sm scroll-mt-28">
                   <span className="text-[#8C7B6B] font-semibold">[{r.n}]</span>
                   <span className="min-w-0">
                     <a href={r.url} target="_blank" rel="noopener noreferrer" className="text-[#1A1A1A] underline underline-offset-2 decoration-[#DDD7CF] hover:decoration-[#8C7B6B] break-words inline-flex items-start gap-1" data-testid={`guide-ref-link-${r.n}`}>

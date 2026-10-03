@@ -3,6 +3,7 @@ import uuid
 import secrets
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Request, Response, Depends
+from pymongo.errors import DuplicateKeyError
 
 from core import db
 from deps import get_current_user, require_admin, require_super_admin, log_admin_action, rewards_config
@@ -403,6 +404,7 @@ def _payout_amount(body: AffiliatePayoutIn, outstanding, unit: str):
 
 
 async def _credit_payout_points(coupon: dict, amount, unit: str) -> int:
+    """Validate + compute the reward points for a payout (crediting happens after the payout row is secured)."""
     if not coupon.get("affiliate_user_id"):
         raise HTTPException(status_code=400, detail="Link a customer account to this affiliate before paying out in reward points")
     if unit == "points":
@@ -412,8 +414,16 @@ async def _credit_payout_points(coupon: dict, amount, unit: str) -> int:
         points = int(round(amount * redeem_rate))
     if points <= 0:
         raise HTTPException(status_code=400, detail="Amount is too small to convert into reward points")
-    await db.users.update_one({"user_id": coupon["affiliate_user_id"]}, {"$inc": {"points": points}})
     return points
+
+
+async def _record_payout(payout: dict) -> None:
+    """Insert guarded by the unique (coupon_id, seq) index: two concurrent settlements of the same balance → 409."""
+    try:
+        await db.affiliate_payouts.insert_one(payout)
+    except DuplicateKeyError:
+        raise HTTPException(status_code=409, detail="This balance was just settled by another request — refresh and try again")
+    payout.pop("_id", None)
 
 
 @router.post("/admin/coupons/{coupon_id}/payouts")
@@ -424,24 +434,28 @@ async def settle_affiliate_payout(coupon_id: str, body: AffiliatePayoutIn,
     if body.method not in ("cash", "points"):
         raise HTTPException(status_code=400, detail="Payout method must be 'cash' or 'points'")
     revenue = await _paid_revenue_for_code(coupon["code"])
-    fields = _commission_fields(coupon, revenue, (await _affiliate_payout_totals()).get(coupon_id, {}))
+    pt = (await _affiliate_payout_totals()).get(coupon_id, {})
+    fields = _commission_fields(coupon, revenue, pt)
     unit, outstanding = fields["commission_unit"], fields["commission_outstanding"]
     if outstanding <= 0:
         raise HTTPException(status_code=400, detail="Nothing outstanding to settle for this affiliate")
     amount = _payout_amount(body, outstanding, unit)
-    points_credited = await _credit_payout_points(coupon, amount, unit) if body.method == "points" else 0
-    payout = {"id": str(uuid.uuid4()), "coupon_id": coupon_id, "code": coupon["code"],
+    points = await _credit_payout_points(coupon, amount, unit) if body.method == "points" else 0
+    payout = {"id": str(uuid.uuid4()), "coupon_id": coupon_id, "seq": pt.get("count", 0), "code": coupon["code"],
               "affiliate_name": coupon.get("affiliate_name", ""), "user_id": coupon.get("affiliate_user_id"),
               "commission_type": coupon.get("commission_type", "percent"),
-              "amount": amount, "unit": unit, "method": body.method, "points_credited": points_credited,
+              "amount": amount, "unit": unit, "method": body.method, "points_credited": 0, "points_due": points,
               "note": body.note.strip()[:300], "revenue_at_payout": revenue,
               "created_at": datetime.now(timezone.utc).isoformat(), "paid_by": admin.email}
-    await db.affiliate_payouts.insert_one(payout)
-    payout.pop("_id", None)
-    desc = _fmt_commission(amount, unit) + (f" → {points_credited:,} reward points credited" if points_credited else " (paid in dollars)")
+    await _record_payout(payout)
+    if points:  # credit only once the payout row is secured, then mark it credited
+        await db.users.update_one({"user_id": coupon["affiliate_user_id"]}, {"$inc": {"points": points}})
+        await db.affiliate_payouts.update_one({"id": payout["id"]}, {"$set": {"points_credited": points}})
+        payout["points_credited"] = points
+    desc = _fmt_commission(amount, unit) + (f" → {points:,} reward points credited" if points else " (paid in dollars)")
     await log_admin_action(admin, "Settled affiliate payout", coupon["code"], desc)
     remaining = max(0, outstanding - amount) if unit == "points" else max(0.0, round(outstanding - amount, 2))
-    return {"payout": payout, "commission_outstanding": remaining, "points_credited": points_credited}
+    return {"payout": payout, "commission_outstanding": remaining, "points_credited": points}
 
 
 @router.get("/affiliates/my")

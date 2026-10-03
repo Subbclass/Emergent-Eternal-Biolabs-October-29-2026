@@ -41,11 +41,18 @@ async def startup() -> None:
         await db.page_views.create_index([("day", 1)])
         await db.page_views.create_index("session_id")
         await db.support_chats.create_index("session_id", unique=True)
+        await db.guides.create_index("peptide", unique=True)
+        await db.guides.create_index("slug", unique=True)
+        await db.affiliate_payouts.create_index([("coupon_id", 1), ("seq", 1)], unique=True,
+                                                partialFilterExpression={"seq": {"$exists": True}})
     except Exception as e:
         logger.error(f"Index creation failed: {e}")
-    asyncio.create_task(review_reminder_loop())
-    asyncio.create_task(bulletin_autogen_loop())
+    _background_tasks.add(asyncio.create_task(review_reminder_loop()))
+    _background_tasks.add(asyncio.create_task(bulletin_autogen_loop()))
     await seed_initial_data()
+
+
+_background_tasks: set = set()  # keep references so the loops are never garbage-collected mid-run
 
 
 @app.middleware("http")

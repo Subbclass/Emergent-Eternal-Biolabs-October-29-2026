@@ -130,7 +130,8 @@ class TestSelfCorrectionUnit:
 # ---------- API: guides ----------
 @pytest.fixture(scope="module")
 def seeded_guides() -> Iterator[dict]:
-    pub, draft = _guide_doc("ZZ Test Pub"), _guide_doc("ZZ Test Draft", status="draft")
+    tag = uuid.uuid4().hex[:6]  # unique per xdist worker — the module fixture runs once per worker process
+    pub, draft = _guide_doc(f"ZZ Test Pub {tag}"), _guide_doc(f"ZZ Test Draft {tag}", status="draft")
     db.guides.delete_many({"peptide": {"$in": [pub["peptide"], draft["peptide"]]}})
     db.guides.insert_many([dict(pub), dict(draft)])
     pub.pop("_id", None)
@@ -165,7 +166,7 @@ class TestGuidesPublic:
         assert r.status_code == 200 and "text/html" in r.headers["content-type"]
         body = r.text
         assert "application/ld+json" in body and "FAQPage" in body and "<link rel=\"canonical\"" in body
-        assert "ZZ Test Pub — Research Guide" in body and "laboratory research use only" in body.lower()
+        assert f"{seeded_guides['pub']['peptide']} — Research Guide" in body and "laboratory research use only" in body.lower()
         assert "Quick answer</p>" in body and "id='ref-1'" in body  # readable without JavaScript
 
     def test_store_faq_html_and_json(self) -> None:
@@ -206,10 +207,12 @@ class TestGuidesPublic:
         assert seeded_guides["draft"]["peptide"] not in r.text
 
     def test_for_product_lookup(self) -> None:
-        prod = db.products.find_one({"category": {"$ne": "Supplies"}}, {"_id": 0, "id": 1, "name": 1})
+        covered = db.guides.distinct("peptide")
+        prod = db.products.find_one({"category": {"$ne": "Supplies"}, "name": {"$nin": covered}}, {"_id": 0, "id": 1, "name": 1})
+        if not prod:
+            pytest.skip("every peptide already has a guide")
         g = _guide_doc(prod["name"])
         g["slug"] = "zz-tmp-" + g["slug"]
-        db.guides.delete_many({"peptide": prod["name"]})
         db.guides.insert_one(g)
         try:
             r = requests.get(f"{API}/guides/for-product/{prod['id']}")
@@ -255,6 +258,50 @@ class TestGuidesAdmin:
         r = requests.put(f"{API}/admin/guides/{g['id']}", headers=H_ADMIN, json=body)
         assert r.json()["dosing_flags"] == [] and r.json()["source_flags"] == []
 
+    def test_edit_that_introduces_flags_moves_published_guide_to_draft(self) -> None:
+        g = _guide_doc("ZZ Demote Me")
+        db.guides.insert_one(dict(g))
+        try:
+            body = {k: g[k] for k in ("quick_answer", "what_it_is", "mechanism", "evidence", "research_areas", "faqs", "glossary", "references")}
+            body["mechanism"] = "It is injected subcutaneously in most studies [1]."
+            r = requests.put(f"{API}/admin/guides/{g['id']}", headers=H_ADMIN, json=body)
+            assert r.status_code == 200 and r.json()["status"] == "draft" and r.json()["dosing_flags"]
+            assert requests.get(f"{API}/guides/{g['slug']}").status_code == 404  # no longer live
+            assert requests.post(f"{API}/admin/guides/{g['id']}/publish", headers=H_ADMIN).json()["status"] == "published"  # explicit override
+        finally:
+            db.guides.delete_one({"id": g["id"]})
+
+    def test_plain_html_escapes_json_ld_and_markup(self) -> None:
+        g = _guide_doc("ZZ Escape Me")
+        g["references"][0]["title"] = "Trial </script><img src=x onerror=alert(1)> & more"
+        g["quick_answer"] = "Answer with <b>markup</b> & ampersand."
+        db.guides.insert_one(dict(g))
+        try:
+            body = requests.get(f"{API}/g/{g['slug']}").text
+            assert "</script><img" not in body and "<img src=x" not in body
+            assert "\\u003c/script\\u003e" in body  # escaped inside JSON-LD
+            assert "&lt;b&gt;markup&lt;/b&gt; &amp; ampersand" in body
+        finally:
+            db.guides.delete_one({"id": g["id"]})
+
+    def test_plain_html_ignores_hostile_forwarded_host(self, seeded_guides: dict) -> None:
+        slug = seeded_guides["pub"]["slug"]
+        try:  # the ingress rewrites X-Forwarded-Host, so exercise the backend directly
+            r = requests.get(f"http://localhost:8001/api/g/{slug}", headers={"X-Forwarded-Host": 'evil.com"><script>alert(1)</script>'}, timeout=10)
+        except requests.ConnectionError:
+            pytest.skip("backend not reachable on localhost:8001")
+        assert "alert(1)" not in r.text and 'href="https://eternalbiolabs.ca/api/g/' in r.text
+
+    def test_unique_indexes_block_duplicate_guides(self) -> None:
+        g = _guide_doc("ZZ Unique Me")
+        db.guides.insert_one(dict(g))
+        try:
+            dup = _guide_doc("ZZ Unique Me")
+            with pytest.raises(pymongo.errors.DuplicateKeyError):
+                db.guides.insert_one(dict(dup))
+        finally:
+            db.guides.delete_many({"peptide": "ZZ Unique Me"})
+
     def test_generate_validation(self) -> None:
         r = requests.post(f"{API}/admin/guides/generate", headers=H_ADMIN, json={"peptides": ["Not A Real Peptide"]})
         assert r.status_code == 400
@@ -284,21 +331,42 @@ def _seed_order(code: str, total: float, status: str) -> str:
     return oid
 
 
+def _temp_customer() -> dict:
+    """Throwaway customer + session so parallel xdist workers never share a points balance."""
+    uid = f"it51-user-{uuid.uuid4().hex[:8]}"
+    token = f"it51_session_{uuid.uuid4().hex}"
+    now = datetime.now(timezone.utc)
+    db.users.insert_one({"user_id": uid, "email": f"{uid}@example.com", "name": "Temp Affiliate", "picture": None, "is_admin": False,
+                         "is_super_admin": False, "is_general_admin": False, "is_blocked": False, "points": 0, "created_at": now.isoformat()})
+    db.user_sessions.insert_one({"session_token": token, "user_id": uid, "is_test": True, "created_at": now.isoformat(),
+                                 "expires_at": datetime.fromtimestamp(now.timestamp() + 3600, tz=timezone.utc).isoformat()})
+    return {"user_id": uid, "email": f"{uid}@example.com", "headers": {"Authorization": f"Bearer {token}"}}
+
+
+def _drop_temp_customer(c: dict) -> None:
+    db.users.delete_one({"user_id": c["user_id"]})
+    db.user_sessions.delete_many({"user_id": c["user_id"]})
+
+
+def _points(uid: str) -> int:
+    return db.users.find_one({"user_id": uid})["points"]
+
+
 @pytest.fixture(scope="class")
 def affiliate_env(request) -> Iterator[dict]:
-    before = db.users.find_one({"user_id": BUYER_ID})["points"]
+    cust = _temp_customer()
     code = "IT51" + uuid.uuid4().hex[:4].upper()
     r = requests.post(f"{API}/admin/coupons", headers=H_ADMIN, json={"code": code, "discount_type": "percent", "discount_value": 5,
                                                                      "is_affiliate": True, "affiliate_name": "", "commission_type": "percent", "commission_value": 10})
     assert r.status_code == 200, r.text
-    env = {"coupon": r.json(), "code": code, "before": before,
+    env = {"coupon": r.json(), "code": code, "cust": cust,
            "orders": [_seed_order(code, 100.0, "verified"), _seed_order(code, 999.0, "pending")]}
     request.cls.env = env
     yield env
     requests.delete(f"{API}/admin/coupons/{env['coupon']['id']}", headers=H_ADMIN)
     db.affiliate_payouts.delete_many({"coupon_id": env["coupon"]["id"]})
     db.orders.delete_many({"id": {"$in": env["orders"]}})
-    db.users.update_one({"user_id": BUYER_ID}, {"$set": {"points": before}})
+    _drop_temp_customer(cust)
 
 
 def _row(cid: str) -> dict:
@@ -314,12 +382,12 @@ class TestAffiliatePayouts:
         assert r.status_code == 400 and "Link a customer" in r.text
 
     def test_02_link_account(self) -> None:
-        cid = self.env["coupon"]["id"]
+        cid, cust = self.env["coupon"]["id"], self.env["cust"]
         assert requests.put(f"{API}/admin/coupons/{cid}/affiliate-account", headers=H_ADMIN, json={"user_id": "nope"}).status_code == 404
-        r = requests.put(f"{API}/admin/coupons/{cid}/affiliate-account", headers=H_ADMIN, json={"user_id": BUYER_ID})
+        r = requests.put(f"{API}/admin/coupons/{cid}/affiliate-account", headers=H_ADMIN, json={"user_id": cust["user_id"]})
         assert r.status_code == 200
-        assert r.json()["affiliate_user_id"] == BUYER_ID and r.json()["affiliate_user_email"] == "buyer.tester@example.com"
-        assert r.json()["affiliate_name"] == "Buyer Tester"  # blank name backfilled from the account
+        assert r.json()["affiliate_user_id"] == cust["user_id"] and r.json()["affiliate_user_email"] == cust["email"]
+        assert r.json()["affiliate_name"] == "Temp Affiliate"  # blank name backfilled from the account
 
     def test_03_outstanding_from_paid_orders_only(self) -> None:
         row = _row(self.env["coupon"]["id"])
@@ -337,14 +405,16 @@ class TestAffiliatePayouts:
         r = requests.post(f"{API}/admin/coupons/{self.env['coupon']['id']}/payouts", headers=H_ADMIN, json={"method": "points", "amount": 4, "note": "Q2"})
         assert r.status_code == 200
         assert r.json()["points_credited"] == round(4 * rate) and r.json()["commission_outstanding"] == 6.0
-        assert db.users.find_one({"user_id": BUYER_ID})["points"] == self.env["before"] + round(4 * rate)
+        assert r.json()["payout"]["seq"] == 0 and r.json()["payout"]["points_credited"] == round(4 * rate)
+        assert _points(self.env["cust"]["user_id"]) == round(4 * rate)
 
     def test_06_cash_payout_records_only(self) -> None:
-        pts_before = db.users.find_one({"user_id": BUYER_ID})["points"]
+        uid = self.env["cust"]["user_id"]
+        pts_before = _points(uid)
         r = requests.post(f"{API}/admin/coupons/{self.env['coupon']['id']}/payouts", headers=H_ADMIN, json={"method": "cash", "note": "e-transfer"})
         assert r.status_code == 200 and r.json()["payout"]["amount"] == 6.0 and r.json()["points_credited"] == 0
-        assert r.json()["commission_outstanding"] == 0
-        assert db.users.find_one({"user_id": BUYER_ID})["points"] == pts_before
+        assert r.json()["commission_outstanding"] == 0 and r.json()["payout"]["seq"] == 1
+        assert _points(uid) == pts_before
         r = requests.post(f"{API}/admin/coupons/{self.env['coupon']['id']}/payouts", headers=H_ADMIN, json={"method": "cash"})
         assert r.status_code == 400 and "Nothing outstanding" in r.text
 
@@ -356,14 +426,14 @@ class TestAffiliatePayouts:
         assert requests.get(f"{API}/affiliates/my").status_code == 401
 
     def test_08_customer_dashboard_numbers(self) -> None:
-        d = requests.get(f"{API}/affiliates/my", headers=H_BUYER).json()
+        d = requests.get(f"{API}/affiliates/my", headers=self.env["cust"]["headers"]).json()
         assert "redeem_rate" in d
         a = next(x for x in d["affiliates"] if x["code"] == self.env["code"])
         assert (a["paid_orders"], a["revenue"], a["commission_earned"]) == (1, 100.0, 10.0)
         assert (a["commission_settled"], a["commission_outstanding"]) == (10.0, 0)
 
     def test_08_customer_dashboard_payout_history(self) -> None:
-        d = requests.get(f"{API}/affiliates/my", headers=H_BUYER).json()
+        d = requests.get(f"{API}/affiliates/my", headers=self.env["cust"]["headers"]).json()
         a = next(x for x in d["affiliates"] if x["code"] == self.env["code"])
         assert len(a["payouts"]) == 2 and {p["method"] for p in a["payouts"]} == {"points", "cash"}
 
@@ -373,30 +443,57 @@ class TestAffiliatePayouts:
     def test_09_unlink(self) -> None:
         r = requests.put(f"{API}/admin/coupons/{self.env['coupon']['id']}/affiliate-account", headers=H_ADMIN, json={"user_id": None})
         assert r.status_code == 200 and r.json()["affiliate_user_id"] is None
-        codes = [x["code"] for x in requests.get(f"{API}/affiliates/my", headers=H_BUYER).json()["affiliates"]]
+        codes = [x["code"] for x in requests.get(f"{API}/affiliates/my", headers=self.env["cust"]["headers"]).json()["affiliates"]]
         assert self.env["code"] not in codes
+
+
+class TestConcurrentPayouts:
+    def test_parallel_settlements_never_over_credit(self) -> None:
+        from concurrent.futures import ThreadPoolExecutor
+        cust = _temp_customer()
+        code = "IT51C" + uuid.uuid4().hex[:3].upper()
+        r = requests.post(f"{API}/admin/coupons", headers=H_ADMIN, json={"code": code, "discount_type": "percent", "discount_value": 5, "is_affiliate": True,
+                                                                         "affiliate_name": "Race", "commission_type": "percent", "commission_value": 10})
+        cid = r.json()["id"]
+        oid = _seed_order(code, 100.0, "verified")
+        try:
+            requests.put(f"{API}/admin/coupons/{cid}/affiliate-account", headers=H_ADMIN, json={"user_id": cust["user_id"]})
+            rate = requests.get(f"{API}/settings").json()["rewards_redeem_rate"]
+            fire = lambda _: requests.post(f"{API}/admin/coupons/{cid}/payouts", headers=H_ADMIN, json={"method": "points"})  # noqa: E731
+            with ThreadPoolExecutor(max_workers=6) as ex:
+                results = list(ex.map(fire, range(6)))
+            codes = sorted(x.status_code for x in results)
+            assert codes.count(200) == 1 and all(c in (200, 400, 409) for c in codes), codes
+            assert _points(cust["user_id"]) == round(10 * rate)  # $10 credited exactly once
+            log = requests.get(f"{API}/admin/coupons/{cid}/payouts", headers=H_ADMIN).json()["payouts"]
+            assert len(log) == 1 and log[0]["seq"] == 0 and log[0]["points_credited"] == round(10 * rate)
+        finally:
+            requests.delete(f"{API}/admin/coupons/{cid}", headers=H_ADMIN)
+            db.affiliate_payouts.delete_many({"coupon_id": cid})
+            db.orders.delete_one({"id": oid})
+            _drop_temp_customer(cust)
 
 
 class TestPointsPerDollarAffiliate:
     def test_points_mode_settles_in_points(self) -> None:
-        before = db.users.find_one({"user_id": BUYER_ID})["points"]
+        cust = _temp_customer()
         code = "IT51P" + uuid.uuid4().hex[:3].upper()
         r = requests.post(f"{API}/admin/coupons", headers=H_ADMIN, json={"code": code, "discount_type": "fixed", "discount_value": 5, "is_affiliate": True,
                                                                          "affiliate_name": "Pts Partner", "commission_type": "points_per_dollar", "commission_value": 2})
         cid = r.json()["id"]
         oid = _seed_order(code, 50.0, "completed")
         try:
-            requests.put(f"{API}/admin/coupons/{cid}/affiliate-account", headers=H_ADMIN, json={"user_id": BUYER_ID})
+            requests.put(f"{API}/admin/coupons/{cid}/affiliate-account", headers=H_ADMIN, json={"user_id": cust["user_id"]})
             row = _row(cid)
             assert row["commission_unit"] == "points" and row["commission_outstanding"] == 100
             r = requests.post(f"{API}/admin/coupons/{cid}/payouts", headers=H_ADMIN, json={"method": "points", "amount": 100})
             assert r.status_code == 200 and r.json()["points_credited"] == 100
-            assert db.users.find_one({"user_id": BUYER_ID})["points"] == before + 100
+            assert _points(cust["user_id"]) == 100
         finally:
             requests.delete(f"{API}/admin/coupons/{cid}", headers=H_ADMIN)
             db.affiliate_payouts.delete_many({"coupon_id": cid})
             db.orders.delete_one({"id": oid})
-            db.users.update_one({"user_id": BUYER_ID}, {"$set": {"points": before}})
+            _drop_temp_customer(cust)
 
     def test_non_affiliate_coupon_rejected(self) -> None:
         r = requests.post(f"{API}/admin/coupons", headers=H_ADMIN, json={"code": "IT51PLAIN", "discount_type": "percent", "discount_value": 5})
