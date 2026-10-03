@@ -25,8 +25,11 @@ async def sitemap(request: Request):
                              ("/lab-results", "monthly", "0.6"), ("/calculator", "monthly", "0.5")):
         urls.append(f"<url><loc>{base}{path}</loc><changefreq>{freq}</changefreq><priority>{prio}</priority></url>")
     urls += [f"<url><loc>{base}/product/{p['id']}</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>" for p in products]
-    urls += [f"<url><loc>{base}/guides/{g['slug']}</loc><lastmod>{(g.get('updated_at') or '')[:10]}</lastmod>"
+    # Guides: the plain-HTML page is the canonical (readable by crawlers that do not execute JavaScript)
+    urls += [f"<url><loc>{base}/api/g/{g['slug']}</loc><lastmod>{(g.get('updated_at') or '')[:10]}</lastmod>"
              f"<changefreq>monthly</changefreq><priority>0.7</priority></url>" for g in guides]
+    urls += [f"<url><loc>{base}/api/g/bulletin</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>",
+             f"<url><loc>{base}/api/g/store-faq</loc><changefreq>monthly</changefreq><priority>0.4</priority></url>"]
     xml = ('<?xml version="1.0" encoding="UTF-8"?>'
            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(urls) + "</urlset>")
     return Response(content=xml, media_type="application/xml",

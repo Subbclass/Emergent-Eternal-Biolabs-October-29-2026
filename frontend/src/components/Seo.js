@@ -10,16 +10,17 @@ export const siteOrigin = () => {
   return `${protocol}//${host}`;
 };
 
-export const Seo = ({ title, description = DEFAULT_DESCRIPTION, path = "", image, noindex = false, jsonLd }) => {
+export const Seo = ({ title, description = DEFAULT_DESCRIPTION, path = "", image, noindex = false, jsonLd, canonical }) => {
   const origin = siteOrigin();
   const url = `${origin}${path}`;
+  const canonicalUrl = canonical || url;
   const absImage = image ? (image.startsWith("http") ? image : `${origin}${image}`) : `${origin}/eb-logo.png`;
   const fullTitle = title ? `${title} | ${SITE_NAME}` : `${SITE_NAME} | Research Peptides Canada — Lab Tested`;
   return (
     <Helmet>
       <title>{fullTitle}</title>
       <meta name="description" content={description} />
-      <link rel="canonical" href={url} />
+      <link rel="canonical" href={canonicalUrl} />
       {noindex && <meta name="robots" content="noindex, nofollow" />}
       <meta property="og:site_name" content={SITE_NAME} />
       <meta property="og:type" content="website" />

@@ -12,12 +12,13 @@ const TOC = [
 ];
 
 const buildJsonLd = (g, origin) => {
-  const url = `${origin}/guides/${g.slug}`;
+  const url = `${origin}/api/g/${g.slug}`;
+  const interactive = `${origin}/guides/${g.slug}`;
   return {
     "@context": "https://schema.org",
     "@graph": [
       {
-        "@type": "Article", "@id": `${url}#article`, headline: `${g.peptide} — Research Guide`, url,
+        "@type": "Article", "@id": `${url}#article`, headline: `${g.peptide} — Research Guide`, url, mainEntityOfPage: url, sameAs: interactive,
         description: g.quick_answer, inLanguage: "en-CA",
         author: { "@type": "Organization", name: g.attribution },
         publisher: { "@type": "Organization", name: "Eternal Biolabs", url: origin },
@@ -75,6 +76,7 @@ export default function GuidePage() {
         title={`${guide.peptide} Research Guide — What It Is, Research Areas & Evidence`}
         description={guide.quick_answer.slice(0, 300)}
         path={`/guides/${guide.slug}`}
+        canonical={`${siteOrigin()}/api/g/${guide.slug}`}
         jsonLd={buildJsonLd(guide, siteOrigin())}
       />
 

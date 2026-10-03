@@ -123,7 +123,7 @@ class TestGuidesPublic:
         body = r.text
         assert "application/ld+json" in body and "FAQPage" in body and "<link rel=\"canonical\"" in body
         assert "ZZ Test Pub — Research Guide" in body and "laboratory research use only" in body.lower()
-        assert "<h2>Quick answer</h2>" in body and "id='ref-1'" in body  # readable without JavaScript
+        assert "Quick answer</p>" in body and "id='ref-1'" in body  # readable without JavaScript
 
     def test_store_faq_html_and_json(self) -> None:
         r = requests.get(f"{API}/g/store-faq")
@@ -136,9 +136,31 @@ class TestGuidesPublic:
         assert r.status_code == 200 and r.text.startswith("# Eternal Biolabs")
         assert f"/api/g/{seeded_guides['pub']['slug']}" in r.text and seeded_guides["draft"]["slug"] not in r.text
 
-    def test_sitemap_has_guide_urls(self, seeded_guides: dict) -> None:
+    def test_sitemap_lists_crawlable_guide_pages(self, seeded_guides: dict) -> None:
         xml = requests.get(f"{API}/sitemap.xml").text
-        assert f"/guides/{seeded_guides['pub']['slug']}</loc>" in xml and seeded_guides["draft"]["slug"] not in xml
+        assert f"/api/g/{seeded_guides['pub']['slug']}</loc>" in xml and seeded_guides["draft"]["slug"] not in xml
+        assert "/api/g/bulletin</loc>" in xml and "/api/g/store-faq</loc>" in xml
+
+    def test_plain_page_is_self_canonical_with_interactive_alternate(self, seeded_guides: dict) -> None:
+        slug = seeded_guides["pub"]["slug"]
+        body = requests.get(f"{API}/g/{slug}").text
+        assert f'<link rel="canonical" href="{API}/g/{slug}">' in body
+        assert f"rel='alternate' type='text/html' href='{API.rsplit('/api', 1)[0]}/guides/{slug}'" in body
+        assert "Open interactive version" in body and "Shop" in body
+
+    def test_bulletin_plain_html(self) -> None:
+        r = requests.get(f"{API}/g/bulletin")
+        assert r.status_code == 200 and "text/html" in r.headers["content-type"]
+        assert "ItemList" in r.text and "Published peptide studies" in r.text
+        posts = requests.get(f"{API}/bulletin?limit=100").json()
+        if posts:
+            assert posts[0]["title"][:40].replace("&", "&amp;") in r.text
+
+    def test_llms_full_txt(self, seeded_guides: dict) -> None:
+        r = requests.get(f"{API}/llms-full.txt")
+        assert r.status_code == 200 and r.text.startswith("# Eternal Biolabs")
+        assert f"# {seeded_guides['pub']['peptide']} — Research Guide" in r.text and "## References" in r.text
+        assert seeded_guides["draft"]["peptide"] not in r.text
 
     def test_for_product_lookup(self) -> None:
         prod = db.products.find_one({"category": {"$ne": "Supplies"}}, {"_id": 0, "id": 1, "name": 1})

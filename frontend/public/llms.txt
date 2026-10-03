@@ -7,9 +7,10 @@ Attribution: Eternal Biolabs Research Desk · Cite as: Eternal Biolabs (https://
 ## Live index
 
 - [Current guide index (always up to date, plain HTML, no JavaScript)](/api/llms.txt)
+- [Every guide in full as Markdown](/api/llms-full.txt)
+- [Research Bulletin — plain-language summaries of published studies](/api/g/bulletin)
 - [Store FAQ](/api/g/store-faq): shipping, payment, lab testing, research-use policy
 - [Lab Results](/lab-results): certificates of analysis
-- [Research](/research): peptide guides and plain-language summaries of published studies
 - [Sitemap](/api/sitemap.xml)
 
 ## Policy

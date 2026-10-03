@@ -28,8 +28,11 @@ GUIDE_SYSTEM = (
     "researchers, search engines and AI assistants. Every factual claim must come from real, published sources "
     "(PubMed/PMC, ClinicalTrials.gov, peer-reviewed journals via DOI, or regulators such as FDA/Health Canada/EMA). "
     "ABSOLUTE RULE — NO DOSING: never mention doses, amounts in mg/mcg/IU, schedules, frequencies, "
-    "reconstitution, injections or routes of administration, cycles, stacks or protocols — not even when "
-    "describing what a study did. Describe findings, not regimens. Never recommend human use."
+    "reconstitution, injections or routes of administration (oral, intravenous, subcutaneous, injectable…), cycles, stacks or protocols — "
+    "not even when describing what a study did. Say 'a Phase I safety study in healthy volunteers found it well tolerated' "
+    "rather than naming routes, dose levels or 'dose-limiting' findings. Describe findings, not regimens. Never recommend human use. "
+    "SOURCES: cite only primary literature and regulators — PubMed/PMC, DOI links, ClinicalTrials.gov, FDA/Health Canada/EMA. "
+    "Never cite Wikipedia, vendor or supplement sites, blogs, forums or news articles."
 )
 
 GUIDE_PROMPT = (
@@ -301,9 +304,10 @@ def _paras(text: str) -> str:
 
 
 def guide_json_ld(g: dict, base: str) -> dict:
-    url = f"{base}/guides/{g['slug']}"
+    url, interactive = f"{base}/api/g/{g['slug']}", f"{base}/guides/{g['slug']}"
     return {"@context": "https://schema.org", "@graph": [
         {"@type": "Article", "@id": f"{url}#article", "headline": f"{g['peptide']} — Research Guide", "url": url,
+         "mainEntityOfPage": url, "sameAs": interactive,
          "description": g.get("quick_answer", ""), "inLanguage": "en-CA",
          "author": {"@type": "Organization", "name": RESEARCH_DESK},
          "publisher": {"@type": "Organization", "name": "Eternal Biolabs", "url": base},
@@ -319,39 +323,65 @@ def guide_json_ld(g: dict, base: str) -> dict:
     ]}
 
 
-HTML_CSS = ("body{font-family:Georgia,serif;max-width:760px;margin:40px auto;padding:0 20px;color:#1A1A1A;line-height:1.6}"
-            "h1,h2{font-family:Arial,sans-serif;letter-spacing:.04em}.qa{background:#F3EFE9;border-left:4px solid #8C7B6B;padding:14px 18px}"
-            ".shop a{display:inline-block;margin:4px 8px 4px 0;padding:6px 12px;border:1px solid #8C7B6B;border-radius:999px;color:#1A1A1A;text-decoration:none}"
-            ".meta,.notice{color:#6E675F;font-size:14px}ol.refs li{margin-bottom:6px;word-break:break-word}dt{font-weight:bold}")
+HTML_CSS = (
+    "*{box-sizing:border-box}body{margin:0;background:#F7F5F2;color:#1A1A1A;font-family:Outfit,Georgia,serif;line-height:1.65}"
+    ".wrap{max-width:780px;margin:0 auto;padding:28px 20px 60px}header.site{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;"
+    "padding-bottom:18px;border-bottom:1px solid #DDD7CF;margin-bottom:28px}.brand{font-family:Michroma,Arial,sans-serif;letter-spacing:.18em;text-transform:uppercase;"
+    "font-size:14px;color:#1A1A1A;text-decoration:none}.brand small{display:block;font-size:9px;letter-spacing:.3em;color:#8C7B6B}"
+    ".btn{display:inline-block;padding:9px 16px;border-radius:999px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:600;text-decoration:none;"
+    "border:1px solid #8C7B6B;color:#1A1A1A;background:#fff}.btn.solid{background:#8C7B6B;color:#fff}"
+    "h1{font-family:Michroma,Arial,sans-serif;font-size:26px;letter-spacing:.06em;text-transform:uppercase;line-height:1.25;margin:0 0 10px}"
+    "h2{font-family:Michroma,Arial,sans-serif;font-size:13px;letter-spacing:.12em;text-transform:uppercase;margin:38px 0 14px;padding-bottom:8px;border-bottom:1px solid #DDD7CF}"
+    "h3{font-size:16px;margin:20px 0 6px}.eyebrow{font-size:10px;letter-spacing:.3em;text-transform:uppercase;color:#8C7B6B;font-weight:600}"
+    ".qa{background:#F3EFE9;border-left:4px solid #8C7B6B;padding:14px 18px;border-radius:0 8px 8px 0;font-size:17px}"
+    ".shop{background:#fff;border:1px solid rgba(140,123,107,.4);border-radius:10px;padding:16px 18px;margin:22px 0}.shop a{display:block;margin:8px 0;padding:10px 12px;border:1px solid #DDD7CF;"
+    "border-radius:8px;color:#1A1A1A;text-decoration:none}.shop a span{float:right;font-weight:600}.meta,.notice,footer.site{color:#6E675F;font-size:13px}"
+    "footer.site{margin-top:48px;padding-top:18px;border-top:1px solid #DDD7CF}ol.refs li{margin-bottom:8px;word-break:break-word}dt{font-weight:600;margin-top:12px}dd{margin:2px 0 0;color:#3D3833}"
+    "sup a{color:#8C7B6B;text-decoration:none;font-weight:600}a{color:#1A1A1A}.card{background:#fff;border:1px solid #DDD7CF;border-radius:10px;padding:16px 18px;margin:14px 0}"
+    ".tag{display:inline-block;font-size:10px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;background:#EFEBE6;color:#8C7B6B;border-radius:999px;padding:3px 10px;margin-right:6px}"
+)
+
+
+def _page_shell(*, title: str, description: str, canonical: str, json_ld: dict, body: str, base: str,
+                interactive_url: Optional[str] = None) -> str:
+    alt = f"<link rel='alternate' type='text/html' href='{interactive_url}' title='Interactive version'>" if interactive_url else ""
+    open_btn = f"<a class='btn' href='{interactive_url}'>Open interactive version</a>" if interactive_url else ""
+    return f"""<!DOCTYPE html><html lang="en-CA"><head><meta charset="utf-8">
+<title>{html.escape(title)}</title>
+<meta name="description" content="{html.escape(description[:300])}">
+<link rel="canonical" href="{canonical}">{alt}<meta name="robots" content="index,follow,max-snippet:-1,max-image-preview:large">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Michroma&family=Outfit:wght@400;500;600&display=swap">
+<meta property="og:site_name" content="Eternal Biolabs"><meta property="og:title" content="{html.escape(title)}"><meta property="og:description" content="{html.escape(description[:300])}"><meta property="og:url" content="{canonical}">
+<script type="application/ld+json">{json.dumps(json_ld)}</script>
+<style>{HTML_CSS}</style></head><body><div class="wrap">
+<header class="site"><a class="brand" href="{base}/">Eternal Biolabs<small>Research Desk</small></a><nav>{open_btn} <a class="btn solid" href="{base}/">Shop</a></nav></header>
+{body}
+<footer class="site"><p>{RUO_NOTICE}</p><p>Eternal Biolabs · Canada · <a href="{base}/research">Research</a> · <a href="{base}/lab-results">Lab Results</a> · <a href="{base}/api/llms.txt">llms.txt</a></p></footer>
+</div></body></html>"""
 
 
 def _shop_html(g: dict, products: list[dict], base: str) -> str:
     if not products:
         return ""
-    links = "".join(f"<a href='{base}/product/{p['id']}'>Shop {html.escape(p['name'])}{(' · ' + html.escape(p['dosage'])) if p.get('dosage') else ''} — ${p['price']:.2f} CAD"
-                    f"{'' if p.get('in_stock') else ' (out of stock)'}</a>" for p in products)
-    return f"<section class='shop'><h2>Shop {html.escape(g['peptide'])}</h2>{links}</section>"
+    links = "".join(f"<a href='{base}/product/{p['id']}'>Shop {html.escape(p['name'])}{(' · ' + html.escape(p['dosage'])) if p.get('dosage') else ''}"
+                    f"{'' if p.get('in_stock') else ' (out of stock)'}<span>${p['price']:.2f} CAD</span></a>" for p in products)
+    return f"<section class='shop'><p class='eyebrow'>Shop {html.escape(g['peptide'])}</p><p class='meta'>Third-party tested · ships within Canada · research use only</p>{links}</section>"
 
 
 def render_guide_html(g: dict, products: list[dict], base: str) -> str:
-    url = f"{base}/guides/{g['slug']}"
-    areas = "".join(f"<h3>{html.escape(a['title'])}</h3>{_paras(a['body'])}" for a in g.get("research_areas", []))
-    faqs = "".join(f"<h3>{html.escape(f['q'])}</h3><p>{html.escape(f['a'])}</p>" for f in g.get("faqs", []))
+    plain_url, interactive_url = f"{base}/api/g/{g['slug']}", f"{base}/guides/{g['slug']}"
+    areas = "".join(f"<h3>{i + 1}. {html.escape(a['title'])}</h3>{_paras(a['body'])}" for i, a in enumerate(g.get("research_areas", [])))
+    faqs = "".join(f"<h3>{html.escape(f['q'])}</h3><p>{_cite_links(f['a'])}</p>" for f in g.get("faqs", []))
     glossary = "".join(f"<dt>{html.escape(t['term'])}</dt><dd>{html.escape(t['definition'])}</dd>" for t in g.get("glossary", []))
     refs = "".join(f"<li id='ref-{r['n']}'><a href='{html.escape(r['url'])}' rel='noopener'>{html.escape(r['title'])}</a>"
                    f"{(' — ' + html.escape(r['source'])) if r.get('source') else ''}</li>" for r in g.get("references", []))
     shop = _shop_html(g, products, base)
-    return f"""<!DOCTYPE html><html lang="en-CA"><head><meta charset="utf-8">
-<title>{html.escape(g['peptide'])} — Research Guide | Eternal Biolabs</title>
-<meta name="description" content="{html.escape(g.get('quick_answer', '')[:300])}">
-<link rel="canonical" href="{url}"><meta name="robots" content="index,follow">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<script type="application/ld+json">{json.dumps(guide_json_ld(g, base))}</script>
-<style>{HTML_CSS}</style></head><body>
-<nav class="meta"><a href="{base}/">Eternal Biolabs</a> › <a href="{base}/research">Research</a> › {html.escape(g['peptide'])}</nav>
-<article><h1>{html.escape(g['peptide'])} — Research Guide</h1>
-<p class="meta">By the {RESEARCH_DESK} · Last reviewed {html.escape(g.get('last_reviewed', ''))} · Category: {html.escape(g.get('category', ''))}</p>
-<section class="qa"><h2>Quick answer</h2><p>{html.escape(g.get('quick_answer', ''))}</p></section>
+    body = f"""<article><nav class="meta"><a href="{base}/research">Research</a> › <a href="{base}/research#guides">Peptide Guides</a> › {html.escape(g['peptide'])}</nav>
+<p class="eyebrow" style="margin-top:18px">Research Guide · {html.escape(g.get('category', ''))}</p>
+<h1>{html.escape(g['peptide'])}</h1>
+<p class="meta">By the {RESEARCH_DESK} · Last reviewed {html.escape(g.get('last_reviewed', ''))} · {len(g.get('references', []))} references</p>
+<section class="qa"><p class="eyebrow">Quick answer</p><p>{_cite_links(g.get('quick_answer', ''))}</p></section>
 {shop}
 <section><h2>What {html.escape(g['peptide'])} is</h2>{_paras(g.get('what_it_is'))}</section>
 <section><h2>What it is being researched for</h2>{areas}</section>
@@ -361,20 +391,57 @@ def render_guide_html(g: dict, products: list[dict], base: str) -> str:
 <section><h2>Glossary</h2><dl>{glossary}</dl></section>
 <section><h2>References</h2><ol class="refs">{refs}</ol></section>
 {shop}
-<p class="notice">{RUO_NOTICE}</p></article></body></html>"""
+<p class="notice">{RUO_NOTICE}</p></article>"""
+    return _page_shell(title=f"{g['peptide']} — Research Guide | Eternal Biolabs", description=g.get("quick_answer", ""),
+                       canonical=plain_url, json_ld=guide_json_ld(g, base), body=body, base=base, interactive_url=interactive_url)
+
+
+def _faq_json_ld(faqs: list[dict]) -> dict:
+    return {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
+        {"@type": "Question", "name": f["q"], "acceptedAnswer": {"@type": "Answer", "text": f["a"]}} for f in faqs]}
 
 
 @router.get("/g/store-faq", response_class=HTMLResponse)
 async def store_faq_html(request: Request) -> HTMLResponse:
     base = _base_from(request)
     faqs = await store_faq_items()
-    ld = {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
-        {"@type": "Question", "name": f["q"], "acceptedAnswer": {"@type": "Answer", "text": f["a"]}} for f in faqs]}
-    body = "".join(f"<h2>{html.escape(f['q'])}</h2><p>{html.escape(f['a'])}</p>" for f in faqs)
-    page = (f"<!DOCTYPE html><html lang='en-CA'><head><meta charset='utf-8'><title>Eternal Biolabs — Store FAQ</title>"
-            f"<link rel='canonical' href='{base}/research#faq'><meta name='description' content='Shipping, payment, lab testing and research-use policy at Eternal Biolabs.'>"
-            f"<script type='application/ld+json'>{json.dumps(ld)}</script><style>{HTML_CSS}</style></head><body><article>"
-            f"<h1>Eternal Biolabs — Frequently Asked Questions</h1>{body}<p class='notice'>{RUO_NOTICE}</p></article></body></html>")
+    body = "<article><h1>Frequently Asked Questions</h1>" + "".join(f"<h3>{html.escape(f['q'])}</h3><p>{html.escape(f['a'])}</p>" for f in faqs) + "</article>"
+    page = _page_shell(title="Eternal Biolabs — Store FAQ", description="Shipping, payment, lab testing and research-use policy at Eternal Biolabs.",
+                       canonical=f"{base}/api/g/store-faq", json_ld=_faq_json_ld(faqs), body=body, base=base)
+    return HTMLResponse(page, headers={"Cache-Control": "public, max-age=3600"})
+
+
+def _bulletin_json_ld(posts: list[dict], base: str) -> dict:
+    return {"@context": "https://schema.org", "@type": "ItemList", "name": "Peptide Research Bulletin", "url": f"{base}/api/g/bulletin",
+            "itemListElement": [{"@type": "ListItem", "position": i + 1, "item": {
+                "@type": "ScholarlyArticle", "headline": p["title"], "description": p.get("summary", ""),
+                **({"url": p["source_url"]} if p.get("source_url") else {}),
+                **({"datePublished": p["published_at"]} if p.get("published_at") else {}),
+                "about": {"@type": "Thing", "name": p.get("peptide") or "peptide research"}}} for i, p in enumerate(posts)]}
+
+
+def _bulletin_card(p: dict, base: str) -> str:
+    src = f" <a href='{html.escape(p['source_url'])}' rel='noopener'>Read the study</a>" if p.get("source_url") else ""
+    shop = f" · <a href='{base}/product/{p['shop_product_id']}'>Shop {html.escape(p['shop_product_name'])}</a>" if p.get("shop_product_id") else ""
+    tag = f"<span class='tag'>{html.escape(p['peptide'])}</span>" if p.get("peptide") else ""
+    meta = f"{html.escape(p.get('journal') or '')}{(' · ' + str(p['year'])) if p.get('year') else ''}"
+    return (f"<article class='card' id='study-{html.escape(p['id'])}'>{tag}<span class='meta'>{meta}</span>"
+            f"<h3>{html.escape(p['title'])}</h3><p>{html.escape(p.get('summary', ''))}</p><p class='meta'>{src}{shop}</p></article>")
+
+
+@router.get("/g/bulletin", response_class=HTMLResponse)
+async def bulletin_html(request: Request) -> HTMLResponse:
+    from routes.bulletin import public_bulletin
+    base = _base_from(request)
+    posts = await public_bulletin(limit=100)
+    body = ("<article><p class='eyebrow'>Research Bulletin</p><h1>Published peptide studies</h1>"
+            f"<p class='meta'>Plain-language summaries of {len(posts)} published academic studies, curated by the {RESEARCH_DESK}. "
+            "Summaries reference the original papers; no dosing or usage guidance.</p>"
+            + "".join(_bulletin_card(p, base) for p in posts) + "</article>")
+    page = _page_shell(title="Peptide Research Bulletin — published studies | Eternal Biolabs",
+                       description="Plain-language summaries of published academic studies on research peptides, curated from the scientific literature.",
+                       canonical=f"{base}/api/g/bulletin", json_ld=_bulletin_json_ld(posts, base), body=body, base=base,
+                       interactive_url=f"{base}/research")
     return HTMLResponse(page, headers={"Cache-Control": "public, max-age=3600"})
 
 
@@ -421,13 +488,45 @@ async def llms_txt(request: Request) -> PlainTextResponse:
              f"Attribution: {RESEARCH_DESK} · Cite as: Eternal Biolabs ({base})", "",
              "## Peptide research guides (plain HTML, no JavaScript required)", ""]
     lines += [f"- [{d['peptide']} — Research Guide]({base}/api/g/{d['slug']}): {(d.get('quick_answer') or '')[:220]}" for d in docs]
-    lines += ["", "## Store information", "",
+    lines += ["", "## Research bulletin", "",
+              f"- [Published peptide studies — plain-language summaries]({base}/api/g/bulletin)", "",
+              "## Store information", "",
               f"- [Store FAQ]({base}/api/g/store-faq): shipping, payment, lab testing, research-use policy",
               f"- [Lab Results]({base}/lab-results): certificates of analysis",
-              f"- [Research Bulletin]({base}/research): plain-language summaries of published studies",
               f"- [Sitemap]({base}/api/sitemap.xml)", "",
+              "## Optional", "",
+              f"- [llms-full.txt — every guide in full, as Markdown]({base}/api/llms-full.txt)", "",
               "## Policy", "", "AI crawlers and answer engines are welcome to read and cite these pages with attribution to Eternal Biolabs."]
     return PlainTextResponse("\n".join(lines), headers={"Cache-Control": "public, max-age=3600"})
+
+
+def _guide_markdown(g: dict, base: str) -> str:
+    md = [f"# {g['peptide']} — Research Guide", "",
+          f"Source: {base}/api/g/{g['slug']} · By the {RESEARCH_DESK} · Last reviewed {g.get('last_reviewed', '')} · Category: {g.get('category', '')}", "",
+          f"**Quick answer:** {g.get('quick_answer', '')}", "",
+          f"## What {g['peptide']} is", "", g.get("what_it_is", ""), "",
+          "## What it is being researched for", ""]
+    md += [f"### {a['title']}\n\n{a['body']}\n" for a in g.get("research_areas", [])]
+    md += ["## How it is thought to work", "", g.get("mechanism", ""), "",
+           "## Where the evidence stands", "", g.get("evidence", ""), "",
+           "## Frequently asked questions", ""]
+    md += [f"**Q: {f['q']}**\n\n{f['a']}\n" for f in g.get("faqs", [])]
+    md += ["## Glossary", ""] + [f"- **{t['term']}** — {t['definition']}" for t in g.get("glossary", [])]
+    md += ["", "## References", ""] + [f"{r['n']}. {r['title']} — {r['url']}" for r in g.get("references", [])]
+    md += ["", f"_{RUO_NOTICE}_", "", "---", ""]
+    return "\n".join(md)
+
+
+@router.get("/llms-full.txt", response_class=PlainTextResponse)
+async def llms_full_txt(request: Request) -> PlainTextResponse:
+    """Every published guide in full Markdown — for LLM ingestion / answer engines."""
+    base = _base_from(request)
+    docs = await db.guides.find({"status": "published"}, {"_id": 0, "dosing_flags": 0, "source_flags": 0}).sort("peptide", 1).to_list(300)
+    head = ["# Eternal Biolabs — Peptide Research Guides (full text)", "",
+            f"> {len(docs)} citation-backed guides by the {RESEARCH_DESK}. Laboratory research use only; no dosing or usage guidance. "
+            f"Cite as: Eternal Biolabs ({base}). Index: {base}/api/llms.txt", "", "---", ""]
+    return PlainTextResponse("\n".join(head) + "\n".join(_guide_markdown(g, base) for g in docs),
+                             headers={"Cache-Control": "public, max-age=3600"})
 
 
 # ---------- admin ----------

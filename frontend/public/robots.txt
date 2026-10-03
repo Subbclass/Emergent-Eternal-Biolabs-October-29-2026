@@ -7,7 +7,52 @@ Disallow: /my-orders
 Disallow: /order/
 Disallow: /login
 
-Sitemap: https://eternalbiolabs.ca/api/sitemap.xml
+# AI answer engines & assistants are explicitly welcome (research guides, bulletin, FAQ).
+# Plain-HTML pages (no JavaScript needed): /api/g/{slug}, /api/g/bulletin, /api/g/store-faq
+# Machine-readable index: /llms.txt and /api/llms.txt · full text: /api/llms-full.txt
+User-agent: GPTBot
+Allow: /
 
-# AI answer engines: machine-readable guide index at https://eternalbiolabs.ca/llms.txt and https://eternalbiolabs.ca/api/llms.txt
-# Plain-HTML research guides (no JavaScript required): https://eternalbiolabs.ca/api/g/{slug}
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Claude-SearchBot
+Allow: /
+
+User-agent: Claude-User
+Allow: /
+
+User-agent: anthropic-ai
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Perplexity-User
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: Applebot-Extended
+Allow: /
+
+User-agent: Amazonbot
+Allow: /
+
+User-agent: DuckAssistBot
+Allow: /
+
+User-agent: meta-externalagent
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+Sitemap: https://eternalbiolabs.ca/api/sitemap.xml
