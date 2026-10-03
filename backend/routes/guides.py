@@ -58,7 +58,8 @@ DOSING_PATTERNS = [
     r"\bdos(?:e|es|ed|ing|age|ages)\b",
     r"\breconstitut\w*",
     r"\binject\w*",
-    r"\bsubcutaneous\w*|\bintramuscular\w*|\bintravenous\w*|\bsubq\b",
+    r"\bsubcutaneous\w*|\bintramuscular\w*|\bintravenous\w*|\bsubq\b|\bintranasal\w*|\btransdermal\w*|\btopical\w*|\binhal\w*",
+    r"\boral(?:ly)?\s+(?:administ\w*|deliver\w*|formulat\w*|rout\w*|intake|bioavailab\w*)\b|\broutes? of administration\b",
     r"\b(?:once|twice|three times)\s+(?:daily|a day|per day|weekly|a week|per week)\b",
     r"\b\d+\s*(?:x|times)\s*(?:daily|per day|a day|per week|weekly)\b",
     r"\bcycl(?:e|es|ing)\b",
@@ -195,15 +196,120 @@ def _review_status(content: dict) -> tuple[str, list, list]:
     return ("published" if not dosing and not sources else "draft"), dosing, sources
 
 
+# ---------- self-correction pass (one automatic rewrite of flagged passages; the screen stays the final gate) ----------
+CORRECTION_SYSTEM = (
+    "You are a compliance editor for a research-peptide reference guide written for laboratory researchers. "
+    "You receive a JSON object: each key is a passage path, each value has 'text' and 'must_remove' — the exact words that "
+    "tripped the compliance screen. Rewrite each passage so it contains NONE of the must_remove terms (or variants of them) and "
+    "no other dosing, amounts (mg/mcg/IU), schedules, frequencies, routes/forms of administration (oral, intravenous, "
+    "subcutaneous, topical, nasal, injectable, ophthalmic solution…), reconstitution, injections, cycles, stacks, protocols or "
+    "'dose-limiting' language — not even when describing what a study did. Replace them with neutral wording about the study "
+    "and its findings (e.g. 'a Phase III trial in neurotrophic keratopathy patients', 'a Phase I study in healthy volunteers "
+    "found it well tolerated'). Keep the scientific meaning, tone and approximate length. Keep every citation marker such as [3] "
+    "exactly where it is. Do not add new claims, numbers or citations. Return ONLY a JSON object mapping each input key to its "
+    "rewritten text (a plain string)."
+)
+_LIST_SUBFIELDS = (("research_areas", ("title", "body")), ("faqs", ("q", "a")), ("glossary", ("term", "definition")))
+_PATH_RE = re.compile(r"^(\w+)(?:\[(\d+)\]\.(\w+))?$")
+
+
+def _flag_entry(text: str) -> Optional[dict]:
+    hits = sorted({m.group(0) for m in _DOSING_RE.finditer(text or "")}, key=str.lower)
+    return {"text": text, "must_remove": hits} if hits else None
+
+
+def _flagged_paths(content: dict) -> dict[str, dict]:
+    """Exact sub-fields that trip the dosing screen → {path: {text, must_remove}}."""
+    paths = {}
+    for k in ("quick_answer", "what_it_is", "mechanism", "evidence"):
+        if entry := _flag_entry(content.get(k) or ""):
+            paths[k] = entry
+    for list_key, subkeys in _LIST_SUBFIELDS:
+        for i, row in enumerate(content.get(list_key, [])):
+            for sk in subkeys:
+                if entry := _flag_entry(row.get(sk) or ""):
+                    paths[f"{list_key}[{i}].{sk}"] = entry
+    return paths
+
+
+def _apply_rewrites(content: dict, rewrites: dict) -> list[str]:
+    applied = []
+    list_subfields = dict(_LIST_SUBFIELDS)
+    for path, text in rewrites.items():
+        m = _PATH_RE.match(str(path))
+        if not m or not isinstance(text, str) or not text.strip():
+            continue
+        key, idx, sub = m.groups()
+        if idx is None and key in ("quick_answer", "what_it_is", "mechanism", "evidence"):
+            content[key] = text.strip()
+            applied.append(path)
+        elif idx is not None and sub in list_subfields.get(key, ()) and int(idx) < len(content.get(key, [])):
+            content[key][int(idx)][sub] = text.strip()
+            applied.append(path)
+    return applied
+
+
+def _strip_markers(content: dict, marker: re.Pattern) -> None:
+    for k in ("quick_answer", "what_it_is", "mechanism", "evidence"):
+        content[k] = marker.sub("", content.get(k, ""))
+    for list_key, subkeys in _LIST_SUBFIELDS:
+        for row in content.get(list_key, []):
+            row.update({sk: marker.sub("", row.get(sk, "")) for sk in subkeys})
+
+
+def _drop_flagged_sources(content: dict, source_flags: list[str]) -> list[int]:
+    """Remove unrecognised references and their [n] markers (only called when ≥3 reputable references remain)."""
+    bad_ns = sorted({int(m.group(1)) for s in source_flags if (m := re.match(r"\[(\d+)\]", s))})
+    if not bad_ns:
+        return []
+    content["references"] = [r for r in content["references"] if r.get("n") not in bad_ns]
+    _strip_markers(content, re.compile(r"\s?\[(?:%s)\]" % "|".join(map(str, bad_ns))))
+    return bad_ns
+
+
+async def _call_correction_llm(paths: dict[str, dict]) -> dict:
+    from emergentintegrations.llm.chat import LlmChat, UserMessage, TextDelta, StreamDone
+    chat = (LlmChat(api_key=os.environ["EMERGENT_LLM_KEY"], session_id=f"guide-fix-{uuid.uuid4().hex[:8]}",
+                    system_message=CORRECTION_SYSTEM).with_model("anthropic", "claude-sonnet-4-6"))
+    text = ""
+    async for ev in chat.stream_message(UserMessage(text=json.dumps(paths, ensure_ascii=False))):
+        if isinstance(ev, TextDelta):
+            text += ev.content
+        elif isinstance(ev, StreamDone):
+            break
+    return _extract_json_object(text)
+
+
+async def self_correct(content: dict, dosing: list[dict], sources: list[str]) -> tuple[dict, dict]:
+    log = {"at": datetime.now(timezone.utc).isoformat(), "rewritten_fields": [], "dropped_sources": [], "error": ""}
+    reputable = [r for r in content["references"] if _is_reputable(r.get("url", ""))]
+    if sources and len(reputable) >= 3:
+        log["dropped_sources"] = _drop_flagged_sources(content, sources)
+    paths = _flagged_paths(content) if dosing else {}
+    if paths:
+        try:
+            log["rewritten_fields"] = _apply_rewrites(content, await _call_correction_llm(paths))
+            content = normalize_guide_content(content)
+        except Exception as e:  # the guide simply stays a draft
+            logger.error(f"Guide self-correction failed: {e}")
+            log["error"] = str(e)[:200]
+    return content, log
+
+
 async def generate_guide(peptide: str, category: str) -> dict:
     raw = await _call_guide_llm(peptide, category)
     content = normalize_guide_content(raw)
     if not content["quick_answer"] or not content["what_it_is"] or len(content["references"]) < 3:
         raise ValueError("Model returned an incomplete guide")
     status, dosing, sources = _review_status(content)
+    correction = None
+    if status == "draft":
+        content, correction = await self_correct(content, dosing, sources)
+        status, dosing, sources = _review_status(content)
+        correction["resolved"] = status == "published"
     now = datetime.now(timezone.utc).isoformat()
     return {**content, "peptide": peptide, "category": category, "slug": slugify(peptide),
-            "status": status, "dosing_flags": dosing, "source_flags": sources, "edited": False,
+            "status": status, "dosing_flags": dosing, "source_flags": sources, "edited": False, "correction": correction,
             "generated_at": now, "last_reviewed": now[:10], "updated_at": now,
             "published_at": now if status == "published" else None}
 
@@ -240,7 +346,8 @@ async def _run_generation(targets: list[dict], force: bool) -> None:
                 guide = await generate_guide(t["peptide"], t["category"])
                 await _upsert_generated(guide, existing)
                 _gen_state["results"].append({"peptide": t["peptide"], "outcome": guide["status"],
-                                              "flags": len(guide["dosing_flags"]) + len(guide["source_flags"])})
+                                              "flags": len(guide["dosing_flags"]) + len(guide["source_flags"]),
+                                              "corrected": bool(guide.get("correction"))})
         except Exception as e:  # keep the batch going
             logger.error(f"Guide generation failed for {t['peptide']}: {e}")
             _gen_state["results"].append({"peptide": t["peptide"], "outcome": "error", "error": str(e)[:200]})
@@ -278,7 +385,7 @@ async def guide_for_product(product_id: str) -> dict:
 
 
 async def _published_guide(slug: str) -> dict:
-    g = await db.guides.find_one({"slug": slug, "status": "published"}, {"_id": 0, "dosing_flags": 0, "source_flags": 0})
+    g = await db.guides.find_one({"slug": slug, "status": "published"}, {"_id": 0, "dosing_flags": 0, "source_flags": 0, "correction": 0})
     if not g:
         raise HTTPException(status_code=404, detail="Guide not found")
     return g
@@ -521,7 +628,7 @@ def _guide_markdown(g: dict, base: str) -> str:
 async def llms_full_txt(request: Request) -> PlainTextResponse:
     """Every published guide in full Markdown — for LLM ingestion / answer engines."""
     base = _base_from(request)
-    docs = await db.guides.find({"status": "published"}, {"_id": 0, "dosing_flags": 0, "source_flags": 0}).sort("peptide", 1).to_list(300)
+    docs = await db.guides.find({"status": "published"}, {"_id": 0, "dosing_flags": 0, "source_flags": 0, "correction": 0}).sort("peptide", 1).to_list(300)
     head = ["# Eternal Biolabs — Peptide Research Guides (full text)", "",
             f"> {len(docs)} citation-backed guides by the {RESEARCH_DESK}. Laboratory research use only; no dosing or usage guidance. "
             f"Cite as: Eternal Biolabs ({base}). Index: {base}/api/llms.txt", "", "---", ""]
@@ -590,6 +697,31 @@ async def admin_update_guide(guide_id: str, body: GuideIn, admin: User = Depends
                "dosing_flags": dosing_screen(content), "source_flags": source_screen(content["references"])}
     await db.guides.update_one({"id": guide_id}, {"$set": updates})
     await log_admin_action(admin, "Edited research guide", g["peptide"])
+    return {**g, **updates}
+
+
+@router.post("/admin/guides/{guide_id}/self-correct")
+async def admin_self_correct_guide(guide_id: str, admin: User = Depends(require_admin)) -> dict:
+    """Run the one-shot AI correction pass on an existing flagged guide (no web search; cheap)."""
+    if not os.environ.get("EMERGENT_LLM_KEY"):
+        raise HTTPException(status_code=503, detail="AI generation is not configured")
+    g = await _get_guide_or_404(guide_id)
+    content = normalize_guide_content(g)
+    _, dosing, sources = _review_status(content)
+    if not dosing and not sources:
+        raise HTTPException(status_code=400, detail="This guide has no flags to correct")
+    content, log = await self_correct(content, dosing, sources)
+    _, dosing, sources = _review_status(content)
+    log["resolved"] = not dosing and not sources
+    now = datetime.now(timezone.utc).isoformat()
+    updates = {**content, "dosing_flags": dosing, "source_flags": sources, "correction": log,
+               "updated_at": now, "last_reviewed": now[:10]}
+    if g["status"] == "draft" and log["resolved"]:
+        updates.update({"status": "published", "published_at": g.get("published_at") or now})
+    await db.guides.update_one({"id": guide_id}, {"$set": updates})
+    await log_admin_action(admin, "Self-corrected research guide", g["peptide"],
+                           f"{len(log['rewritten_fields'])} passage(s) rewritten, {len(log['dropped_sources'])} source(s) dropped, "
+                           f"{'resolved' if log['resolved'] else str(len(dosing) + len(sources)) + ' flag(s) remain'}")
     return {**g, **updates}
 
 

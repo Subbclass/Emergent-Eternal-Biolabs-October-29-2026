@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
-import { BookOpen, Sparkles, RefreshCw, Pencil, Trash2, Eye, EyeOff, ExternalLink, AlertTriangle, RotateCcw, Loader2 } from "lucide-react";
+import { BookOpen, Sparkles, RefreshCw, Pencil, Trash2, Eye, EyeOff, ExternalLink, AlertTriangle, RotateCcw, Loader2, Wand2 } from "lucide-react";
 import api from "../../lib/api";
 import { Button } from "../../components/ui/button";
 import { GuideEditDialog } from "./GuideEditDialog";
@@ -40,7 +40,7 @@ function Progress({ progress }) {
         <div className="flex flex-wrap gap-1.5 mt-3">
           {outcomes.map((r) => (
             <span key={r.peptide} title={r.error || ""} className={`text-[10px] font-semibold rounded-full px-2 py-0.5 border ${r.outcome === "published" ? STATUS_STYLES.published : r.outcome === "draft" ? STATUS_STYLES.draft : r.outcome === "error" ? "bg-[#FBEAEA] text-[#B42318] border-[#B42318]/30" : "bg-[#F7F5F2] text-[#6E675F] border-[#DDD7CF]"}`}>
-              {r.peptide} · {r.outcome}{r.flags ? ` (${r.flags} flags)` : ""}
+              {r.peptide} · {r.outcome}{r.corrected ? " · self-corrected" : ""}{r.flags ? ` (${r.flags} flags)` : ""}
             </span>
           ))}
         </div>
@@ -130,7 +130,7 @@ export const AdminGuides = ({ onChanged }) => {
       </div>
 
       <p className="text-xs text-[#6E675F] mb-6 max-w-3xl">
-        Guides are written by Claude with live web search from PubMed, ClinicalTrials.gov and journals, then screened automatically. Anything that reads like dosing, administration or protocol language — or cites a non-academic source — is <strong>held as a draft</strong> for you to edit and publish manually. Clean guides publish immediately.
+        Guides are written by Claude with live web search from PubMed, ClinicalTrials.gov and journals, then screened automatically. Anything that reads like dosing, administration or protocol language — or cites a non-academic source — gets <strong>one automatic self-correction pass</strong> (flagged passages are rewritten, unrecognised sources dropped) and is re-screened. Guides that still trip the screen are <strong>held as drafts</strong> for you to edit and publish manually. Clean guides publish immediately.
       </p>
 
       <Progress progress={progress} />
@@ -181,6 +181,15 @@ export const AdminGuides = ({ onChanged }) => {
                         </button>
                       )}
                       {g.edited && <span className="text-[10px] text-[#6E675F] uppercase tracking-wide">edited</span>}
+                      {g.correction && (
+                        <span
+                          data-testid={`guide-corrected-${g.slug}`}
+                          title={`Self-correction: ${g.correction.rewritten_fields?.length || 0} passage(s) rewritten, ${g.correction.dropped_sources?.length || 0} source(s) dropped${g.correction.error ? ` — ${g.correction.error}` : ""}`}
+                          className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide rounded-full px-2 py-0.5 border ${g.correction.resolved ? "text-[#2D6A4F] bg-[#EAF2EC] border-[#2D6A4F]/30" : "text-[#6E675F] bg-[#F7F5F2] border-[#DDD7CF]"}`}
+                        >
+                          <Sparkles className="w-3 h-3" /> self-corrected{g.correction.resolved ? "" : " · still flagged"}
+                        </span>
+                      )}
                     </p>
                     <p className="text-xs text-[#6E675F] mt-1 truncate">{g.category} · {g.references?.length || 0} refs · {g.faqs?.length || 0} FAQs · reviewed {g.last_reviewed}</p>
                   </div>
@@ -189,6 +198,23 @@ export const AdminGuides = ({ onChanged }) => {
                       <Link to={`/guides/${g.slug}`} target="_blank" className="text-[#8C7B6B] hover:bg-[#EFEBE6] rounded-md p-2" title="View live" data-testid={`guide-view-${g.slug}`}><ExternalLink className="w-4 h-4" /></Link>
                     )}
                     <button onClick={() => setEditing(g)} className="text-[#8C7B6B] hover:bg-[#EFEBE6] rounded-md p-2" title="Edit" data-testid={`guide-edit-${g.slug}`}><Pencil className="w-4 h-4" /></button>
+                    {flags > 0 && (
+                      <button
+                        disabled={busy === `fix-${g.id}`}
+                        onClick={() => act(`fix-${g.id}`, async () => {
+                          const { data: fixed } = await api.post(`/admin/guides/${g.id}/self-correct`);
+                          const left = (fixed.dosing_flags?.length || 0) + (fixed.source_flags?.length || 0);
+                          toast[left ? "warning" : "success"](left
+                            ? `${g.peptide}: ${fixed.correction.rewritten_fields.length} passage(s) rewritten — ${left} flag(s) still need a human edit`
+                            : `${g.peptide}: all flags resolved${fixed.status === "published" ? " — published" : ""}`);
+                        })}
+                        className="text-[#2D6A4F] hover:bg-[#EAF2EC] rounded-md p-2 disabled:opacity-50"
+                        title="Run AI self-correction on the flagged passages"
+                        data-testid={`guide-self-correct-${g.slug}`}
+                      >
+                        {busy === `fix-${g.id}` ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
+                      </button>
+                    )}
                     {g.status === "published" ? (
                       <button disabled={busy === g.id} onClick={() => act(g.id, () => api.post(`/admin/guides/${g.id}/unpublish`), `${g.peptide} unpublished`)} className="text-[#8A6D2F] hover:bg-[#F6F1E7] rounded-md p-2 disabled:opacity-50" title="Unpublish" data-testid={`guide-unpublish-${g.slug}`}><EyeOff className="w-4 h-4" /></button>
                     ) : (

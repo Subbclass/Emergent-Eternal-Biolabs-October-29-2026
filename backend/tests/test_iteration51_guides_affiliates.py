@@ -34,7 +34,7 @@ def _guide_doc(peptide: str, status: str = "published") -> dict:
             "research_areas": [{"title": "Tendon repair", "body": CLEAN_TEXT}],
             "faqs": [{"q": f"What is {peptide}?", "a": "A research compound."}],
             "glossary": [{"term": "Peptide", "definition": "A short chain of amino acids."}],
-            "references": REFS, "status": status, "dosing_flags": [], "source_flags": [], "edited": False,
+            "references": [dict(r) for r in REFS], "status": status, "dosing_flags": [], "source_flags": [], "edited": False,
             "generated_at": now, "last_reviewed": now[:10], "updated_at": now, "created_at": now,
             "published_at": now if status == "published" else None}
 
@@ -82,6 +82,49 @@ class TestScreensUnit:
     def test_slugify(self) -> None:
         assert self.slugify("PT-141 (Bremelanotide)") == "pt-141-bremelanotide"
         assert self.slugify("Wolverine (BPC-157 + TB-500)") == "wolverine-bpc-157-tb-500"
+
+
+class TestSelfCorrectionUnit:
+    def setup_method(self) -> None:
+        from routes.guides import _flagged_paths, _apply_rewrites, _drop_flagged_sources, source_screen
+        self.paths, self.apply, self.drop, self.source = _flagged_paths, _apply_rewrites, _drop_flagged_sources, source_screen
+
+    def test_flagged_paths_pinpoints_subfields(self) -> None:
+        g = _guide_doc("X")
+        g["evidence"] = "Participants received 10 mg daily [1]."
+        g["faqs"] = [{"q": "Clean?", "a": "Yes."}, {"q": "Route?", "a": "It was given intravenously in that trial."}]
+        g["research_areas"] = [{"title": "Clean area", "body": "Preclinical only [2]."}]
+        paths = self.paths(g)
+        assert set(paths) == {"evidence", "faqs[1].a"}
+        assert paths["evidence"]["must_remove"] == ["10 mg"] and paths["faqs[1].a"]["must_remove"] == ["intravenously"]
+        assert paths["evidence"]["text"] == g["evidence"]
+
+    def test_apply_rewrites_only_touches_valid_paths(self) -> None:
+        g = _guide_doc("X")
+        applied = self.apply(g, {"evidence": "Rewritten [1].", "faqs[0].a": "Rewritten answer.", "faqs[9].a": "nope",
+                                 "bogus": "x", "quick_answer": "", "references[0].url": "https://evil"})
+        assert applied == ["evidence", "faqs[0].a"]
+        assert g["evidence"] == "Rewritten [1]." and g["faqs"][0]["a"] == "Rewritten answer."
+        assert g["references"][0]["url"] == REFS[0]["url"] and g["quick_answer"].startswith("X is a test")
+
+    def test_drop_flagged_sources_removes_refs_and_markers(self) -> None:
+        g = _guide_doc("X")
+        g["references"] = REFS + [{"n": 4, "title": "Wiki", "url": "https://en.wikipedia.org/wiki/X", "source": ""}]
+        g["evidence"] = "Claim A [4]. Claim B [1]. Claim C [4][2]."
+        g["faqs"] = [{"q": "Q", "a": "Answer [4]."}]
+        dropped = self.drop(g, self.source(g["references"]))
+        assert dropped == [4] and [r["n"] for r in g["references"]] == [1, 2, 3]
+        assert g["evidence"] == "Claim A. Claim B [1]. Claim C[2]." and g["faqs"][0]["a"] == "Answer."
+        assert self.source(g["references"]) == []
+
+    def test_self_correct_keeps_sources_when_too_few_reputable(self) -> None:
+        import asyncio
+        from routes.guides import self_correct
+        g = _guide_doc("X")
+        g["references"] = [REFS[0], {"n": 2, "title": "Blog", "url": "https://blog.example/x", "source": ""}]
+        flags = self.source(g["references"])
+        content, log = asyncio.run(self_correct(g, [], flags))
+        assert log["dropped_sources"] == [] and log["rewritten_fields"] == [] and len(content["references"]) == 2
 
 
 # ---------- API: guides ----------
@@ -215,6 +258,14 @@ class TestGuidesAdmin:
     def test_generate_validation(self) -> None:
         r = requests.post(f"{API}/admin/guides/generate", headers=H_ADMIN, json={"peptides": ["Not A Real Peptide"]})
         assert r.status_code == 400
+
+    def test_self_correct_endpoint_guards(self, seeded_guides: dict) -> None:
+        gid = seeded_guides["pub"]["id"]
+        assert requests.post(f"{API}/admin/guides/{gid}/self-correct").status_code == 401
+        assert requests.post(f"{API}/admin/guides/{gid}/self-correct", headers=H_BUYER).status_code == 403
+        assert requests.post(f"{API}/admin/guides/nope/self-correct", headers=H_ADMIN).status_code == 404
+        r = requests.post(f"{API}/admin/guides/{gid}/self-correct", headers=H_ADMIN)  # clean guide → nothing to do
+        assert r.status_code == 400 and "no flags" in r.text
 
     def test_delete(self) -> None:
         g = _guide_doc("ZZ Delete Me")
