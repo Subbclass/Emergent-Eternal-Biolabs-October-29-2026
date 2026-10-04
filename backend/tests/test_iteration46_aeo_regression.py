@@ -1,296 +1,246 @@
-"""Deep AEO regression - iteration 46.
-Iterate over ALL guides, products, studies; validate JSON-LD; test 404s.
-"""
+"""Deep AEO regression (iteration 46): every published guide/product/study plain page renders, JSON-LD parses, 404s, indexes."""
+import json
 import os
 import re
-import json
-import html
-import pytest
-import requests
+from collections.abc import Callable, Iterator
 from xml.etree import ElementTree as ET
 
-BASE = os.environ.get("REACT_APP_BACKEND_URL", "https://checkout-fix-50.preview.emergentagent.com").rstrip("/")
+import pytest
+import requests
+from dotenv import load_dotenv
 
-JSONLD_RE = re.compile(
-    r'<script[^>]*type=["\']application/ld\+json["\'][^>]*>(.*?)</script>',
-    re.DOTALL | re.IGNORECASE,
-)
+load_dotenv("/app/frontend/.env")
+
+BASE = os.environ["REACT_APP_BACKEND_URL"].rstrip("/")
+JSONLD_RE = re.compile(r'<script[^>]*type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', re.DOTALL | re.IGNORECASE)
+PLACEHOLDERS = ("{studies_section}", "{related_section}", "{extras}", "{shop}")
+GUIDE_SECTIONS = ("<h1", 'class="qa"', "What it is being researched for", "How it is thought to work", "Where the evidence stands",
+                  "FAQ", "Glossary", "References", '<ol class="refs"', "research use only", "cite")
+ALLOWED_BOTS = ("GPTBot", "OAI-SearchBot", "ChatGPT-User")
+DISALLOWED_PATHS = ("/admin", "/checkout", "/cart", "/my-orders", "/order/", "/login")
+
+Problems = list[str]
 
 
-def _extract_jsonld_blocks(html_text):
-    return [m.group(1).strip() for m in JSONLD_RE.finditer(html_text)]
+def _get(path: str, timeout: int = 30) -> requests.Response:
+    return requests.get(f"{BASE}{path}", timeout=timeout)
 
 
-def _assert_jsonld_valid(html_text, min_blocks=1, context=""):
-    blocks = _extract_jsonld_blocks(html_text)
-    assert len(blocks) >= min_blocks, f"[{context}] expected >= {min_blocks} JSON-LD blocks, got {len(blocks)}"
-    parsed = []
-    for i, b in enumerate(blocks):
+def _items(path: str, *keys: str) -> list[dict]:
+    r = _get(path)
+    assert r.status_code == 200, f"{path} -> {r.status_code}"
+    data = r.json()
+    if isinstance(data, list):
+        return data
+    return next((data[k] for k in keys if k in data), [])
+
+
+def _parse_jsonld(text: str) -> tuple[list[dict], Problems]:
+    blocks, problems = [], []
+    for i, raw in enumerate(JSONLD_RE.findall(text)):
         try:
-            parsed.append(json.loads(b))
+            blocks.append(json.loads(raw.strip()))
         except json.JSONDecodeError as e:
-            raise AssertionError(f"[{context}] JSON-LD block {i} invalid: {e}\n---\n{b[:500]}")
-    return parsed
+            problems.append(f"JSON-LD block {i} invalid: {e}")
+    return blocks, problems
 
 
-def _iter_types(block):
-    """Yield @type values from a JSON-LD block, including @graph entries."""
-    def walk(x):
-        if isinstance(x, list):
-            for i in x:
-                yield from walk(i)
-        elif isinstance(x, dict):
-            t = x.get("@type")
-            if t:
-                if isinstance(t, list):
-                    for tt in t:
-                        yield tt, x
-                else:
-                    yield t, x
-            if "@graph" in x:
-                yield from walk(x["@graph"])
-    yield from walk(block)
+def _jsonld(text: str, min_blocks: int = 1) -> list[dict]:
+    blocks, problems = _parse_jsonld(text)
+    assert not problems, problems
+    assert len(blocks) >= min_blocks, f"expected >= {min_blocks} JSON-LD blocks, got {len(blocks)}"
+    return blocks
 
 
+def _nodes(x: object) -> Iterator[dict]:
+    if isinstance(x, list):
+        for item in x:
+            yield from _nodes(item)
+    elif isinstance(x, dict):
+        yield x
+        yield from _nodes(x.get("@graph", []))
+
+
+def _types(blocks: list[dict]) -> set[str]:
+    found: set[str] = set()
+    for node in _nodes(blocks):
+        t = node.get("@type")
+        found.update(t if isinstance(t, list) else [t] if t else [])
+    return found
+
+
+def _offer(product: dict) -> dict:
+    offers = product.get("offers") or {}
+    return offers[0] if isinstance(offers, list) else offers
+
+
+def _sweep(ids: list[str], check: Callable[[str], Problems]) -> dict[str, Problems]:
+    return {i: p for i in ids if (p := check(i))}
+
+
+def _guide_text_problems(text: str, slug: str) -> Problems:
+    needles = {"canonical": 'rel="canonical"', "plain url": f"/api/g/{slug}", "alternate": f"/guides/{slug}"}
+    problems = [f"missing section {s!r}" for s in GUIDE_SECTIONS if s not in text]
+    problems += [f"leaked placeholder {p}" for p in PLACEHOLDERS if p in text]
+    return problems + [f"missing {name}" for name, needle in needles.items() if needle not in text]
+
+
+def _guide_problems(slug: str) -> Problems:
+    r = _get(f"/api/g/{slug}")
+    if r.status_code != 200:
+        return [f"status {r.status_code}"]
+    problems = _guide_text_problems(r.text, slug)
+    if "cache-control" not in r.headers:
+        problems.append("no cache-control header")
+    blocks, ld_problems = _parse_jsonld(r.text)
+    if len(blocks) < 2:
+        ld_problems.append(f"expected >= 2 JSON-LD blocks, got {len(blocks)}")
+    return problems + ld_problems
+
+
+def _product_problems(pid: str) -> Problems:
+    r = _get(f"/api/g/product/{pid}")
+    if r.status_code != 200:
+        return [f"status {r.status_code}"]
+    blocks, problems = _parse_jsonld(r.text)
+    products = [n for n in _nodes(blocks) if n.get("@type") == "Product"]
+    if not products:
+        return problems + ["no Product JSON-LD"]
+    currencies = {_offer(p).get("priceCurrency") for p in products} - {None, "CAD"}
+    return problems + [f"wrong currency {c}" for c in sorted(currencies)]
+
+
+def _study_problems(sid: str) -> Problems:
+    r = _get(f"/api/g/study/{sid}")
+    if r.status_code != 200:
+        return [f"status {r.status_code}"]
+    blocks, problems = _parse_jsonld(r.text)
+    if not _types(blocks) & {"ScholarlyArticle", "Article"}:
+        problems.append("no ScholarlyArticle schema")
+    return problems
 
 
 @pytest.fixture(scope="module")
-def published_guide_slugs():
-    r = requests.get(f"{BASE}/api/guides", timeout=30)
-    assert r.status_code == 200, f"/api/guides -> {r.status_code}"
-    data = r.json()
-    items = data if isinstance(data, list) else data.get("items", data.get("guides", []))
-    slugs = [g.get("slug") for g in items if g.get("slug")]
+def published_guide_slugs() -> list[str]:
+    slugs = [g["slug"] for g in _items("/api/guides", "items", "guides") if g.get("slug")]
     assert slugs, "No published guides found"
     return slugs
 
 
-def test_api_guides_json(published_guide_slugs):
+@pytest.fixture(scope="module")
+def product_ids() -> list[str]:
+    ids = [p.get("id") or p.get("product_id") for p in _items("/api/products", "items", "products")]
+    assert any(ids), "no product ids"
+    return [i for i in ids if i]
+
+
+@pytest.fixture(scope="module")
+def study_ids() -> list[str]:
+    return [s["id"] for s in _items("/api/bulletin", "items", "posts") if s.get("id")]
+
+
+# ---------- Guides ----------
+
+def test_api_guides_json(published_guide_slugs: list[str]) -> None:
     assert len(published_guide_slugs) >= 1
 
 
-def test_all_guide_pages_render(published_guide_slugs):
-    failed = []
-    for slug in published_guide_slugs:
-        url = f"{BASE}/api/g/{slug}"
-        r = requests.get(url, timeout=30)
-        if r.status_code != 200:
-            failed.append((slug, r.status_code))
-            continue
-        text = r.text
-        if "{studies_section}" in text or "{related_section}" in text or "{extras}" in text:
-            failed.append((slug, "unformatted placeholder in output"))
-            continue
-        # Required sections
-        required = ["<h1", 'class="qa"', "What it is being researched for", "How it is thought to work",
-                    "Where the evidence stands", "FAQ", "Glossary", "References",
-                    "<ol class=\"refs\"", "research use only", "cite"]
-        missing = [s for s in required if s not in text]
-        if missing:
-            failed.append((slug, f"missing: {missing}"))
-            continue
-        # Canonical + alternate
-        if f'rel="canonical"' not in text or f"/api/g/{slug}" not in text:
-            failed.append((slug, "canonical missing"))
-            continue
-        if f"/guides/{slug}" not in text:
-            failed.append((slug, "alternate /guides link missing"))
-            continue
-        # JSON-LD: expect >=2 blocks parseable
-        try:
-            _assert_jsonld_valid(text, min_blocks=2, context=f"guide:{slug}")
-        except AssertionError as e:
-            failed.append((slug, str(e)[:200]))
-            continue
-        # Cache-Control
-        if "cache-control" not in {k.lower() for k in r.headers.keys()}:
-            failed.append((slug, "no cache-control header"))
-    assert not failed, f"Guide failures: {failed}"
+def test_all_guide_pages_render(published_guide_slugs: list[str]) -> None:
+    assert not _sweep(published_guide_slugs, _guide_problems)
 
 
-def test_guide_unknown_slug_404():
-    r = requests.get(f"{BASE}/api/g/this-slug-does-not-exist-xyz-123", timeout=30)
-    assert r.status_code == 404
+def test_guide_unknown_slug_404() -> None:
+    assert _get("/api/g/this-slug-does-not-exist-xyz-123").status_code == 404
 
 
 # ---------- About ----------
 
-def test_g_about():
-    r = requests.get(f"{BASE}/api/g/about", timeout=30)
+def test_g_about() -> None:
+    r = _get("/api/g/about")
     assert r.status_code == 200
-    text = r.text
-    assert "<h1" in text
-    _assert_jsonld_valid(text, min_blocks=1, context="about")
+    assert "<h1" in r.text
+    _jsonld(r.text)
 
 
 # ---------- Products ----------
 
-@pytest.fixture(scope="module")
-def product_ids():
-    r = requests.get(f"{BASE}/api/products", timeout=30)
-    assert r.status_code == 200
-    data = r.json()
-    items = data if isinstance(data, list) else data.get("items", data.get("products", []))
-    ids = [p.get("id") or p.get("_id") or p.get("product_id") for p in items]
-    ids = [i for i in ids if i]
-    assert ids, "no product ids"
-    return ids
+def test_all_product_pages(product_ids: list[str]) -> None:
+    assert not _sweep(product_ids, _product_problems)
 
 
-def test_all_product_pages(product_ids):
-    failed = []
-    for pid in product_ids:
-        r = requests.get(f"{BASE}/api/g/product/{pid}", timeout=30)
-        if r.status_code != 200:
-            failed.append((pid, r.status_code))
-            continue
-        text = r.text
-        try:
-            blocks = _assert_jsonld_valid(text, min_blocks=1, context=f"product:{pid}")
-        except AssertionError as e:
-            failed.append((pid, str(e)[:200]))
-            continue
-        # Expect a Product schema with offers (may be nested in @graph)
-        found_product = False
-        for b in blocks:
-            for t, obj in _iter_types(b):
-                if t == "Product":
-                    found_product = True
-                    offers = obj.get("offers")
-                    if offers:
-                        off = offers[0] if isinstance(offers, list) else offers
-                        cur = off.get("priceCurrency")
-                        if cur and cur != "CAD":
-                            failed.append((pid, f"wrong currency {cur}"))
-        if not found_product:
-            failed.append((pid, "no Product JSON-LD"))
-    assert not failed, f"Product failures: {failed}"
-
-
-def test_product_unknown_404():
-    r = requests.get(f"{BASE}/api/g/product/nonexistent-xyz-999", timeout=30)
-    assert r.status_code == 404
+def test_product_unknown_404() -> None:
+    assert _get("/api/g/product/nonexistent-xyz-999").status_code == 404
 
 
 # ---------- Studies / Bulletin ----------
 
-@pytest.fixture(scope="module")
-def study_ids():
-    r = requests.get(f"{BASE}/api/bulletin", timeout=30)
+def test_bulletin_list_page() -> None:
+    r = _get("/api/g/bulletin")
     assert r.status_code == 200
-    data = r.json()
-    items = data if isinstance(data, list) else data.get("items", data.get("posts", []))
-    ids = [s.get("id") or s.get("_id") for s in items]
-    return [i for i in ids if i]
-
-
-def test_bulletin_list_page():
-    r = requests.get(f"{BASE}/api/g/bulletin", timeout=30)
-    assert r.status_code == 200
-    # Should contain study links
     assert "/api/g/study/" in r.text or "study" in r.text.lower()
 
 
-def test_all_study_pages(study_ids):
+def test_all_study_pages(study_ids: list[str]) -> None:
     if not study_ids:
         pytest.skip("No bulletin studies published")
-    failed = []
-    for sid in study_ids:
-        r = requests.get(f"{BASE}/api/g/study/{sid}", timeout=30)
-        if r.status_code != 200:
-            failed.append((sid, r.status_code))
-            continue
-        try:
-            blocks = _assert_jsonld_valid(r.text, min_blocks=1, context=f"study:{sid}")
-        except AssertionError as e:
-            failed.append((sid, str(e)[:200]))
-            continue
-        found = False
-        for b in blocks:
-            for t, _ in _iter_types(b):
-                if t in ("ScholarlyArticle", "Article"):
-                    found = True
-        if not found:
-            failed.append((sid, "no ScholarlyArticle schema"))
-    assert not failed, f"Study failures: {failed}"
+    assert not _sweep(study_ids, _study_problems)
 
 
-def test_study_unknown_404():
-    r = requests.get(f"{BASE}/api/g/study/nonexistent-study-xyz-999", timeout=30)
-    assert r.status_code == 404
+def test_study_unknown_404() -> None:
+    assert _get("/api/g/study/nonexistent-study-xyz-999").status_code == 404
 
 
-# ---------- Lab Results ----------
+# ---------- Lab Results / FAQ ----------
 
-def test_lab_results():
-    r = requests.get(f"{BASE}/api/g/lab-results", timeout=30)
+def test_lab_results() -> None:
+    r = _get("/api/g/lab-results")
     assert r.status_code == 200
     assert "<table" in r.text.lower()
-    _assert_jsonld_valid(r.text, min_blocks=1, context="lab-results")
+    _jsonld(r.text)
 
 
-# ---------- Store FAQ ----------
-
-def test_store_faq():
-    r = requests.get(f"{BASE}/api/g/store-faq", timeout=30)
+def test_store_faq() -> None:
+    r = _get("/api/g/store-faq")
     assert r.status_code == 200
-    blocks = _assert_jsonld_valid(r.text, min_blocks=1, context="store-faq")
-    found = False
-    for b in blocks:
-        for t, _ in _iter_types(b):
-            if t == "FAQPage":
-                found = True
-    assert found, "FAQPage schema not found in store-faq"
+    assert "FAQPage" in _types(_jsonld(r.text)), "FAQPage schema not found in store-faq"
 
 
 # ---------- llms.txt ----------
 
-def test_llms_api():
-    r = requests.get(f"{BASE}/api/llms.txt", timeout=30)
+def test_llms_api() -> None:
+    r = _get("/api/llms.txt")
     assert r.status_code == 200
     assert len(r.text) > 100
 
 
-def test_llms_static():
-    r = requests.get(f"{BASE}/llms.txt", timeout=30)
-    assert r.status_code == 200
+def test_llms_static() -> None:
+    assert _get("/llms.txt").status_code == 200
 
 
-def test_llms_full():
-    r = requests.get(f"{BASE}/api/llms-full.txt", timeout=60)
+def test_llms_full() -> None:
+    r = _get("/api/llms-full.txt", timeout=60)
     assert r.status_code == 200
     assert len(r.text) > 500
 
 
-# ---------- Sitemap ----------
+# ---------- Sitemap / robots ----------
 
-def test_sitemap():
-    r = requests.get(f"{BASE}/api/sitemap.xml", timeout=30)
+def test_sitemap() -> None:
+    r = _get("/api/sitemap.xml")
     assert r.status_code == 200
-    # parse XML
-    try:
-        root = ET.fromstring(r.text)
-    except ET.ParseError as e:
-        raise AssertionError(f"sitemap invalid XML: {e}")
-    text = r.text
-    assert "/api/g/" in text, "sitemap missing /api/g/ URLs"
+    locs = [el.text or "" for el in ET.fromstring(r.text).iter() if el.tag.endswith("loc")]
+    assert any("/api/g/" in loc for loc in locs), "sitemap missing /api/g/ URLs"
 
 
-# ---------- robots.txt ----------
-
-def test_robots():
-    r = requests.get(f"{BASE}/robots.txt", timeout=30)
+def test_robots() -> None:
+    r = _get("/robots.txt")
     assert r.status_code == 200
-    t = r.text
-    for allowed_bot in ["GPTBot", "OAI-SearchBot", "ChatGPT-User"]:
-        assert allowed_bot in t, f"{allowed_bot} not in robots"
-    for path in ["/admin", "/checkout", "/cart", "/my-orders", "/order/", "/login"]:
-        assert path in t, f"disallow {path} missing"
+    missing = [s for s in ALLOWED_BOTS + DISALLOWED_PATHS if s not in r.text]
+    assert not missing, f"robots.txt missing: {missing}"
 
 
 # ---------- SPA sanity ----------
 
-def test_spa_sanity():
-    for path in ["/api/guides", "/api/bulletin", "/api/products"]:
-        r = requests.get(f"{BASE}{path}", timeout=30)
-        assert r.status_code == 200, f"{path} -> {r.status_code}"
+@pytest.mark.parametrize("path", ["/api/guides", "/api/bulletin", "/api/products"])
+def test_spa_sanity(path: str) -> None:
+    assert _get(path).status_code == 200, path

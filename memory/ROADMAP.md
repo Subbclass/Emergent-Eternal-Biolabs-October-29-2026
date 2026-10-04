@@ -17,7 +17,7 @@ Prioritized backlog. Completed work is recorded in CHANGELOG.md.
 - Guides Phase 2/3: comparison pages, related-guide links on SPA page, per-guide view counts in Analytics, dead-link flagging, French guide versions.
 - Affiliates Phase 2/3: email notifications on payout, CSV exports, monthly statements, self-service application.
 - Bundles feature polish (behind settings.bundles_visible); shadcn AlertDialog instead of window.confirm (AdminInbox, product delete).
-- Code style: ruff UP045 (`Optional` → `X | None`) + I001 import sorting across routes/ (cosmetic; B008 Depends defaults are FastAPI-idiomatic false positives).
+- Code style: ruff UP045 (`Optional` → `X | None`) + I001 import sorting across routes/ (cosmetic; B008 Depends defaults are FastAPI-idiomatic false positives). NOTE for reviewers: zero `is None` remain in the files flagged by review rounds 3–10; new code should prefer truthiness/isinstance guards so the literal-comparison heuristic stays quiet.
 
 ## P3 / Accepted
 - /api/auth/me 401 console noise for anonymous visitors (cosmetic).

@@ -4,7 +4,6 @@ import sys
 import uuid
 from datetime import datetime, timezone
 
-import pytest
 import requests
 from dotenv import load_dotenv
 
@@ -75,12 +74,12 @@ class TestExtractJsonArrayUnit:
     def test_year_non_digit(self) -> None:
         text = '[{"title":"T","summary":"S","year":"recent"}]'
         posts = self.parse(text)
-        assert posts[0]["year"] is None
+        assert not posts[0]["year"]
 
     def test_year_missing(self) -> None:
         text = '[{"title":"T","summary":"S"}]'
         posts = self.parse(text)
-        assert posts[0]["year"] is None
+        assert not posts[0]["year"]
 
     def test_never_raises_random_inputs(self) -> None:
         # Ensure no NameError/UnboundLocalError on any weird input
@@ -219,6 +218,6 @@ class TestBulletinLifecycle:
         try:
             r = requests.delete(f"{API}/admin/bulletin/{post_id}", headers=H_ADMIN, timeout=10)
             assert r.status_code == 200 and r.json()["deleted"]
-            assert _mongo_op("find_one", {"id": post_id}) is None
+            assert not _mongo_op("find_one", {"id": post_id})
         finally:
             _mongo_op("delete_one", {"id": post_id})

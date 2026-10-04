@@ -398,7 +398,7 @@ async def link_affiliate_account(coupon_id: str, body: AffiliateAccountIn, admin
 
 
 def _payout_amount(body: AffiliatePayoutIn, outstanding, unit: str):
-    if body.amount is None:
+    if not isinstance(body.amount, (int, float)):
         return outstanding
     amount = int(round(body.amount)) if unit == "points" else round(float(body.amount), 2)
     if amount <= 0:

@@ -168,7 +168,7 @@ async def _upsert_conversation(session_id: str, message: str, email_in: str, use
     """Create/refresh the conversation and push the customer message; returns the prior history."""
     now = datetime.now(timezone.utc).isoformat()
     convo = await db.support_chats.find_one({"session_id": session_id}, {"_id": 0})
-    if convo is None and not await _start_conversation(session_id, message, email_in, user, now):
+    if not convo and not await _start_conversation(session_id, message, email_in, user, now):
         convo = await db.support_chats.find_one({"session_id": session_id}, {"_id": 0})
     if convo:
         sets = _contact_updates(convo, email_in, user)

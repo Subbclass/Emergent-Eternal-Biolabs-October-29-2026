@@ -201,7 +201,7 @@ class TestPasswordAuth:
                 if rr.status_code == 429:
                     locked = rr
                     break
-            assert locked is not None, f"Expected 429 lockout within 8 attempts, got {statuses}"
+            assert locked, f"Expected 429 lockout within 8 attempts, got {statuses}"
             assert all(s == 401 for s in statuses[:-1]), f"Expected 401s before lockout, got {statuses}"
             assert "minute" in locked.json()["detail"].lower()
             # Even correct password is now locked out

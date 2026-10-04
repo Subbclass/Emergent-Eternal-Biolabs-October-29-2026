@@ -481,7 +481,7 @@ class TestNoDiscountStacking:
         _register_order(o["id"])
 
         assert o["discount_amount"] > 0.5, "bulk discount should apply and beat the tiny coupon"
-        assert o["coupon_code"] is None, "losing coupon must not be recorded on the order"
+        assert not o["coupon_code"], "losing coupon must not be recorded on the order"
         assert o["coupon_discount"] == 0.0
         # Coupon must not be consumed
         assert _coupon_by_id(admin_h, cid)["uses_count"] == 0

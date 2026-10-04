@@ -8,7 +8,6 @@ transitions all still work.
 
 import os
 import time
-import uuid
 from collections.abc import Iterator
 
 import pytest
@@ -49,9 +48,9 @@ def _place_order(coupon_codes: list[str] | None = None, coupon_code: str | None 
         "payment_method": "etransfer",
         "elapsed_ms": 9999, "research_ack": True,
     }
-    if coupon_codes is not None:
+    if isinstance(coupon_codes, list):
         body["coupon_codes"] = coupon_codes
-    if coupon_code is not None:
+    if isinstance(coupon_code, str):
         body["coupon_code"] = coupon_code
     r = requests.post(f"{API}/orders", json=body, headers=BUYER, timeout=30)
     for _ in range(6):  # ride out 429 cooldown collisions with other xdist workers

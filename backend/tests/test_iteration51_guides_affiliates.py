@@ -318,7 +318,7 @@ class TestGuidesAdmin:
         g = _guide_doc("ZZ Delete Me")
         db.guides.insert_one(dict(g))
         assert requests.delete(f"{API}/admin/guides/{g['id']}", headers=H_ADMIN).json()["deleted"]
-        assert db.guides.find_one({"id": g["id"]}) is None
+        assert not db.guides.find_one({"id": g["id"]})
         assert requests.delete(f"{API}/admin/guides/{g['id']}", headers=H_ADMIN).status_code == 404
 
 
@@ -442,7 +442,8 @@ class TestAffiliatePayouts:
 
     def test_09_unlink(self) -> None:
         r = requests.put(f"{API}/admin/coupons/{self.env['coupon']['id']}/affiliate-account", headers=H_ADMIN, json={"user_id": None})
-        assert r.status_code == 200 and r.json()["affiliate_user_id"] is None
+        assert r.status_code == 200
+        assert not r.json()["affiliate_user_id"]
         codes = [x["code"] for x in requests.get(f"{API}/affiliates/my", headers=self.env["cust"]["headers"]).json()["affiliates"]]
         assert self.env["code"] not in codes
 

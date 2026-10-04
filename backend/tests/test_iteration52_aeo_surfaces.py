@@ -6,6 +6,7 @@ import uuid
 from datetime import datetime, timezone
 
 import pymongo
+import pytest
 import requests
 from dotenv import load_dotenv
 
@@ -36,15 +37,21 @@ def _peptide_product() -> dict:
     return db.products.find_one({"category": {"$not": re.compile("suppl", re.I)}}, {"_id": 0, "id": 1, "name": 1, "dosage": 1, "price": 1})
 
 
+ABOUT_NEEDLES = ("About Eternal Biolabs", "At a glance", "Catalog", "Frequently asked questions",
+                 "Canada only", "Interac e-Transfer", "Cite this page")
+
+
+def _assert_contains(body: str, needles: tuple[str, ...]) -> None:
+    missing = [n for n in needles if n not in body]
+    assert not missing, f"missing from page: {missing}"
+
+
 class TestAboutPage:
     def test_renders_facts_catalog_faq(self) -> None:
         r = requests.get(f"{API}/g/about", headers=BOT)
-        assert r.status_code == 200 and "text/html" in r.headers["content-type"]
-        b = r.text
-        assert "About Eternal Biolabs" in b and "At a glance" in b and "Catalog" in b and "Frequently asked questions" in b
-        assert "Canada only" in b and "Interac e-Transfer" in b and "Cite this page" in b
-        prod = _peptide_product()
-        assert f"/api/g/product/{prod['id']}" in b
+        assert r.status_code == 200
+        assert "text/html" in r.headers["content-type"]
+        _assert_contains(r.text, ABOUT_NEEDLES + (f"/api/g/product/{_peptide_product()['id']}",))
 
     def test_structured_data(self) -> None:
         b = requests.get(f"{API}/g/about").text
@@ -66,14 +73,24 @@ class TestProductPage:
         assert f'<link rel="canonical" href="{ORIGIN}/api/g/product/{prod["id"]}">' in b
         assert f"rel='alternate' type='text/html' href='{ORIGIN}/product/{prod['id']}'" in b
 
-    def test_product_json_ld(self) -> None:
+    @staticmethod
+    def _product_ld() -> tuple[dict, dict, str]:
         prod = _peptide_product()
         b = requests.get(f"{API}/g/product/{prod['id']}").text
-        product = next(n for n in _ld(b) if n.get("@type") == "Product")
+        return prod, next(n for n in _ld(b) if n.get("@type") == "Product"), b
+
+    def test_product_offer_schema(self) -> None:
+        prod, product, _ = self._product_ld()
         offer = product["offers"]
-        assert offer["priceCurrency"] == "CAD" and float(offer["price"]) == float(prod["price"])
-        assert offer["availability"].startswith("https://schema.org/") and offer["seller"]["@id"].endswith("/#organization")
-        assert product["brand"]["@id"].endswith("/#organization") and product["sku"] == prod["id"]
+        assert offer["priceCurrency"] == "CAD"
+        assert float(offer["price"]) == float(prod["price"])
+        assert offer["availability"].startswith("https://schema.org/")
+        assert offer["seller"]["@id"].endswith("/#organization")
+
+    def test_product_identity_schema(self) -> None:
+        prod, product, b = self._product_ld()
+        assert product["brand"]["@id"].endswith("/#organization")
+        assert product["sku"] == prod["id"]
         assert any(p["name"] == "Intended use" for p in product["additionalProperty"])
         assert "BreadcrumbList" in _types(b)
 
@@ -133,19 +150,33 @@ class TestLabResultsPage:
         assert lst["itemListElement"][0]["item"]["@type"] == "Product"
 
 
+@pytest.fixture(scope="class")
+def guide_page() -> tuple[dict, str]:
+    g = db.guides.find_one({"status": "published"}, {"_id": 0, "slug": 1, "peptide": 1, "category": 1})
+    if not g:
+        pytest.skip("no published guide")
+    return g, requests.get(f"{API}/g/{g['slug']}").text
+
+
 class TestGuideEnrichment:
-    def test_guide_page_has_cite_block_and_related_sections(self) -> None:
-        g = db.guides.find_one({"status": "published"}, {"_id": 0, "slug": 1, "peptide": 1, "category": 1})
-        if not g:
-            return
-        b = requests.get(f"{API}/g/{g['slug']}").text
-        assert "Cite this page" in b and f"{g['peptide']} — Research Guide" in b
+    def test_guide_page_has_cite_block_and_article_schema(self, guide_page: tuple[dict, str]) -> None:
+        g, b = guide_page
+        _assert_contains(b, ("Cite this page", f"{g['peptide']} — Research Guide"))
         article = next(n for n in _ld(b) if n.get("@type") == "Article")
-        assert article["publisher"]["@id"].endswith("/#organization") and "speakable" in article
-        if db.bulletin_posts.count_documents({"status": "published", "peptide": g["peptide"]}):
-            assert f"Published studies on {g['peptide']}" in b and "/api/g/study/" in b
-        if db.guides.count_documents({"status": "published", "category": g["category"], "slug": {"$ne": g["slug"]}}):
-            assert f"Other guides in {g['category'].replace('&', '&amp;')}" in b
+        assert article["publisher"]["@id"].endswith("/#organization")
+        assert "speakable" in article
+
+    def test_guide_page_lists_published_studies(self, guide_page: tuple[dict, str]) -> None:
+        g, b = guide_page
+        if not db.bulletin_posts.count_documents({"status": "published", "peptide": g["peptide"]}):
+            pytest.skip("no published studies for this peptide")
+        _assert_contains(b, (f"Published studies on {g['peptide']}", "/api/g/study/"))
+
+    def test_guide_page_lists_related_guides(self, guide_page: tuple[dict, str]) -> None:
+        g, b = guide_page
+        if not db.guides.count_documents({"status": "published", "category": g["category"], "slug": {"$ne": g["slug"]}}):
+            pytest.skip("no other published guide in this category")
+        assert f"Other guides in {g['category'].replace('&', '&amp;')}" in b
 
 
 class TestIndexes:

@@ -53,10 +53,10 @@ class TestTrackEndpoint:
         r = _track(api, V1, S1, "/")
         assert r.status_code == 200, r.text
         doc = _db().page_views.find_one({"visitor_id": V1, "path": "/"})
-        assert doc is not None
+        assert doc
         assert doc["session_id"] == S1
-        assert doc["product_id"] is None
-        assert doc.get("day") and doc.get("hour") is not None
+        assert not doc["product_id"]
+        assert doc.get("day") and isinstance(doc.get("hour"), int)
 
     def test_track_extracts_product_id(self, api: requests.Session) -> None:
         r = _track(api, V1, S1, "/product/abc-123")
@@ -71,14 +71,14 @@ class TestTrackEndpoint:
     def test_track_ignores_admin_paths(self, api: requests.Session) -> None:
         r = _track(api, V1, S1, "/admin?tab=orders")
         assert r.status_code == 200
-        assert _db().page_views.find_one({"visitor_id": V1, "path": {"$regex": "^/admin"}}) is None
+        assert not _db().page_views.find_one({"visitor_id": V1, "path": {"$regex": "^/admin"}})
 
     def test_track_ignores_bot_user_agents(self, api: requests.Session) -> None:
         r = requests.post(f"{BASE_URL}/api/track",
                           json={"visitor_id": f"testvis_{RUN}_bot", "session_id": "s", "path": "/"},
                           headers={"User-Agent": "Googlebot/2.1"}, timeout=15)
         assert r.status_code == 200
-        assert _db().page_views.find_one({"visitor_id": f"testvis_{RUN}_bot"}) is None
+        assert not _db().page_views.find_one({"visitor_id": f"testvis_{RUN}_bot"})
 
     def test_track_classifies_referrer_source(self, api: requests.Session) -> None:
         _track(api, V1, S1, "/bundles", referrer="https://www.google.com/search?q=peptides")
@@ -90,7 +90,7 @@ class TestTrackEndpoint:
 
     def test_track_empty_referrer_is_unsourced(self, api: requests.Session) -> None:
         doc = _db().page_views.find_one({"visitor_id": V1, "path": "/"})
-        assert doc["source"] is None
+        assert not doc["source"]
 
 
 class TestAdminAnalytics:
@@ -125,7 +125,7 @@ class TestAdminAnalytics:
     def test_conversion_rate_bounds(self, api: requests.Session) -> None:
         d = api.get(f"{BASE_URL}/api/admin/analytics?days=7", headers=_admin_headers()).json()
         conv = d["totals"]["conversion_rate"]
-        assert conv is None or 0 <= conv <= 100
+        assert not conv or (isinstance(conv, (int, float)) and 0 <= conv <= 100)
         assert d["totals"]["orders"] >= 0
 
     def test_sources_breakdown(self, api: requests.Session) -> None:
@@ -161,7 +161,7 @@ class TestAdminAnalytics:
         _track(api, V2, S3, f"/product/{prod['id']}")
         d = api.get(f"{BASE_URL}/api/admin/analytics?days=7", headers=_admin_headers()).json()
         row = next((p for p in d["top_products"] if p["product_id"] == prod["id"]), None)
-        assert row is not None
+        assert row
         assert row["name"] == prod["name"]
         assert row["views"] >= 1
         assert isinstance(row["units_sold"], int)

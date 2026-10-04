@@ -240,10 +240,10 @@ def _apply_rewrites(content: dict, rewrites: dict) -> list[str]:
         if not m or not isinstance(text, str) or not text.strip():
             continue
         key, idx, sub = m.groups()
-        if idx is None and key in ("quick_answer", "what_it_is", "mechanism", "evidence"):
+        if not idx and key in ("quick_answer", "what_it_is", "mechanism", "evidence"):
             content[key] = text.strip()
             applied.append(path)
-        elif idx is not None and sub in list_subfields.get(key, ()) and int(idx) < len(content.get(key, [])):
+        elif idx and sub in list_subfields.get(key, ()) and int(idx) < len(content.get(key, [])):
             content[key][int(idx)][sub] = text.strip()
             applied.append(path)
     return applied

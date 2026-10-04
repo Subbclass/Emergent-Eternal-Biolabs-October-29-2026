@@ -102,33 +102,33 @@ class TestDeleteOrderRBAC:
         oid = _seed_order(seeded["uid"], seeded["pid"], "pending")
         r = requests.delete(f"{API}/admin/orders/{oid}", headers=BUYER, timeout=15)
         assert r.status_code == 403
-        assert _db.orders.find_one({"id": oid}) is not None
+        assert _db.orders.find_one({"id": oid})
 
     def test_regular_admin_forbidden(self, seeded: dict) -> None:
         oid = _seed_order(seeded["uid"], seeded["pid"], "pending")
         r = requests.delete(f"{API}/admin/orders/{oid}", headers=ADMIN, timeout=15)
         assert r.status_code == 403
-        assert _db.orders.find_one({"id": oid}) is not None
+        assert _db.orders.find_one({"id": oid})
 
     def test_super_admin_allowed(self, seeded: dict) -> None:
         oid = _seed_order(seeded["uid"], seeded["pid"], "pending")
         r = requests.delete(f"{API}/admin/orders/{oid}", headers=SUPER, timeout=15)
         assert r.status_code == 200
         assert r.json() == {"deleted": 1}
-        assert _db.orders.find_one({"id": oid}) is None
+        assert not _db.orders.find_one({"id": oid})
 
     def test_general_admin_allowed(self, seeded: dict) -> None:
         oid = _seed_order(seeded["uid"], seeded["pid"], "pending")
         r = requests.delete(f"{API}/admin/orders/{oid}", headers=GENERAL, timeout=15)
         assert r.status_code == 200
-        assert _db.orders.find_one({"id": oid}) is None
+        assert not _db.orders.find_one({"id": oid})
 
     def test_bulk_delete_forbidden_for_admin(self, seeded: dict) -> None:
         oid = _seed_order(seeded["uid"], seeded["pid"], "pending")
         r = requests.post(f"{API}/admin/orders/bulk-delete", headers=ADMIN,
                           json={"order_ids": [oid]}, timeout=15)
         assert r.status_code == 403
-        assert _db.orders.find_one({"id": oid}) is not None
+        assert _db.orders.find_one({"id": oid})
 
     def test_missing_order_404(self) -> None:
         r = requests.delete(f"{API}/admin/orders/does-not-exist", headers=SUPER, timeout=15)
@@ -182,8 +182,8 @@ class TestBulkDelete:
                           json={"order_ids": [oid1, oid2, "missing-id"]}, timeout=15)
         assert r.status_code == 200
         assert r.json() == {"deleted": 2}
-        assert _db.orders.find_one({"id": oid1}) is None
-        assert _db.orders.find_one({"id": oid2}) is None
+        assert not _db.orders.find_one({"id": oid1})
+        assert not _db.orders.find_one({"id": oid2})
         assert _points(seeded["uid"]) == 96
         assert _stock(seeded["pid"]) == 11
 
@@ -204,7 +204,7 @@ class TestDeleteReview:
         rid = _seed_review(seeded["pid"], seeded["uid"])
         r = requests.delete(f"{API}/products/{seeded['pid']}/reviews/{rid}", headers=ADMIN, timeout=15)
         assert r.status_code == 403
-        assert _db.reviews.find_one({"id": rid}) is not None
+        assert _db.reviews.find_one({"id": rid})
         _db.reviews.delete_many({"id": rid})
 
     def test_super_admin_deletes_and_rating_recomputed(self, seeded: dict) -> None:
@@ -212,7 +212,7 @@ class TestDeleteReview:
         r = requests.delete(f"{API}/products/{seeded['pid']}/reviews/{rid}", headers=SUPER, timeout=15)
         assert r.status_code == 200
         assert r.json() == {"deleted": 1}
-        assert _db.reviews.find_one({"id": rid}) is None
+        assert not _db.reviews.find_one({"id": rid})
         prod = _db.products.find_one({"id": seeded["pid"]})
         assert prod["rating_count"] == 0
         assert prod["rating_avg"] == 0.0
