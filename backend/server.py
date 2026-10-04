@@ -15,11 +15,13 @@ from routes.support import router as support_router
 from routes.bulletin import router as bulletin_router, bulletin_autogen_loop
 from routes.analytics import router as analytics_router
 from routes.guides import router as guides_router
+from routes.aeo import router as aeo_router
 
 app = FastAPI()
 
+# aeo_router before guides_router: its fixed /g/* paths must win over the /g/{slug} catch-all
 for r in (auth_router, catalog_router, store_router, orders_router, users_router, support_router, bulletin_router,
-          analytics_router, guides_router):
+          analytics_router, aeo_router, guides_router):
     app.include_router(r, prefix="/api")
 
 

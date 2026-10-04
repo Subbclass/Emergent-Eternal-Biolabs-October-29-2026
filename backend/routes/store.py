@@ -21,14 +21,19 @@ async def sitemap(request: Request):
     base = "https://eternalbiolabs.ca" if host.endswith("eternalbiolabs.ca") else f"https://{host}"
     products = await db.products.find({}, {"_id": 0, "id": 1}).to_list(500)
     guides = await db.guides.find({"status": "published"}, {"_id": 0, "slug": 1, "updated_at": 1}).to_list(300)
+    studies = await db.bulletin_posts.find({"status": "published"}, {"_id": 0, "id": 1, "published_at": 1}).to_list(300)
     urls = [f"<url><loc>{base}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>"]
     for path, freq, prio in (("/bundles", "weekly", "0.7"), ("/research", "weekly", "0.6"),
-                             ("/lab-results", "monthly", "0.6"), ("/calculator", "monthly", "0.5")):
+                             ("/lab-results", "monthly", "0.6"), ("/calculator", "monthly", "0.5"),
+                             ("/api/g/about", "weekly", "0.8"), ("/api/g/lab-results", "weekly", "0.6")):
         urls.append(f"<url><loc>{base}{path}</loc><changefreq>{freq}</changefreq><priority>{prio}</priority></url>")
     urls += [f"<url><loc>{base}/product/{p['id']}</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>" for p in products]
-    # Guides: the plain-HTML page is the canonical (readable by crawlers that do not execute JavaScript)
+    # Plain-HTML twins (readable by crawlers that do not execute JavaScript)
+    urls += [f"<url><loc>{base}/api/g/product/{p['id']}</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>" for p in products]
     urls += [f"<url><loc>{base}/api/g/{g['slug']}</loc><lastmod>{(g.get('updated_at') or '')[:10]}</lastmod>"
              f"<changefreq>monthly</changefreq><priority>0.7</priority></url>" for g in guides]
+    urls += [f"<url><loc>{base}/api/g/study/{s['id']}</loc><lastmod>{(s.get('published_at') or '')[:10]}</lastmod>"
+             f"<changefreq>monthly</changefreq><priority>0.5</priority></url>" for s in studies]
     urls += [f"<url><loc>{base}/api/g/bulletin</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>",
              f"<url><loc>{base}/api/g/store-faq</loc><changefreq>monthly</changefreq><priority>0.4</priority></url>"]
     xml = ('<?xml version="1.0" encoding="UTF-8"?>'
