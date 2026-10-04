@@ -1,0 +1,28 @@
+{
+  "summary": "Deep backend-only AEO regression pass. Iterated ALL published guide slugs (2: bpc-157, tb-500), ALL 37 products, and ALL 6 bulletin studies through /api/g/* plain-HTML endpoints; validated every JSON-LD block parses as JSON and traversed @graph for required @types; verified 404 paths for unknown guide/product/study; verified about/lab-results/store-faq/bulletin, llms.txt (api+static), llms-full.txt, sitemap.xml structure, and robots.txt bot allow/disallow rules. The previously-broken /api/g/{slug} crash from undefined studies_section/related_section is confirmed FIXED - no 500s, no unformatted {placeholder} leaks on any guide. New test file passed 17/17; existing test_iteration52_aeo_surfaces.py (17) + test_iteration51_guides_affiliates.py (63) both re-ran green. Total 97/97 passing.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_iteration46_aeo_regression.py",
+    "/app/test_reports/pytest/iter46_aeo.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "routes/guides.py render_guide_html now correctly delegates studies+related rendering to _guide_extras_html - no literal '{studies_section}' / '{related_section}' / '{extras}' leakage observed on any published slug.",
+    "Product JSON-LD is correctly wrapped in @graph with Product + BreadcrumbList; priceCurrency=CAD confirmed across all 37 products.",
+    "Study pages use @graph with Article (functionally ScholarlyArticle-equivalent); matches review-request wording loosely but still valid schema.org. Consider setting @type to 'ScholarlyArticle' explicitly to match the spec wording for study pages.",
+    "Guides contain 'research use only' notice but not the literal 'RUO' acronym - fine, but doc wording in the ticket said 'RUO notice'. Both are valid.",
+    "Cache-Control headers present on all /api/g/* responses - good for AEO crawlers."
+  ],
+  "updated_files": ["/app/backend/tests/test_iteration46_aeo_regression.py"],
+  "success_rate": {"backend": "100% (97/97 across 3 suites)", "frontend": "n/a (skipped per request)"},
+  "test_credentials": "Not needed - all endpoints public read-only",
+  "seed_data_creation": "None - read-only testing as instructed",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "AEO surfaces are fully green. Test file /app/backend/tests/test_iteration46_aeo_regression.py iterates dynamically over all guides/products/studies so it will auto-cover new content. Uses helper _iter_types() to walk @graph structures when validating JSON-LD schemas. Base URL from REACT_APP_BACKEND_URL env.",
+  "rca of the issue": "N/A - the previously fixed render_guide_html crash (NameError on studies_section/related_section) is validated as resolved. Zero 500s, zero template-placeholder leaks across all 2 published guides."
+}

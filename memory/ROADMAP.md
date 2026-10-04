@@ -1,0 +1,26 @@
+# ROADMAP — Eternal Biolabs
+
+Prioritized backlog. Completed work is recorded in CHANGELOG.md.
+
+## P0
+- Owner: REDEPLOY production (eternalbiolabs.ca) — AEO fixes (batches 53–56), guide self-correction, affiliate payout hardening are preview-only until then.
+- Owner: confirm Cloudflare → AI Crawl Control / "Block AI bots" is OFF on eternalbiolabs.ca (cannot be verified by UA spoofing).
+- Owner: run "Generate missing" in Admin → Guides (or self-correct the 32 production drafts) and review flagged drafts.
+
+## P1
+- Daily Sales Digest — morning admin email summarizing yesterday's orders, revenue, open chats (use `scheduled-recurring-tasks` skill / .emergent/crons.yml rather than an in-app loop).
+
+## P2
+- Test Alert Button — "send test email" beside the notification list in Settings.
+- Live Visitor Count — current browsing count at the top of the Analytics tab.
+- Search Terms Tracking — capture visitor search inputs to track demand.
+- Guides Phase 2/3: comparison pages, related-guide links on SPA page, per-guide view counts in Analytics, dead-link flagging, French guide versions.
+- Affiliates Phase 2/3: email notifications on payout, CSV exports, monthly statements, self-service application.
+- Bundles feature polish (behind settings.bundles_visible); shadcn AlertDialog instead of window.confirm (AdminInbox, product delete).
+- Code style: ruff UP045 (`Optional` → `X | None`) + I001 import sorting across routes/ (cosmetic; B008 Depends defaults are FastAPI-idiomatic false positives).
+
+## P3 / Accepted
+- /api/auth/me 401 console noise for anonymous visitors (cosmetic).
+- Stripe remains DORMANT behind settings.card_payments_enabled (user choice).
+- Super admin not demotable via env removal once stored in DB.
+- No stock check at order creation (decrement at verify by design).
