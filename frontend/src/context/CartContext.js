@@ -62,9 +62,10 @@ export function CartProvider({ children }) {
     }).catch(() => {});
   }, []);
 
-  // Saved cart: pull + merge the server cart once per signed-in user
+  // Saved cart: pull + merge the server cart once per signed-in user; a sign-out starts the next visitor clean
   useEffect(() => {
     if (!user) {
+      if (syncedUserRef.current) setItems([]);
       syncedUserRef.current = null;
       hydratedRef.current = false;
       return;

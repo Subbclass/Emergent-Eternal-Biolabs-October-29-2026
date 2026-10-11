@@ -36,9 +36,11 @@ function GoalSection({ goal, families, onAdd, defaultOpen, forceOpen }) {
           <ChevronDown className={`w-5 h-5 text-[#8C7B6B] shrink-0 lg:hidden transition-transform duration-300 ${expanded ? "rotate-180" : ""}`} />
         </button>
         <div className="flex-1 h-px bg-[#DDD7CF]" />
-        <Link to={`/shop/${goal.slug}`} data-testid={`category-section-link-${goal.slug}`} className="hidden sm:inline-flex items-center gap-1.5 text-[11px] tracking-[0.18em] uppercase font-semibold text-[#8C7B6B] hover:text-[#75665A] transition-colors shrink-0">
-          Goal page <ArrowRight className="w-3.5 h-3.5" />
-        </Link>
+        {!goal.synthetic && (
+          <Link to={`/shop/${goal.slug}`} data-testid={`category-section-link-${goal.slug}`} className="hidden sm:inline-flex items-center gap-1.5 text-[11px] tracking-[0.18em] uppercase font-semibold text-[#8C7B6B] hover:text-[#75665A] transition-colors shrink-0">
+            Goal page <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        )}
       </div>
       <div className={`${expanded ? "grid" : "hidden"} lg:grid grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-10 sm:gap-x-8 sm:gap-y-14`}>
         {families.map((p, i) => <ProductCard key={p.id} p={p} i={i} onAdd={onAdd} />)}
@@ -52,11 +54,17 @@ export default function Shop() {
   const [rawProducts, setRawProducts] = useState([]);
   const [goalSlug, setGoalSlug] = useState(params.get("goal") || "all");
   const [query, setQuery] = useState(params.get("q") || "");
-  const [sortBy, setSortBy] = useState("featured");
+  const [sortBy, setSortBy] = useState(SORTS[params.get("sort")] ? params.get("sort") : "featured");
   const [loading, setLoading] = useState(true);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [barHidden, setBarHidden] = useState(false);
   const { addItem } = useCart();
+
+  // The fixed Sort & Filter pill sits where the chat bubble lives on phones — lift the bubble while on this page
+  useEffect(() => {
+    document.body.classList.add("has-sticky-cta");
+    return () => document.body.classList.remove("has-sticky-cta");
+  }, []);
 
   useEffect(() => {
     let last = window.scrollY;
@@ -80,8 +88,9 @@ export default function Shop() {
     const next = {};
     if (query.trim()) next.q = query.trim();
     if (goalSlug !== "all") next.goal = goalSlug;
+    if (sortBy !== "featured") next.sort = sortBy;
     setParams(next, { replace: true });
-  }, [query, goalSlug, setParams]);
+  }, [query, goalSlug, sortBy, setParams]);
 
   const families = useMemo(() => groupByName(rawProducts), [rawProducts]);
   const activeGoal = GOALS.find((g) => g.slug === goalSlug);
@@ -97,7 +106,7 @@ export default function Shop() {
   const grouped = useMemo(() => {
     const known = GOALS.filter((g) => filtered.some((p) => p.category === g.category)).map((g) => [g, filtered.filter((p) => p.category === g.category)]);
     const extras = [...new Set(filtered.map((p) => p.category))].filter((c) => !goalForCategory(c));
-    return [...known, ...extras.map((c) => [{ slug: c.toLowerCase().replace(/[^a-z0-9]+/g, "-"), name: c, category: c }, filtered.filter((p) => p.category === c)])];
+    return [...known, ...extras.map((c) => [{ slug: c.toLowerCase().replace(/[^a-z0-9]+/g, "-"), name: c, category: c, synthetic: true }, filtered.filter((p) => p.category === c)])];
   }, [filtered]);
 
   const counts = useMemo(() => {

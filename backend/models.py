@@ -14,6 +14,11 @@ class User(BaseModel):
     is_general_admin: bool = False
     is_blocked: bool = False
     points: int = 0
+    has_password: bool = False
+
+class SetPasswordIn(BaseModel):
+    password: str
+    current_password: str | None = None
 
 class SessionRequest(BaseModel):
     session_id: str

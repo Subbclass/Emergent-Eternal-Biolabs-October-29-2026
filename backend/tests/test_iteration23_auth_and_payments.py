@@ -151,9 +151,9 @@ class TestPasswordAuth:
         db.users.delete_one({"email": email})
         db.user_sessions.delete_many({"session_token": s.cookies.get("session_token")})
 
-    def test_register_links_password_to_existing_google_account(self, db: object) -> None:
-        """Google-style user (no password_hash) + POST /auth/register with same email
-           should add password_hash and preserve user_id + points."""
+    def test_register_does_not_link_password_to_existing_google_account(self, db: object) -> None:
+        """Google-style user (no password_hash) + POST /auth/register with same email must be
+           rejected (400, Google hint) and leave the account untouched — no session, no password_hash."""
         email = f"test_link_{uuid.uuid4().hex[:8]}@example.com"
         uid = f"google_link_{uuid.uuid4().hex[:8]}"
         db.users.insert_one({
@@ -162,20 +162,20 @@ class TestPasswordAuth:
             "is_blocked": False, "points": 250, "created_at": _iso(),
         })
         try:
-            r = requests.post(f"{API}/auth/register",
-                              json={"name": "Google Linked", "email": email,
-                                    "password": "LinkedPass123!"}, timeout=15)
-            assert r.status_code == 200, r.text
-            body = r.json()
-            assert body["user_id"] == uid, "user_id must be preserved on link"
-            assert body["points"] == 250, "points must be preserved on link"
+            s = requests.Session()
+            r = s.post(f"{API}/auth/register",
+                       json={"name": "Hijacker", "email": email,
+                             "password": "LinkedPass123!"}, timeout=15)
+            assert r.status_code == 400, r.text
+            detail = r.json()["detail"].lower()
+            assert "already exists" in detail and "google" in detail
+            assert "session_token" not in s.cookies
             doc = db.users.find_one({"user_id": uid})
-            assert doc.get("password_hash", "").startswith("$2b$"), \
-                f"password_hash not bcrypt: {doc.get('password_hash', '')[:20]}"
-            # Now login with password works
+            assert "password_hash" not in doc
+            assert db.user_sessions.count_documents({"user_id": uid}) == 0
             r2 = requests.post(f"{API}/auth/login",
                                json={"email": email, "password": "LinkedPass123!"}, timeout=15)
-            assert r2.status_code == 200
+            assert r2.status_code == 400
         finally:
             db.users.delete_one({"user_id": uid})
             db.user_sessions.delete_many({"user_id": uid})

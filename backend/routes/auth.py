@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Request, Response, Depends
 
 from core import db, ADMIN_EMAILS, SUPER_ADMIN_EMAILS, GENERAL_ADMIN_EMAILS, AUTH_SESSION_URL, EMAIL_RE
 from deps import get_current_user, client_ip
-from models import User, SessionRequest, RegisterIn, LoginIn
+from models import User, SessionRequest, RegisterIn, LoginIn, SetPasswordIn
 
 router = APIRouter()
 
@@ -126,7 +126,8 @@ def _user_payload(u: dict) -> dict:
             "picture": u.get("picture"), "is_admin": bool(u.get("is_admin")),
             "is_super_admin": bool(u.get("is_super_admin")),
             "is_general_admin": bool(u.get("is_general_admin")),
-            "points": int(u.get("points") or 0)}
+            "points": int(u.get("points") or 0),
+            "has_password": bool(u.get("password_hash"))}
 
 async def _check_login_lockout(identifier: str) -> None:
     doc = await db.login_attempts.find_one({"identifier": identifier}, {"_id": 0})
@@ -159,28 +160,38 @@ async def register_with_password(body: RegisterIn, response: Response) -> dict:
         raise HTTPException(status_code=400, detail="Please enter your name.")
     if len(body.password) < PASSWORD_MIN_LEN:
         raise HTTPException(status_code=400, detail=f"Password must be at least {PASSWORD_MIN_LEN} characters.")
-    existing = await db.users.find_one({"email": email}, {"_id": 0})
+    existing = await db.users.find_one({"email": email}, {"_id": 0, "is_blocked": 1, "password_hash": 1})
     if existing:
         if existing.get("is_blocked"):
             raise HTTPException(status_code=403, detail="This account has been blocked. Contact support if you believe this is a mistake.")
-        if existing.get("password_hash"):
-            raise HTTPException(status_code=400, detail="An account with this email already exists. Please sign in.")
-        # Google account with the same email: link by adding a password
-        await db.users.update_one({"user_id": existing["user_id"]},
-                                  {"$set": {"password_hash": hash_password(body.password)}})
-        user = await db.users.find_one({"user_id": existing["user_id"]}, {"_id": 0})
-    else:
-        is_admin, is_super, is_general = _env_role_flags(email)
-        referred_by = await _resolve_referrer(body.referral_email, email, strict=True)
-        user = {"user_id": f"user_{uuid.uuid4().hex[:12]}", "email": email, "name": name,
-                "picture": None, "is_admin": is_admin, "is_super_admin": is_super,
-                "is_general_admin": is_general, "is_blocked": False, "points": 0,
-                "referred_by": referred_by, "referral_awarded": False,
-                "password_hash": hash_password(body.password),
-                "created_at": datetime.now(timezone.utc).isoformat()}
-        await db.users.insert_one(dict(user))
+        # Never attach a password to someone else's Google account — ownership of the email is unproven here.
+        hint = "Please sign in." if existing.get("password_hash") else \
+            "Please sign in with Google — you can add a password from your account page afterwards."
+        raise HTTPException(status_code=400, detail=f"An account with this email already exists. {hint}")
+    is_admin, is_super, is_general = _env_role_flags(email)
+    referred_by = await _resolve_referrer(body.referral_email, email, strict=True)
+    user = {"user_id": f"user_{uuid.uuid4().hex[:12]}", "email": email, "name": name,
+            "picture": None, "is_admin": is_admin, "is_super_admin": is_super,
+            "is_general_admin": is_general, "is_blocked": False, "points": 0,
+            "referred_by": referred_by, "referral_awarded": False,
+            "password_hash": hash_password(body.password),
+            "created_at": datetime.now(timezone.utc).isoformat()}
+    await db.users.insert_one(dict(user))
     await _issue_session(user["user_id"], response)
     return _user_payload(user)
+
+
+@router.post("/auth/set-password")
+async def set_password(body: SetPasswordIn, user: User = Depends(get_current_user)) -> dict:
+    """Add (Google-only account) or change (password account) the password of the signed-in user."""
+    if len(body.password) < PASSWORD_MIN_LEN:
+        raise HTTPException(status_code=400, detail=f"Password must be at least {PASSWORD_MIN_LEN} characters.")
+    doc = await db.users.find_one({"user_id": user.user_id}, {"_id": 0, "password_hash": 1}) or {}
+    current_hash = doc.get("password_hash")
+    if current_hash and not verify_password(body.current_password or "", current_hash):
+        raise HTTPException(status_code=400, detail="Your current password is incorrect.")
+    await db.users.update_one({"user_id": user.user_id}, {"$set": {"password_hash": hash_password(body.password)}})
+    return {"message": "Password saved.", "has_password": True}
 
 @router.post("/auth/login")
 async def login_with_password(body: LoginIn, request: Request, response: Response) -> dict:
@@ -194,7 +205,7 @@ async def login_with_password(body: LoginIn, request: Request, response: Respons
     if user.get("is_blocked"):
         raise HTTPException(status_code=403, detail="This account has been blocked. Contact support if you believe this is a mistake.")
     if not user.get("password_hash"):
-        raise HTTPException(status_code=400, detail="This account was created with Google sign-in. Use 'Continue with Google', or add a password via Create Account.")
+        raise HTTPException(status_code=400, detail="This account was created with Google sign-in. Use 'Continue with Google' — you can add a password from your account page afterwards.")
     if not verify_password(body.password, user["password_hash"]):
         await _record_login_failure(identifier)
         raise HTTPException(status_code=401, detail="Invalid email or password.")

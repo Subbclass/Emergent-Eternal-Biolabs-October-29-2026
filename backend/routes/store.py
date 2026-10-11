@@ -212,6 +212,16 @@ async def claim_coupon_use(coupon: dict) -> None:
         raise HTTPException(status_code=400, detail="This coupon has been fully redeemed")
 
 
+async def release_coupon_use(code: str) -> None:
+    """Give a redemption slot back when the order that claimed it is cancelled or deleted (floored at 0)."""
+    await db.coupons.update_one({"code": code, "uses_count": {"$gt": 0}}, {"$inc": {"uses_count": -1}})
+
+
+async def reclaim_coupon_use(code: str) -> None:
+    """Re-take the slot when a cancelled order is reinstated by an admin (no cap check — admin override)."""
+    await db.coupons.update_one({"code": code}, {"$inc": {"uses_count": 1}})
+
+
 async def check_coupon_user_limit(coupon: dict, user_id: str) -> None:
     """Reject reuse when the coupon is limited to one use per customer."""
     if not coupon.get("once_per_user"):

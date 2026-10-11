@@ -17,7 +17,7 @@ from deps import get_current_user, require_admin, require_super_admin, log_admin
 from models import (User, Order, OrderCreate, OrderItem, OrderItemIn, ShippingAddress,
                     StatusUpdate, TrackingUpdate, BulkDeleteOrders, PaymentCheckoutIn,
                     CartSyncIn, OrderNoteIn, CouponApplied)
-from routes.store import get_active_coupon, coupon_discount_for, claim_coupon_use, check_coupon_user_limit, _bundle_view
+from routes.store import get_active_coupon, coupon_discount_for, claim_coupon_use, check_coupon_user_limit, _bundle_view, release_coupon_use, reclaim_coupon_use
 from routes.catalog import notify_stock_alerts
 from emails import (send_order_email, send_low_stock_email, send_review_reminder_email,
                     send_referral_reward_email, send_new_order_alert_email)
@@ -557,8 +557,15 @@ async def _apply_verification(existing: dict, update: dict) -> None:
         update["referral_awarded"] = True
 
 
+def _applied_coupon_codes(existing: dict) -> list[str]:
+    codes = [a["code"] for a in (existing.get("coupons_applied") or []) if a.get("code")]
+    if not codes and existing.get("coupon_code"):
+        codes = [existing["coupon_code"]]
+    return codes
+
+
 async def _apply_cancellation(existing: dict, update: dict, prev: str) -> None:
-    """Restore stock, claw back earned + referral points and refund redeemed points."""
+    """Restore stock, claw back earned + referral points, refund redeemed points and release coupon slots."""
     if prev in ("verified", "shipped", "completed"):
         await adjust_inventory(existing.get("items", []), +1)
         if existing.get("points_earned"):
@@ -569,6 +576,8 @@ async def _apply_cancellation(existing: dict, update: dict, prev: str) -> None:
     if existing.get("rewards_points_used"):
         await db.users.update_one({"user_id": existing["user_id"]},
                                   {"$inc": {"points": int(existing["rewards_points_used"])}})
+    for code in _applied_coupon_codes(existing):
+        await release_coupon_use(code)
 
 
 VALID_ORDER_STATUSES = ("pending", "awaiting_payment", "verified", "shipped", "completed", "cancelled")
@@ -588,6 +597,9 @@ async def _apply_unverification(existing: dict, update: dict) -> None:
 
 
 async def _apply_status_transition(existing: dict, update: dict, new_status: str, prev: str) -> None:
+    if prev == "cancelled" and new_status != "cancelled":
+        for code in _applied_coupon_codes(existing):
+            await reclaim_coupon_use(code)
     if new_status == "verified" and prev not in PAID_STATUSES:
         await _apply_verification(existing, update)
     elif new_status in ("pending", "awaiting_payment") and prev in PAID_STATUSES:

@@ -7,6 +7,7 @@ import { useAuth } from "../context/AuthContext";
 import { StatusBadge } from "../components/StatusBadge";
 import { Seo } from "../components/Seo";
 import { AffiliateEarnings } from "../components/AffiliateEarnings";
+import { AccountPassword } from "../components/AccountPassword";
 
 export default function MyOrders() {
   const { user, loading: authLoading } = useAuth();
@@ -105,6 +106,8 @@ export default function MyOrders() {
       )}
 
       <AffiliateEarnings />
+
+      <AccountPassword />
 
       {orders.length === 0 ? (
         <div className="text-center py-20">

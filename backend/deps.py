@@ -71,6 +71,7 @@ async def _load_user(user_id: str) -> User:
     if user_doc.get("is_blocked"):
         raise HTTPException(status_code=403, detail="This account has been blocked.")
     user_doc.setdefault("is_admin", False)
+    user_doc["has_password"] = bool(user_doc.get("password_hash"))
     return User(**user_doc)
 
 
