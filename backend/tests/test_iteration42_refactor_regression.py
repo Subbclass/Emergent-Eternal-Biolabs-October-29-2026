@@ -7,6 +7,8 @@ import time
 import uuid
 from pathlib import Path
 
+from collections.abc import Iterator
+
 import pytest
 import requests
 
@@ -99,7 +101,7 @@ DEFAULT_ETRANSFER_STEPS_COUNT = 3
 
 
 @pytest.fixture(scope="module")
-def _saved_settings():
+def _saved_settings() -> Iterator[dict]:
     r = requests.get(f"{API}/admin/settings", headers=H_GENERAL, timeout=15)
     assert r.status_code == 200
     original = r.json()
@@ -160,7 +162,7 @@ def cheap_product() -> str:
 
 
 @pytest.fixture
-def cleanup_orders():
+def cleanup_orders() -> Iterator[list[str]]:
     ids: list[str] = []
     yield ids
     for oid in ids:

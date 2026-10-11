@@ -70,7 +70,7 @@ async def verify_turnstile(token: Optional[str], remote_ip: Optional[str]) -> bo
 
 class OrderRejected(HTTPException):
     """Anti-bot guard failure; `reason` is recorded to db.order_rejections for the admin log."""
-    def __init__(self, reason: str, status_code: int, detail: str):
+    def __init__(self, reason: str, status_code: int, detail: str) -> None:
         super().__init__(status_code=status_code, detail=detail)
         self.reason = reason
 
@@ -336,26 +336,35 @@ def _stack_coupons(primary: Optional[dict], primary_discount: float,
     return applied
 
 
-async def _price_order(body: OrderCreate, user: User) -> dict:
-    """Compute line items and every money component (discounts, coupons, rewards, shipping, fees)."""
-    items, subtotal, volume_discount = await build_order_items(body.items)
+async def _coupon_stage(body: OrderCreate, user: User, items: list, subtotal: float, volume_discount: float) -> tuple[list[dict], float, float]:
+    """Returns (stacked coupons applied, primary/volume discount, total coupon discount)."""
     coupons = await _resolve_coupons(body, user)
     primary, primary_discount, discount_amount = _primary_vs_volume(items, subtotal, volume_discount, coupons)
-    merch_total = round(subtotal - discount_amount, 2)
-    applied = _stack_coupons(primary, primary_discount, coupons, merch_total)
-    coupon_discount = round(sum(a["discount"] for a in applied), 2)
-    after_coupon = round(merch_total - coupon_discount, 2)
-    rewards_discount, points_used = await _resolve_rewards(user, body.redeem_points, after_coupon)
+    applied = _stack_coupons(primary, primary_discount, coupons, round(subtotal - discount_amount, 2))
+    return applied, discount_amount, round(sum(a["discount"] for a in applied), 2)
+
+
+async def _shipping_and_fees(body: OrderCreate, items: list, merch_total: float, net_after_rewards: float) -> dict:
     shipping = await shipping_for(merch_total, body.shipping_method, await count_units(items))
-    protection_base = round(after_coupon - rewards_discount + shipping, 2)
+    protection_base = round(net_after_rewards + shipping, 2)
     package_protection = round(protection_base * 0.02, 2) if body.package_protection else 0.0
     pre_fee_total = round(protection_base + package_protection, 2)
     card_fee = await card_fee_for(pre_fee_total) if body.payment_method == "card" else 0.0
+    return {"shipping": shipping, "package_protection": package_protection, "card_fee": card_fee,
+            "total": round(pre_fee_total + card_fee, 2)}
+
+
+async def _price_order(body: OrderCreate, user: User) -> dict:
+    """Compute line items and every money component (discounts, coupons, rewards, shipping, fees)."""
+    items, subtotal, volume_discount = await build_order_items(body.items)
+    applied, discount_amount, coupon_discount = await _coupon_stage(body, user, items, subtotal, volume_discount)
+    merch_total = round(subtotal - discount_amount, 2)
+    after_coupon = round(merch_total - coupon_discount, 2)
+    rewards_discount, points_used = await _resolve_rewards(user, body.redeem_points, after_coupon)
+    fees = await _shipping_and_fees(body, items, merch_total, round(after_coupon - rewards_discount, 2))
     return {"items": items, "subtotal": subtotal, "discount_amount": discount_amount,
             "coupons": applied, "coupon_discount": coupon_discount,
-            "rewards_discount": rewards_discount, "points_used": points_used,
-            "package_protection": package_protection,
-            "shipping": shipping, "card_fee": card_fee, "total": round(pre_fee_total + card_fee, 2)}
+            "rewards_discount": rewards_discount, "points_used": points_used, **fees}
 
 
 async def _validate_order_request(body: OrderCreate) -> ShippingAddress:
@@ -434,7 +443,7 @@ async def get_order(order_id: str, user: User = Depends(get_current_user)) -> Or
 
 @router.get("/admin/orders", response_model=List[Order])
 async def admin_orders(status: Optional[str] = None, q: Optional[str] = None, sort: str = "date_desc",
-                       admin: User = Depends(require_admin)):
+                       admin: User = Depends(require_admin)) -> list[Order]:
     query = {}
     if status:
         query["status"] = status
@@ -662,7 +671,7 @@ async def bulk_delete_orders(body: BulkDeleteOrders, su: User = Depends(require_
 
 
 # ---------- Card payments (Stripe) ----------
-def _create_stripe_session(order: dict, origin_url: str):
+def _create_stripe_session(order: dict, origin_url: str) -> stripe.checkout.Session:
     amount_cents = int(round(order["total"] * 100))
     return stripe.checkout.Session.create(
         line_items=[{"price_data": {
@@ -677,7 +686,7 @@ def _create_stripe_session(order: dict, origin_url: str):
     )
 
 
-async def _start_stripe_session(order: dict, origin: str):
+async def _start_stripe_session(order: dict, origin: str) -> stripe.checkout.Session:
     try:
         return await asyncio.to_thread(_create_stripe_session, order, origin)
     except Exception as e:

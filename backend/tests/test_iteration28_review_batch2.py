@@ -12,6 +12,8 @@ from __future__ import annotations
 import os
 import uuid
 
+from collections.abc import Iterator
+
 import pytest
 import requests
 from dotenv import load_dotenv
@@ -59,7 +61,7 @@ def api() -> requests.Session:
 
 
 @pytest.fixture(scope="module")
-def seeded_chats(api: requests.Session):
+def seeded_chats(api: requests.Session) -> Iterator[dict]:
     """Seed one chat WITH email and one WITHOUT; clean both up afterwards."""
     sids = {"with_email": f"iter28email_{uuid.uuid4().hex[:10]}",
             "no_email": f"iter28noemail_{uuid.uuid4().hex[:10]}"}

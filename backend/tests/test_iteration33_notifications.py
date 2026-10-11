@@ -11,6 +11,8 @@ import os
 import uuid
 
 import pymongo
+from collections.abc import Iterator
+
 import pytest
 import requests
 from dotenv import load_dotenv
@@ -93,7 +95,7 @@ class TestNotificationEmailSettings:
 
 class TestChatUnreadLifecycle:
     @pytest.fixture(scope="class")
-    def chat_session(self, api: requests.Session):
+    def chat_session(self, api: requests.Session) -> Iterator[str]:
         sid = f"testnotif_{uuid.uuid4().hex[:14]}"
         r = api.post(f"{BASE_URL}/api/support/chat",
                      json={"session_id": sid, "message": "Hello, first message here.",

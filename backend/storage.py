@@ -1,7 +1,10 @@
 import os
+from collections.abc import Callable
+from pathlib import Path
 import requests
+from dotenv import load_dotenv
 
-import core  # noqa: F401 — ensures .env is loaded before env reads
+load_dotenv(Path(__file__).parent / ".env")
 
 STORAGE_URL = "https://integrations.emergentagent.com/objstore/api/v1/storage"
 EMERGENT_KEY = os.environ.get("EMERGENT_LLM_KEY")
@@ -21,7 +24,7 @@ def init_storage() -> str:
     return _state["key"]
 
 
-def _with_fresh_key_on_403(send) -> requests.Response:
+def _with_fresh_key_on_403(send: Callable[[str], requests.Response]) -> requests.Response:
     resp = send(init_storage())
     if resp.status_code == 403:
         _state["key"] = None

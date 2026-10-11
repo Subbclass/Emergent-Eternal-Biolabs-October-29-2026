@@ -33,7 +33,7 @@ async def _resolve_referrer(referral_email: str | None, new_email: str, strict: 
 
 
 @router.post("/auth/session")
-async def create_session(body: SessionRequest, response: Response):
+async def create_session(body: SessionRequest, response: Response) -> dict:
     async with httpx.AsyncClient() as hc:
         resp = await hc.get(AUTH_SESSION_URL, headers={"X-Session-ID": body.session_id})
     if resp.status_code != 200:
@@ -81,11 +81,11 @@ async def create_session(body: SessionRequest, response: Response):
             "is_general_admin": is_general}
 
 @router.get("/auth/me", response_model=User)
-async def get_me(user: User = Depends(get_current_user)):
+async def get_me(user: User = Depends(get_current_user)) -> User:
     return user
 
 @router.post("/auth/logout")
-async def logout(request: Request, response: Response):
+async def logout(request: Request, response: Response) -> dict:
     token = request.cookies.get("session_token")
     if token:
         await db.user_sessions.delete_one({"session_token": token})

@@ -49,7 +49,7 @@ def _extract_json_array(text: str) -> list:
         return []
 
 
-def _normalize_post(p) -> Optional[dict]:
+def _normalize_post(p: object) -> Optional[dict]:
     if not isinstance(p, dict) or not p.get("title") or not p.get("summary"):
         return None
     year = str(p.get("year") or "")

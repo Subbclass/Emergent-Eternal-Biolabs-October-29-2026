@@ -43,7 +43,7 @@ requires_turnstile_off = pytest.mark.skipif(
     reason="Turnstile enabled — skipping order-place path")
 
 
-def _db():
+def _db() -> pymongo.database.Database:
     return pymongo.MongoClient(os.environ["MONGO_URL"])[os.environ["DB_NAME"]]
 
 
@@ -52,12 +52,12 @@ def _iso(days: int = 0) -> str:
 
 
 @pytest.fixture(scope="module")
-def db():
+def db() -> pymongo.database.Database:
     return _db()
 
 
 @pytest.fixture(scope="module", autouse=True)
-def ensure_password_tester(db):
+def ensure_password_tester(db: pymongo.database.Database) -> None:
     """Guarantee the password.tester account exists with the known password before running."""
     r = requests.post(f"{API}/auth/login",
                       json={"email": PASSWORD_ACCOUNT_EMAIL, "password": PASSWORD_ACCOUNT_PW},
@@ -74,14 +74,14 @@ def ensure_password_tester(db):
 
 
 @pytest.fixture
-def clear_lockouts(db):
+def clear_lockouts(db: pymongo.database.Database) -> Iterator[None]:
     """Wipe login_attempts for the affected identifiers before/after brute-force tests."""
     yield
     db.login_attempts.delete_many({})
 
 
 @pytest.fixture(scope="class")
-def enable_card_payments():
+def enable_card_payments() -> Iterator[None]:
     """Card payments are OFF in the live store (user choice) — temporarily enable for these tests."""
     sdb = _db()
     prev = bool((sdb.settings.find_one({"key": "store_settings"}) or {}).get("card_payments_enabled", False))
@@ -108,7 +108,7 @@ class TestPasswordAuth:
         assert me.status_code == 200
         assert me.json()["email"] == PASSWORD_ACCOUNT_EMAIL
 
-    def test_login_wrong_password_401(self, clear_lockouts) -> None:
+    def test_login_wrong_password_401(self, clear_lockouts: None) -> None:
         r = requests.post(f"{API}/auth/login",
                           json={"email": PASSWORD_ACCOUNT_EMAIL, "password": "WrongPass999!"}, timeout=15)
         assert r.status_code == 401
@@ -180,7 +180,7 @@ class TestPasswordAuth:
             db.users.delete_one({"user_id": uid})
             db.user_sessions.delete_many({"user_id": uid})
 
-    def test_brute_force_lockout_after_five_failures(self, db: object, clear_lockouts) -> None:
+    def test_brute_force_lockout_after_five_failures(self, db: object, clear_lockouts: None) -> None:
         email = f"TEST_lock_{uuid.uuid4().hex[:8]}@example.com"
         # Seed a user with a known password
         r = requests.post(f"{API}/auth/register",
@@ -201,7 +201,7 @@ class TestPasswordAuth:
                 if rr.status_code == 429:
                     locked = rr
                     break
-            assert locked, f"Expected 429 lockout within 8 attempts, got {statuses}"
+            assert isinstance(locked, requests.Response), f"Expected 429 lockout within 8 attempts, got {statuses}"
             assert all(s == 401 for s in statuses[:-1]), f"Expected 401s before lockout, got {statuses}"
             assert "minute" in locked.json()["detail"].lower()
             # Even correct password is now locked out
@@ -255,7 +255,7 @@ def _set_status(oid: str, status: str) -> requests.Response:
 
 
 @pytest.fixture(scope="class")
-def referral_flow(request, db: object) -> Iterator[dict]:
+def referral_flow(request: pytest.FixtureRequest, db: object) -> Iterator[dict]:
     """Dedicated referrer + referred user + one pending order (the shared buyer's points move under xdist)."""
     referrer_email = f"test_refsrc_{uuid.uuid4().hex[:8]}@example.com"
     ref_uid = _register(referrer_email, "Ref Src")
@@ -323,7 +323,7 @@ def buyer_headers() -> dict:
 
 
 @pytest.fixture
-def cleanup_orders():
+def cleanup_orders() -> Iterator[list[str]]:
     created: list[str] = []
     yield created
     db = _db()
@@ -367,7 +367,7 @@ def _order_payload(product_id: str, qty: int = 1, method: str = "etransfer") -> 
 @requires_turnstile_off
 @pytest.mark.usefixtures("enable_card_payments")
 class TestCardOrderFlow:
-    def test_card_order_creates_awaiting_payment_with_card_fee(self, buyer_headers: dict, cleanup_orders) -> None:
+    def test_card_order_creates_awaiting_payment_with_card_fee(self, buyer_headers: dict, cleanup_orders: list[str]) -> None:
         prod = _first_in_stock_product()
         pre_stock = prod["stock_quantity"]
 
@@ -399,7 +399,7 @@ class TestCardOrderFlow:
         assert after["stock_quantity"] == pre_stock, \
             f"Stock decremented for awaiting_payment: {pre_stock} -> {after['stock_quantity']}"
 
-    def test_etransfer_order_pending_no_card_fee(self, buyer_headers: dict, cleanup_orders) -> None:
+    def test_etransfer_order_pending_no_card_fee(self, buyer_headers: dict, cleanup_orders: list[str]) -> None:
         prod = _first_in_stock_product()
         from _helpers import post_order_with_retry
         r = post_order_with_retry(f"{API}/orders", _order_payload(prod["id"], qty=1, method="etransfer"),
@@ -426,7 +426,7 @@ class TestCardOrderFlow:
 @requires_turnstile_off
 @pytest.mark.usefixtures("enable_card_payments")
 class TestStripeCheckout:
-    def test_create_checkout_and_status_pending(self, buyer_headers: dict, cleanup_orders) -> None:
+    def test_create_checkout_and_status_pending(self, buyer_headers: dict, cleanup_orders: list[str]) -> None:
         prod = _first_in_stock_product()
         from _helpers import post_order_with_retry
         r = post_order_with_retry(f"{API}/orders", _order_payload(prod["id"], qty=1, method="card"),
@@ -447,7 +447,7 @@ class TestStripeCheckout:
         assert st.status_code == 200
         assert st.json()["payment_status"] == "pending"
 
-    def test_checkout_for_another_users_order_returns_403(self, buyer_headers: dict, cleanup_orders) -> None:
+    def test_checkout_for_another_users_order_returns_403(self, buyer_headers: dict, cleanup_orders: list[str]) -> None:
         prod = _first_in_stock_product()
         from _helpers import post_order_with_retry
         r = post_order_with_retry(f"{API}/orders", _order_payload(prod["id"], qty=1, method="card"),
@@ -461,7 +461,7 @@ class TestStripeCheckout:
                             json={"order_id": order["id"], "origin_url": BASE_URL}, timeout=20)
         assert chk.status_code == 403
 
-    def test_checkout_for_non_awaiting_order_returns_400(self, buyer_headers: dict, cleanup_orders) -> None:
+    def test_checkout_for_non_awaiting_order_returns_400(self, buyer_headers: dict, cleanup_orders: list[str]) -> None:
         prod = _first_in_stock_product()
         from _helpers import post_order_with_retry
         r = post_order_with_retry(f"{API}/orders", _order_payload(prod["id"], qty=1, method="etransfer"),

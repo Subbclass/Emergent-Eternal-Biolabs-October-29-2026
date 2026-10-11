@@ -137,11 +137,11 @@ def _mongo_env() -> tuple:
     return mongo_url, db_name
 
 
-def _mongo_op(fn_name: str, *args):
+def _mongo_op(fn_name: str, *args: object) -> object:
     import asyncio
     from motor.motor_asyncio import AsyncIOMotorClient
 
-    async def run():
+    async def run() -> object:
         mongo_url, db_name = _mongo_env()
         client = AsyncIOMotorClient(mongo_url)
         try:

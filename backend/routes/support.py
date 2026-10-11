@@ -4,6 +4,7 @@ import asyncio
 import time as _time
 from datetime import datetime, timezone
 from typing import Optional
+from collections.abc import AsyncIterator
 from fastapi import APIRouter, HTTPException, Request, Depends
 from fastapi.responses import StreamingResponse
 from pymongo.errors import DuplicateKeyError
@@ -185,7 +186,7 @@ async def _upsert_conversation(session_id: str, message: str, email_in: str, use
     return (convo or {}).get("messages", [])
 
 
-async def _make_support_llm(session_id: str, user: Optional[User]):
+async def _make_support_llm(session_id: str, user: Optional[User]) -> object:
     from emergentintegrations.llm.chat import LlmChat
     return LlmChat(
         api_key=os.environ.get("EMERGENT_LLM_KEY", ""),
@@ -202,10 +203,10 @@ async def _persist_assistant_reply(session_id: str, reply: str) -> None:
          "$set": {"updated_at": now}})
 
 
-def _stream_reply(chat, prompt: str, session_id: str):
+def _stream_reply(chat: object, prompt: str, session_id: str) -> AsyncIterator[str]:
     from emergentintegrations.llm.chat import UserMessage, TextDelta, StreamDone
 
-    async def gen():
+    async def gen() -> AsyncIterator[str]:
         reply = ""
         try:
             async for ev in chat.stream_message(UserMessage(text=prompt)):
@@ -226,7 +227,7 @@ def _stream_reply(chat, prompt: str, session_id: str):
 
 
 @router.post("/support/chat")
-async def support_chat(body: SupportChatIn, request: Request, user: Optional[User] = Depends(get_optional_user)):
+async def support_chat(body: SupportChatIn, request: Request, user: Optional[User] = Depends(get_optional_user)) -> StreamingResponse:
     session_id = body.session_id.strip()[:64]
     message = body.message.strip()[:2000]
     if not session_id or not message:

@@ -26,7 +26,7 @@ V1, V2 = f"testvis_{RUN}_a", f"testvis_{RUN}_b"
 S1, S2, S3 = f"testsess_{RUN}_1", f"testsess_{RUN}_2", f"testsess_{RUN}_3"
 
 
-def _db():
+def _db() -> pymongo.database.Database:
     return pymongo.MongoClient(os.environ["MONGO_URL"])[os.environ["DB_NAME"]]
 
 
@@ -42,7 +42,7 @@ def api() -> requests.Session:
     _db().page_views.delete_many({"visitor_id": {"$regex": f"^testvis_{RUN}"}})
 
 
-def _track(api, visitor, session, path, referrer="", **kw):
+def _track(api: requests.Session, visitor: str, session: str, path: str, referrer: str = "", **kw: object) -> requests.Response:
     return api.post(f"{BASE_URL}/api/track",
                     json={"visitor_id": visitor, "session_id": session, "path": path,
                           "referrer": referrer}, **kw)
@@ -95,7 +95,7 @@ class TestTrackEndpoint:
 
 class TestAdminAnalytics:
     @pytest.fixture(scope="class", autouse=True)
-    def seed_traffic(self, api: requests.Session):
+    def seed_traffic(self, api: requests.Session) -> None:
         # V1/S2: 2-page session from Google (not a bounce). V2/S3: 1-page direct session (bounce).
         _track(api, V1, S2, "/lab-results", referrer="https://www.google.com/")
         _track(api, V1, S2, "/calculator")

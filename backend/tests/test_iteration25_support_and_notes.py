@@ -9,7 +9,6 @@ Covers:
 from __future__ import annotations
 
 import os
-import time
 import uuid
 
 import pytest
@@ -35,7 +34,7 @@ def api() -> requests.Session:
 
 
 @pytest.fixture(scope="module")
-def anon_session_id():
+def anon_session_id() -> str:
     # Unique per-run so we don't collide with prior tests/rate-limit.
     # Self-seeds the conversation so this module's classes work on any xdist worker.
     sid = f"testcs_{uuid.uuid4().hex[:16]}"
@@ -212,7 +211,7 @@ class TestOrderNotes:
         assert r.status_code == 200
         assert any(n["id"] == note["id"] and n["text"] == note["text"] for n in r.json())
 
-    def _assert_summary_counts(self, api) -> None:
+    def _assert_summary_counts(self, api: requests.Session) -> None:
         r = api.get(f"{BASE_URL}/api/admin/orders/notes-summary",
                     headers=_admin_headers())
         assert r.status_code == 200

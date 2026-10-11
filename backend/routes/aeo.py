@@ -21,11 +21,11 @@ PRODUCT_FIELDS = {"_id": 0, "id": 1, "name": 1, "dosage": 1, "category": 1, "pri
                   "lab_result_url": 1, "rating_avg": 1, "rating_count": 1, "references": 1}
 
 
-def _esc(v) -> str:
+def _esc(v: object) -> str:
     return html.escape(str(v or ""))
 
 
-def _money(v) -> str:
+def _money(v: object) -> str:
     return f"${float(v or 0):,.2f} CAD"
 
 
@@ -202,6 +202,12 @@ async def _product_context(p: dict) -> tuple[list[dict], Optional[dict], list[di
     return variants, guide, studies
 
 
+def _availability_line(p: dict) -> str:
+    stock = "<span class='stock'>In stock</span>" if p.get("in_stock") else "<span class='stock out'>Out of stock</span>"
+    purity = f" · Purity {_esc(p['purity'])}" if p.get("purity") else ""
+    return f"<p>{stock}{purity} · Ships within Canada · Interac e-Transfer</p>"
+
+
 @router.get("/g/product/{product_id}", response_class=HTMLResponse)
 async def product_html(product_id: str, request: Request) -> HTMLResponse:
     base = _base_from(request)
@@ -211,12 +217,10 @@ async def product_html(product_id: str, request: Request) -> HTMLResponse:
     variants, guide, studies = await _product_context(p)
     faq_html = "".join(f"<h3>{_esc(f['q'])}</h3><p>{_esc(f['a'])}</p>" for f in (await store_faq_items())[:3])
     title, url, store_url = _product_name(p), f"{base}/api/g/product/{p['id']}", f"{base}/product/{p['id']}"
-    stock = "<span class='stock'>In stock</span>" if p.get("in_stock") else "<span class='stock out'>Out of stock</span>"
-    purity = f" · Purity {_esc(p['purity'])}" if p.get("purity") else ""
     body = f"""<article><nav class="meta"><a href="{base}/">Shop</a> › {_esc(p.get('category'))} › {_esc(title)}</nav>
 <p class="eyebrow" style="margin-top:18px">{_esc(p.get('category'))}</p><h1>{_esc(title)}</h1>
 <p class="meta">{_esc(p.get('description'))}</p>
-<section class="shop"><p class="price">{_money(p['price'])}</p><p>{stock}{purity} · Ships within Canada · Interac e-Transfer</p>
+<section class="shop"><p class="price">{_money(p['price'])}</p>{_availability_line(p)}
 <p><a class="btn solid" href="{store_url}">View in store &amp; add to cart</a></p></section>
 <section><h2>Description</h2>{_paras(p.get('long_description') or p.get('description') or '')}</section>
 {_product_sections(p, guide, studies, variants, base)}

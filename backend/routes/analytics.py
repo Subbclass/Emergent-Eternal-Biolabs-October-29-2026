@@ -27,7 +27,7 @@ SOURCE_RULES = [
 ]
 
 
-def _classify_source(referrer: str):
+def _classify_source(referrer: str) -> str | None:
     """Map an external referrer URL to a friendly source label (or its domain)."""
     ref = (referrer or "").strip()[:300]
     if not ref.startswith("http"):

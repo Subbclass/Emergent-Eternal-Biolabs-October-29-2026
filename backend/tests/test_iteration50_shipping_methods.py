@@ -143,7 +143,7 @@ class TestShippingMethods:
     # --- modes: Manual = configured price always charged; Automatic = rate table by unit count + free Standard over threshold ---
 
     @staticmethod
-    def _with_settings(patch: dict):
+    def _with_settings(patch: dict) -> dict:
         cur = requests.get(f"{API}/admin/settings", headers=H_ADMIN, timeout=15).json()
         r = requests.put(f"{API}/admin/settings", json={**cur, **patch}, headers=H_ADMIN, timeout=15)
         assert r.status_code == 200, r.text

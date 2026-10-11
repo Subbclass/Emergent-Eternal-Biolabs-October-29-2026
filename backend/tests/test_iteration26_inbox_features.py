@@ -14,6 +14,8 @@ from __future__ import annotations
 import os
 import uuid
 
+from collections.abc import Iterator
+
 import pytest
 import requests
 from dotenv import load_dotenv
@@ -56,7 +58,7 @@ def buyer_sid() -> str:
 
 
 @pytest.fixture(scope="module", autouse=True)
-def cleanup(api: requests.Session, anon_sid: str, buyer_sid: str):
+def cleanup(api: requests.Session, anon_sid: str, buyer_sid: str) -> Iterator[None]:
     yield
     for sid in (anon_sid, buyer_sid):
         try:

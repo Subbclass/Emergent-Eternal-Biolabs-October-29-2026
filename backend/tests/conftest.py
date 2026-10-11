@@ -7,6 +7,7 @@ import os
 from datetime import datetime, timedelta, timezone
 
 import pymongo
+import pytest
 from dotenv import load_dotenv
 
 load_dotenv("/app/backend/.env")
@@ -51,7 +52,7 @@ def _seed_fixture_order(db: pymongo.database.Database) -> None:
     })
 
 
-def pytest_configure(config) -> None:  # runs once per xdist worker; all writes idempotent
+def pytest_configure(config: pytest.Config) -> None:  # runs once per xdist worker; all writes idempotent
     db = pymongo.MongoClient(os.environ["MONGO_URL"])[os.environ["DB_NAME"]]
     for uid, email, name, roles, token_key in _ACCOUNTS:
         if not db.users.find_one({"user_id": uid}):
@@ -69,7 +70,7 @@ def pytest_configure(config) -> None:  # runs once per xdist worker; all writes 
     _seed_fixture_order(db)
 
 
-def pytest_unconfigure(config) -> None:
+def pytest_unconfigure(config: pytest.Config) -> None:
     """Guard tests deliberately trip anti-bot checks; drop their entries so the admin log stays meaningful."""
     db = pymongo.MongoClient(os.environ["MONGO_URL"])[os.environ["DB_NAME"]]
     db.order_rejections.delete_many({"user_id": {"$in": [a[0] for a in _ACCOUNTS]}})

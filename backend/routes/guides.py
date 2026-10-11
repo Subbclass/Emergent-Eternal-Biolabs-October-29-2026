@@ -144,7 +144,7 @@ def _extract_json_object(text: str) -> dict:
         return {}
 
 
-def _coerce_field(value, limit: int, kind: str):
+def _coerce_field(value: object, limit: int, kind: str) -> str | int:
     if kind != "int":
         return str(value or "").strip()[:limit]
     try:
@@ -153,7 +153,7 @@ def _coerce_field(value, limit: int, kind: str):
         return 0
 
 
-def _clean_row(item, keys: dict) -> Optional[dict]:
+def _clean_row(item: object, keys: dict) -> Optional[dict]:
     if not isinstance(item, dict):
         return None
     row = {k: _coerce_field(item.get(k), limit, kind) for k, (limit, kind) in keys.items()}
@@ -161,7 +161,7 @@ def _clean_row(item, keys: dict) -> Optional[dict]:
     return row if has_text else None
 
 
-def _clean_list(items, keys: dict, cap: int) -> list[dict]:
+def _clean_list(items: object, keys: dict, cap: int) -> list[dict]:
     rows = (_clean_row(it, keys) for it in (items if isinstance(items, list) else []))
     return [r for r in rows if r][:cap]
 

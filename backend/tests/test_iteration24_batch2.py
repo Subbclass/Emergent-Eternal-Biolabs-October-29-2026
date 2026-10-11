@@ -13,12 +13,11 @@ Covers:
  * AI tracking OCR (real image with synthetic label text) returns tracking; non-image rejected 400.
 """
 from __future__ import annotations
-import base64, io, os, uuid, time
-from pathlib import Path
+import io, os, time
 
 import pytest
 import requests
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 from _helpers import post_order_with_retry
 
 BASE = os.environ["REACT_APP_BACKEND_URL"].rstrip("/")

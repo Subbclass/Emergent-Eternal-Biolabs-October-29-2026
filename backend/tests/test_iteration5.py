@@ -14,7 +14,7 @@ BUYER_USER_ID = "test-buyer-001"
 LAB_PRODUCT_ID = "8eb1ae6b-9519-4c1a-bc23-40ce14b2b10b"
 
 
-def _db():
+def _db() -> pymongo.database.Database:
     return pymongo.MongoClient(os.environ["MONGO_URL"])[os.environ["DB_NAME"]]
 
 DEFAULT_TIERS = [

@@ -44,7 +44,7 @@ def _future_iso(days: int = 60) -> str:
     return (datetime.now(timezone.utc) + timedelta(days=days)).isoformat()
 
 
-def _seed_user(**overrides) -> str:
+def _seed_user(**overrides: object) -> str:
     """Insert a throwaway user; returns user_id."""
     uid = f"test-throwaway-{uuid.uuid4().hex[:8]}"
     doc: dict = {

@@ -18,7 +18,7 @@ LAB_RESULT_EXTS = {"pdf", "png", "jpg", "jpeg", "webp"}
 
 
 @router.get("/products", response_model=List[Product])
-async def list_products(category: Optional[str] = None, featured: Optional[bool] = None):
+async def list_products(category: Optional[str] = None, featured: Optional[bool] = None) -> list[Product]:
     query = {}
     if category:
         query["category"] = category
@@ -28,7 +28,7 @@ async def list_products(category: Optional[str] = None, featured: Optional[bool]
     return [Product(**d) for d in docs]
 
 @router.get("/products/{product_id}", response_model=Product)
-async def get_product(product_id: str):
+async def get_product(product_id: str) -> Product:
     doc = await db.products.find_one({"id": product_id}, {"_id": 0})
     if not doc:
         raise HTTPException(status_code=404, detail="Product not found")
@@ -60,7 +60,7 @@ async def product_variants(product_id: str) -> dict:
 
 # ---------- Stock alerts (notify me when back in stock) ----------
 @router.post("/stock-alerts")
-async def create_stock_alert(body: StockAlertCreate, user: Optional[User] = Depends(get_optional_user)):
+async def create_stock_alert(body: StockAlertCreate, user: Optional[User] = Depends(get_optional_user)) -> dict:
     email = ((user.email if user else body.email) or "").strip().lower()
     if not EMAIL_RE.match(email):
         raise HTTPException(status_code=400, detail="Please enter a valid email address.")
@@ -102,7 +102,7 @@ async def recompute_rating(product_id: str) -> None:
     await db.products.update_one({"id": product_id}, {"$set": {"rating_avg": avg, "rating_count": count}})
 
 @router.get("/products/{product_id}/reviews", response_model=List[Review])
-async def list_reviews(product_id: str):
+async def list_reviews(product_id: str) -> list[Review]:
     ids = [p["id"] for p in await _family(product_id)]
     docs = await db.reviews.find({"product_id": {"$in": ids}}, {"_id": 0}).sort("created_at", -1).to_list(500)
     return [Review(**d) for d in docs]
@@ -125,7 +125,7 @@ async def review_eligibility(product_id: str, user: User = Depends(get_current_u
 
 
 @router.post("/products/{product_id}/reviews")
-async def create_review(product_id: str, body: ReviewCreate, user: User = Depends(get_current_user)):
+async def create_review(product_id: str, body: ReviewCreate, user: User = Depends(get_current_user)) -> dict:
     if body.rating < 1 or body.rating > 5:
         raise HTTPException(status_code=400, detail="Rating must be between 1 and 5")
     ids = [p["id"] for p in await _family(product_id)]
@@ -167,7 +167,7 @@ async def delete_review(product_id: str, review_id: str, su: User = Depends(requ
 
 # ---------- Admin products ----------
 @router.post("/admin/products", response_model=Product)
-async def create_product(body: ProductCreate, admin: User = Depends(require_admin)):
+async def create_product(body: ProductCreate, admin: User = Depends(require_admin)) -> Product:
     data = body.model_dump()
     data["in_stock"] = data.get("stock_quantity", 0) > 0
     product = Product(**data)
@@ -176,7 +176,7 @@ async def create_product(body: ProductCreate, admin: User = Depends(require_admi
     return product
 
 @router.put("/admin/products/{product_id}", response_model=Product)
-async def update_product(product_id: str, body: ProductCreate, request: Request, admin: User = Depends(require_admin)):
+async def update_product(product_id: str, body: ProductCreate, request: Request, admin: User = Depends(require_admin)) -> Product:
     data = body.model_dump()
     data["in_stock"] = data.get("stock_quantity", 0) > 0
     prev = await db.products.find_one({"id": product_id}, {"_id": 0, "in_stock": 1})
@@ -190,7 +190,7 @@ async def update_product(product_id: str, body: ProductCreate, request: Request,
     return Product(**doc)
 
 @router.put("/admin/products/{product_id}/stock", response_model=Product)
-async def adjust_stock(product_id: str, body: StockAdjust, request: Request, admin: User = Depends(require_admin)):
+async def adjust_stock(product_id: str, body: StockAdjust, request: Request, admin: User = Depends(require_admin)) -> Product:
     doc = await db.products.find_one({"id": product_id}, {"_id": 0})
     if not doc:
         raise HTTPException(status_code=404, detail="Product not found")
@@ -212,7 +212,7 @@ async def adjust_stock(product_id: str, body: StockAdjust, request: Request, adm
     return Product(**doc)
 
 @router.delete("/admin/products/{product_id}")
-async def delete_product(product_id: str, admin: User = Depends(require_admin)):
+async def delete_product(product_id: str, admin: User = Depends(require_admin)) -> dict:
     doc = await db.products.find_one({"id": product_id}, {"_id": 0, "name": 1, "dosage": 1})
     result = await db.products.delete_one({"id": product_id})
     if result.deleted_count == 0:
@@ -289,7 +289,7 @@ async def remove_lab_result(product_id: str, admin: User = Depends(require_admin
 
 # ---------- File upload / serving ----------
 @router.post("/admin/upload")
-async def upload_file(file: UploadFile = File(...), admin: User = Depends(require_admin)):
+async def upload_file(file: UploadFile = File(...), admin: User = Depends(require_admin)) -> dict:
     ext = file.filename.split(".")[-1].lower() if "." in file.filename else "bin"
     if ext not in MIME_TYPES:
         raise HTTPException(status_code=400, detail="Unsupported file type")
@@ -313,7 +313,7 @@ async def upload_file(file: UploadFile = File(...), admin: User = Depends(requir
     return {"path": stored_path, "url_path": f"/api/files/{stored_path}"}
 
 @router.get("/files/{path:path}")
-async def serve_file(path: str, download: int = 0):
+async def serve_file(path: str, download: int = 0) -> Response:
     record = await db.files.find_one({"storage_path": path, "is_deleted": False}, {"_id": 0})
     if not record:
         raise HTTPException(status_code=404, detail="File not found")

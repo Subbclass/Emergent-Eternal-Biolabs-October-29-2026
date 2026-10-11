@@ -178,7 +178,7 @@ def _build(kind: str, order: dict, settings: dict, base_url: str = "") -> tuple[
     return subject, _wrap(subject, inner)
 
 
-def _resend_sender(recipients: list):
+def _resend_sender(recipients: list) -> str | None:
     """Returns the configured sender address, or None when sending isn't possible."""
     api_key = os.environ.get("RESEND_API_KEY", "").strip()
     if not api_key or not recipients:

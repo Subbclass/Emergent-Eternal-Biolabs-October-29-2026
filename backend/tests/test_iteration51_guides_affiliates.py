@@ -353,7 +353,7 @@ def _points(uid: str) -> int:
 
 
 @pytest.fixture(scope="class")
-def affiliate_env(request) -> Iterator[dict]:
+def affiliate_env(request: pytest.FixtureRequest) -> Iterator[dict]:
     cust = _temp_customer()
     code = "IT51" + uuid.uuid4().hex[:4].upper()
     r = requests.post(f"{API}/admin/coupons", headers=H_ADMIN, json={"code": code, "discount_type": "percent", "discount_value": 5,

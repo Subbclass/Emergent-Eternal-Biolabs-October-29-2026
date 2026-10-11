@@ -1,6 +1,7 @@
 import os
 import asyncio
-from fastapi import FastAPI, Request
+from collections.abc import Awaitable, Callable
+from fastapi import FastAPI, Request, Response
 from starlette.middleware.cors import CORSMiddleware
 
 from core import client, db, logger
@@ -58,7 +59,7 @@ _background_tasks: set = set()  # keep references so the loops are never garbage
 
 
 @app.middleware("http")
-async def security_headers(request: Request, call_next):
+async def security_headers(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"

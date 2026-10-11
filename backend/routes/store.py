@@ -16,7 +16,7 @@ router = APIRouter()
 
 
 @router.get("/sitemap.xml")
-async def sitemap(request: Request):
+async def sitemap(request: Request) -> Response:
     host = request.headers.get("x-forwarded-host") or request.headers.get("host", "")
     base = "https://eternalbiolabs.ca" if host.endswith("eternalbiolabs.ca") else f"https://{host}"
     products = await db.products.find({}, {"_id": 0, "id": 1}).to_list(500)
@@ -48,7 +48,7 @@ async def get_site_mode() -> dict:
     return {"under_construction": bool((doc or {}).get("under_construction", False))}
 
 @router.put("/admin/site-mode")
-async def set_site_mode(body: SiteModeUpdate, admin: User = Depends(require_admin)):
+async def set_site_mode(body: SiteModeUpdate, admin: User = Depends(require_admin)) -> dict:
     await db.settings.update_one({"key": "store_settings"},
                                  {"$set": {"under_construction": body.under_construction}}, upsert=True)
     await log_admin_action(admin, "Changed site mode", details="Under construction ON" if body.under_construction else "Store LIVE")
@@ -356,7 +356,7 @@ def _commission_fields(c: dict, revenue: float, pt: dict) -> dict:
             "commission_outstanding": max(0.0, round(earned - settled, 2)), "payout_count": pt.get("count", 0)}
 
 
-def _fmt_commission(amount, unit: str) -> str:
+def _fmt_commission(amount: float, unit: str) -> str:
     return f"{int(amount):,} pts" if unit == "points" else f"${amount:,.2f}"
 
 
@@ -397,7 +397,7 @@ async def link_affiliate_account(coupon_id: str, body: AffiliateAccountIn, admin
     return Coupon(**{**coupon, **changes})
 
 
-def _payout_amount(body: AffiliatePayoutIn, outstanding, unit: str):
+def _payout_amount(body: AffiliatePayoutIn, outstanding: float, unit: str) -> float:
     if not isinstance(body.amount, (int, float)):
         return outstanding
     amount = int(round(body.amount)) if unit == "points" else round(float(body.amount), 2)
@@ -408,7 +408,7 @@ def _payout_amount(body: AffiliatePayoutIn, outstanding, unit: str):
     return amount
 
 
-async def _credit_payout_points(coupon: dict, amount, unit: str) -> int:
+async def _credit_payout_points(coupon: dict, amount: float, unit: str) -> int:
     """Validate + compute the reward points for a payout (crediting happens after the payout row is secured)."""
     if not coupon.get("affiliate_user_id"):
         raise HTTPException(status_code=400, detail="Link a customer account to this affiliate before paying out in reward points")

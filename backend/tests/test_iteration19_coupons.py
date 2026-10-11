@@ -585,7 +585,7 @@ class TestCouponAnalytics:
             db.orders.delete_one({"id": oid})
 
 
-def _seed_analytics_fixture():
+def _seed_analytics_fixture() -> tuple:
     from datetime import datetime, timezone
     from pymongo import MongoClient
     db = MongoClient(_env["MONGO_URL"])[_env["DB_NAME"]]
