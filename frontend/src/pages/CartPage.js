@@ -27,7 +27,7 @@ export default function CartPage() {
       <div className="relative z-10 max-w-5xl mx-auto px-6 py-32 text-center">
         <ShoppingBag className="w-12 h-12 text-[#8C7B6B] mx-auto mb-6" />
         <h1 className="font-display text-xl sm:text-2xl uppercase tracking-wide text-[#1A1A1A]" data-testid="empty-cart-message">Your cart is empty</h1>
-        <Link to="/" data-testid="continue-shopping-link" className="inline-flex items-center gap-2 mt-8 bg-[#8C7B6B] text-[#1A1A1A] text-xs tracking-[0.15em] uppercase font-semibold px-8 py-4 rounded-full hover:bg-[#75665A] transition-colors">
+        <Link to="/shop" data-testid="continue-shopping-link" className="inline-flex items-center gap-2 mt-8 bg-[#8C7B6B] text-[#1A1A1A] text-xs tracking-[0.15em] uppercase font-semibold px-8 py-4 rounded-full hover:bg-[#75665A] transition-colors">
           Continue Shopping <ArrowRight className="w-4 h-4" />
         </Link>
       </div>

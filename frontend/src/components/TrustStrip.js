@@ -15,7 +15,7 @@ export const TrustStrip = () => (
           <Icon className="w-5 h-5 text-[#2D6A4F] shrink-0" />
           <div className="min-w-0">
             <p className="text-xs sm:text-sm font-semibold text-[#1A1A1A] leading-tight">{title}</p>
-            <p className="text-[11px] sm:text-xs text-[#6E675F] truncate">{text}</p>
+            <p className="hidden sm:block text-[11px] sm:text-xs text-[#6E675F] truncate">{text}</p>
           </div>
         </div>
       ))}

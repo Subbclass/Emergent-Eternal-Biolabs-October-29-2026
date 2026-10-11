@@ -166,7 +166,7 @@ export default function ProductDetail() {
           ],
         }}
       />
-      <Link to="/" data-testid="back-to-shop-link" className="inline-flex items-center gap-2 text-xs tracking-[0.2em] uppercase font-semibold text-[#6E675F] hover:text-[#1A1A1A] transition-colors mb-10">
+      <Link to="/shop" data-testid="back-to-shop-link" className="inline-flex items-center gap-2 text-xs tracking-[0.2em] uppercase font-semibold text-[#6E675F] hover:text-[#1A1A1A] transition-colors mb-10">
         <ArrowLeft className="w-4 h-4" /> Back to Shop
       </Link>
 
