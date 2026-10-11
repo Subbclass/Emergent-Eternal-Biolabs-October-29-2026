@@ -1,0 +1,22 @@
+{
+  "summary": "Backend: created /app/backend/tests/test_iteration47_product_variants.py (9 tests, 9 passed) covering /products/{id}/variants ordering (MOTS-c 10/20/40mg; Bacteriostatic Water 3/10/30mL), sibling-id symmetry, single-size (BPC-157), unknown id → 404, and unusual dosages (IU/'+' peptides). Family reviews: seeded review on MOTS-c 20mg is visible via both 10mg and 40mg endpoints. Full family review flow via SIBLING id verified: eligibility True after seeding a completed order on 10mg and querying via 40mg; POST via 40mg creates ONE review (points_awarded=20), POST again via 10mg REPLACES not duplicates (points_awarded=0), only +20 pts credited to user, eligibility then reports points_awarded=true. All DB test fixtures cleaned up; ratings reset. Regression: test_iteration5.py + test_iteration46_aeo_regression.py + test_iteration52_aeo_surfaces.py = 60/60 passed. Frontend: catalog groups to one card per name (MOTS-c badge '3 sizes', 'From $50.00', 3 size chips, no quick-add); BPC-157 shows add-to-cart and no badge; search 'mots' = 1, '40mg' = 1 (MOTS-c card). Clicking 40mg chip navigates to /product/<40mg id>, dosage '40mg vial · Lyophilized', price $120.00. Variant selector label is 'Vial size' with 3 options; switching to 20mg updates URL + dosage + price to $75.00, add-to-cart toast = 'MOTS-c 20mg added to cart'. BPC-157 page: NO selector. Bacteriostatic Water page: label 'Size'. Mobile 390: variant-selector fits (342px wide, no overflow). Admin (/admin → Products with general_test_session_token_001): MOTS-c family rows adjacent in dosage order; 10mg row shows admin-product-size-count '3 sizes'; 20mg + 40mg render as admin-product-variant-{id} indented rows; stock +/- buttons work and were cycled; NAD+ search returns 2 grouped rows. Regression pages /lab-results /bundles /cart = 200; AEO /api/g/product/{id} = 200.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_iteration47_product_variants.py",
+    "/app/test_reports/pytest/iter47_variants.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "catalog.py:_dosage_value uses float('inf') for non-numeric strings (safe) — fine. Note _family limits siblings to 50 which is more than enough for current catalog; if a product name ever appears >50 times a size could be hidden silently.",
+    "SP-TRACK1 seeded order status is 'shipped' (not 'completed'), so it is NOT eligible for review via /reviews/eligibility (which only accepts status=='completed'). Tests seed their own completed order; main agent note: if family-review-via-SP-TRACK1 is desired for manual QA, consider either (a) accepting 'shipped'/'delivered' in _has_completed_purchase, or (b) switching conftest seed status to 'completed'."
+  ],
+  "updated_files": ["/app/backend/tests/test_iteration47_product_variants.py"],
+  "success_rate": {"backend": "100% (9/9 new + 60/60 regression)", "frontend": "100% of covered flows"},
+  "test_credentials": "Used buyer_test_session_token_001 (buyer) and general_test_session_token_001 (admin UI) per /app/memory/test_credentials.md.",
+  "seed_data_creation": "Test created and cleaned up: db.reviews (1 doc), db.orders (TEST-order-*), db.review_points_awarded. Buyer points incremented/decremented symmetrically to restore pre-test balance. Rating_avg/count reset to 0.0/0 on MOTS-c family after test.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Family grouping feature (iter47) fully verified end-to-end. If debugging family reviews manually, remember SP-TRACK1 is 'shipped' not 'completed'; seed a completed order to exercise /reviews/eligibility. Admin UI requires age gate dismissal BEFORE visiting /admin (otherwise gate overlays admin content).",
+  "rca of the issue": "No bugs found. Observed: 37 catalog cards (not 29) because Best Sellers section duplicates grouped family cards — matches spec note 'plus Best Sellers section duplicates'; search 'mots' still returns 1 and MOTS-c card chip count = 6 (3 chips × 2 instances: catalog + Best Sellers)."
+}
