@@ -1,0 +1,54 @@
+{
+  "summary": "Verified mobile UX pass + CSRF default-deny (iteration 49) focusing on items main agent had not covered: checkout form attrs/sizes, guide mobile TOC + anchor offset + cite tap targets, mobile nav menu, same-origin SPA auth, desktop regression, and the full CSRF curl matrix. Pytest: tests/test_iteration43_cors_csrf.py (15), test_iteration46_aeo_regression.py, test_iteration47_product_variants.py, test_iteration48_shop_goals.py => 60/60 passed. CSRF curl matrix all behave per spec. Two frontend gaps found that regress the mobile ergonomics claim.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "ShippingAddressForm (/app/frontend/src/components/ShippingAddressForm.js:49-55)",
+        "issue": "The province <select> is still hard-coded `h-9 ... text-sm` (36px tall / 14px font). Spec requires 44px (h-11 md:h-9) and >=16px on mobile to prevent iOS focus-zoom and give a 44px tap target. Measured on 390x844: height=36, computed font-size=14px.",
+        "selector": "[data-testid=\"address-province-select\"]",
+        "priority": "HIGH"
+      },
+      {
+        "component": "GuideBits.Cited (/app/frontend/src/components/guide/GuideBits.js:12-14)",
+        "issue": "guide-cite-* links are inside <sup> with `inline-block px-1 py-1 -my-1`. The <sup> + negative -my-1 collapses the hit area to ~8px tall on mobile (measured 8). Spec expects >=22px tap height. Either drop the <sup> wrapper, remove -my-1, or give the <a> an explicit min-height on mobile.",
+        "selector": "[data-testid^=\"guide-cite-\"]",
+        "priority": "MEDIUM"
+      }
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "verified_items": [
+    "Guide /guides/bpc-157: data-testid=guide-toc-mobile visible on 390 with all 7 anchors (what/areas/mechanism/evidence/faq/glossary/references). Tapping guide-toc-mobile-faq scrolls #faq to y=143.5 (>=120, below sticky header+TOC, in viewport). Desktop 1920 hides guide-toc-mobile.",
+    "Checkout mobile: address-line1/city/postal/phone inputs h=44 and font-size=16px. address-phone-input has type=tel + inputmode=tel. address-postal-input has autocapitalize=characters. redeem-points-checkbox, package-protection-checkbox, research-ack-checkbox all 20x20. Interac e-Transfer heading fits (72px block = 2 lines).",
+    "Mobile nav menu (buyer cookie): nav-mobile-menu is 44x44; menu shows mobile-nav-shop-link, mobile-nav-lab-results-link, mobile-nav-research-link, mobile-nav-calculator-link, mobile-nav-cart-link ('Cart (1)'), mobile-nav-my-orders-link; all rows 44px tall.",
+    "Same-origin SPA auth: GET /my-orders with buyer cookie at preview host renders the orders page (not sign-in).",
+    "Desktop 1920 regression: /, /shop, /shop/repair-recovery, /cart, /checkout render fine. sticky-buy-bar never visible on desktop. shop-sticky-bar visible on /shop desktop but is not translated.",
+    "CSRF curl matrix on $API/api/auth/me: Origin https://evil.example + cookie => 401; Origin https://other-app.emergent.host + cookie => 401; no Origin + cookie => 200 (buyer.tester@example.com); same-host Origin + cookie => 200; Authorization: Bearer + evil Origin => 200; PUT /api/cart with evil Origin + cookie => 401.",
+    "Pytest: 60/60 pass across iteration43 (incl. test_cookie_rejected_from_arbitrary_third_party_origin), iteration46, iteration47, iteration48."
+  ],
+  "test_report_links": [
+    "/app/backend/tests/test_iteration43_cors_csrf.py",
+    "/app/backend/tests/test_iteration46_aeo_regression.py",
+    "/app/backend/tests/test_iteration47_product_variants.py",
+    "/app/backend/tests/test_iteration48_shop_goals.py",
+    "/app/test_reports/pytest/iter49.xml"
+  ],
+  "action_items": [
+    "ShippingAddressForm.js: change province <select> className to use `h-11 md:h-9 text-base md:text-sm` (or match shadcn Input treatment) so mobile hits 44px/16px.",
+    "GuideBits.js: enlarge guide-cite-* hit area on mobile (remove -my-1, drop <sup> or add min-h-[22px] inline-flex items-center) so tap height >=22px."
+  ],
+  "critical_code_review_comments": [
+    "ShippingAddressForm province select duplicates shadcn input styling instead of using the Select component; this is why the recent h-11 md:h-9 change missed it. Prefer the shared Select component for consistency.",
+    "GuideBits Cited wrapping in <sup> is semantically fine but hostile to touch; consider moving numbering out of <sup> on mobile.",
+    "deps._cookie_origin_trusted default-deny works correctly for Origin header. Note: requests with no Origin (curl, server-side) are still allowed; this is standard but worth documenting in a comment."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100%", "frontend": "~88%"},
+  "test_credentials": "buyer cookie session_token=buyer_test_session_token_001 (preseeded, is_test:true, valid only on *.preview.emergentagent.com).",
+  "seed_data_creation": "None. Used existing seeded buyer. Added one cart item during flow test; no order placed.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Mobile UX batch is almost fully shipped. Only outstanding bugs: (1) province <select> still 36px/14px on mobile, (2) guide-cite-* tap area ~8px. Both are small localized fixes in ShippingAddressForm.js and GuideBits.js respectively. All CSRF/backend pytest already green (60/60). Reuse the same preview URL and buyer cookie; do not place orders (Turnstile is live)."
+}

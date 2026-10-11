@@ -722,3 +722,16 @@ Accepted/low: CORS wildcard (documented same-origin trade-off), payments/status 
 - Replaced the reused per-product renders (inconsistent crop/scale, bled off the tile corner) with a generated, uniform set of 7 vial renders (same three-quarter angle, lighting, white seamless bg; blank label colour keyed to each goal's accent; 30 mL water vial for Research Supplies) at frontend/public/goals/{slug}.jpg (~15 KB each, 640px).
 - Note: the image model cannot output real transparency (first attempt baked a fake checkerboard into JPEGs) → design switched to a white "specimen card" (rounded-xl, ring, soft shadow) inside each tile and in the /shop/{slug} header (`category-hero-image`), so no transparency is needed and every tile is framed identically. GOALS entries now carry `image`.
 - GoalTile layout: text column + fixed 96/128px specimen card, icon + count pill on top, singular/plural noun fixed ("1 supply").
+
+### 2026-06 fork (batch 64) — Security audit + mobile UX pass (VERIFIED: security_audit_agent Conditional Pass → SEC-001 fixed; testing_agent iteration_49 — 60/60 pytest incl. CSRF matrix, Playwright mobile+desktop; 2 follow-ups fixed + measured by main agent)
+- SECURITY: `deps._cookie_origin_trusted` is now default-deny — session cookie only honoured when Origin is absent, in CORS_ORIGINS, or matches the request host; everything else must use Bearer (removed SHARED_PLATFORM_DOMAINS deny-list). New test `test_cookie_rejected_from_arbitrary_third_party_origin`. Remaining audit P3s (CSP header, sitemap Host validation, Stripe placeholder fallback, per-process rate limits) logged in ROADMAP.
+- MOBILE (390px scan of 10 pages; user base 88% mobile): 
+  - Cart rows restacked (thumb | name+dosage+each / stepper + line total; 40px controls; `cart-item-name-{id}`, `cart-line-total-{id}`); previously name was hidden and stepper overlapped the price.
+  - Product page: `StickyBuyBar` (lg:hidden, fixed bottom, name/size/price×qty + Add to cart) driven by an IntersectionObserver on the main CTA (visible whenever the real button is off-screen, incl. first paint); `body.has-sticky-cta` lifts the chat bubble to 92px; page gets pb-28 while visible.
+  - iOS focus-zoom guard: index.css `@media (max-width:767px)` sets 16px on native inputs/selects/textareas; shadcn Input/Select → `h-11 md:h-9`, Select text-base md:text-sm; province native select same; Shop search input text-base/py-3.
+  - Checkout: 20px checkboxes, phone `type=tel inputMode=tel`, postal `autoCapitalize=characters`, payment heading text-base on mobile.
+  - Tap targets: size chips min-h 32px / 11px; quick "+" 40px; nav hamburger/cart 44px; sign-in py-3; auth tabs h-12; cart stepper/remove 40px; citation links inline-flex min-h 24px (dropped <sup> wrapper that collapsed the hit area to 8px).
+  - Micro-text floor 11px on cards/tiles (badges 10px, were 8px).
+  - Shop All: sticky search bar slides under the header on scroll-down (>260px) and returns on scroll-up (mobile only) — frees 68px of viewport.
+  - Guide pages: sticky horizontal "On this page" chips (`guide-toc-mobile-*`), headings scroll-mt-36 on mobile.
+  - Mobile hamburger menu: + Cart (count), My Orders (signed in) / Sign In (anon); 44px rows.

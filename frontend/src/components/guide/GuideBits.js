@@ -9,9 +9,7 @@ export const Cited = ({ text }) => {
   for (const m of (text || "").matchAll(CITE_RE)) {
     parts.push(text.slice(last, m.index));
     parts.push(
-      <sup key={`${m.index}-${m[1]}`} className="ml-0.5">
-        <a href={`#ref-${m[1]}`} className="inline-block px-1 py-1 -my-1 text-[#8C7B6B] font-semibold no-underline hover:underline" data-testid={`guide-cite-${m[1]}`}>[{m[1]}]</a>
-      </sup>
+      <a key={`${m.index}-${m[1]}`} href={`#ref-${m[1]}`} className="relative -top-[0.35em] inline-flex items-center min-h-[24px] px-0.5 text-[0.7em] leading-none text-[#8C7B6B] font-semibold no-underline hover:underline align-baseline" data-testid={`guide-cite-${m[1]}`}>[{m[1]}]</a>
     );
     last = m.index + m[0].length;
   }

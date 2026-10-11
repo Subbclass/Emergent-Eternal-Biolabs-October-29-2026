@@ -11,6 +11,7 @@ Prioritized backlog. Completed work is recorded in CHANGELOG.md.
 - Daily Sales Digest — morning admin email summarizing yesterday's orders, revenue, open chats (use `scheduled-recurring-tasks` skill / .emergent/crons.yml rather than an in-app loop).
 
 ## P2
+- Security audit P3 hardening (batch 64 report): Content-Security-Policy header (ship report-only first — Turnstile, Google OAuth, object-storage images, fonts), validate Host for /api/sitemap.xml like guide pages do, fail closed when STRIPE key unset (drop placeholder fallback), shared rate-limit store if ever multi-replica, anonymous support-chat GET by session id.
 - Test Alert Button — "send test email" beside the notification list in Settings.
 - Live Visitor Count — current browsing count at the top of the Analytics tab.
 - Search Terms Tracking — capture visitor search inputs to track demand.

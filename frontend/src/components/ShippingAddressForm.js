@@ -52,7 +52,7 @@ export const ShippingAddressForm = ({ address, onChange }) => {
             value={address.province}
             onChange={set("province")}
             autoComplete="address-level1"
-            className="mt-1 flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            className="mt-1 flex h-11 md:h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base md:text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           >
             <option value="">Select province…</option>
             {PROVINCES.map((p) => (
