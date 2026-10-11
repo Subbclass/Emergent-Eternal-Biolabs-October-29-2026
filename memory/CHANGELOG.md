@@ -744,3 +744,6 @@ Accepted/low: CORS wildcard (documented same-origin trade-off), payments/status 
 - MED (shared device): CartContext clears local items when the signed-in user logs out, so the next account's server cart is never contaminated.
 - LOW: /shop `?sort=` URL-synced (featured omitted); synthetic non-goal sections no longer render a dead "Goal page →" link; /shop adds `body.has-sticky-cta` so the chat bubble clears the mobile Sort & Filter pill.
 - Open (accepted, P3): no stock availability check at verify — concurrent e-transfer orders can oversell the last vials (manual-verification model, by design).
+
+### 2026-06 fork (batch 66) — Mobile trust strip dividers (VERIFIED: screenshot 390 + 1920)
+- `TrustStrip`: `divide-x` was applied at every breakpoint, so on the 2×2 mobile grid the 3rd cell drew a stray left-edge line and only the 1st cell dropped its left padding (row 2 indented). Now `lg:divide-x` only; mobile cells use per-cell borders (`border-r` on the left column, `border-t` on the second row) with symmetric pr-3/pl-3 padding.
