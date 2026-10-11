@@ -1,142 +1,37 @@
 import { useState, useEffect, useMemo } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, Plus, Star, BadgeCheck, Search, ChevronDown, SlidersHorizontal, Boxes, Tag } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ArrowRight, Star, ChevronDown, Boxes, Tag } from "lucide-react";
 import { toast } from "sonner";
 import api from "../lib/api";
 import { groupByName } from "../lib/variants";
+import { GOALS } from "../lib/goals";
 import { useCart } from "../context/CartContext";
-import { StarRating } from "../components/StarRating";
 import { Seo, siteOrigin } from "../components/Seo";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetClose } from "../components/ui/sheet";
+import { ProductCard } from "../components/ProductCard";
+import { GoalTile } from "../components/GoalTile";
+import { TrustStrip } from "../components/TrustStrip";
 
-const CATEGORY_ORDER = ["Weight Loss", "Recovery & Healing", "Growth Hormone", "Skin & Anti-Aging", "Cognitive & Energy", "Hormone & Libido", "Supplies"];
-
-const SORTS = {
-  featured: { label: "Featured", fn: (a, b) => (b.featured === a.featured ? a.name.localeCompare(b.name) : b.featured - a.featured) },
-  name: { label: "Name A–Z", fn: (a, b) => a.name.localeCompare(b.name) },
-  "price-asc": { label: "Price: Low to High", fn: (a, b) => a.price - b.price },
-  "price-desc": { label: "Price: High to Low", fn: (a, b) => b.price - a.price },
-};
-
-const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-
-function SizeChips({ p }) {
-  const navigate = useNavigate();
+function SectionHeading({ icon: Icon, title, action, open, onToggle, testid }) {
   return (
-    <div className="flex flex-wrap gap-1.5 mt-2" data-testid={`size-chips-${p.id}`}>
-      {p.variants.map((v) => (
-        <button
-          key={v.id}
-          type="button"
-          data-testid={`size-chip-${v.id}`}
-          onClick={(e) => { e.preventDefault(); navigate(`/product/${v.id}`); }}
-          className={`text-[10px] sm:text-[11px] font-semibold px-2 py-0.5 rounded-full border transition-colors duration-200 ${
-            v.in_stock
-              ? "border-[#DDD7CF] text-[#6E675F] hover:border-[#8C7B6B] hover:text-[#1A1A1A]"
-              : "border-dashed border-[#DDD7CF] text-[#6E675F]/50 line-through"
-          }`}
-          aria-label={`${p.name} ${v.dosage}`}
-        >
-          {v.dosage}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function ProductCard({ p, i, onAdd }) {
-  const multi = p.variants.length > 1;
-  return (
-    <Link
-      to={`/product/${p.id}`}
-      data-testid={`product-card-${p.id}`}
-      className="group animate-fade-in"
-      style={{ animationDelay: `${Math.min(i, 8) * 50}ms` }}
+    <button
+      type="button"
+      onClick={onToggle}
+      data-testid={testid}
+      className="w-full flex items-center gap-3 mb-6 sm:mb-10 text-left lg:pointer-events-none"
+      aria-expanded={open}
     >
-      <div className="relative bg-white rounded-lg overflow-hidden aspect-[4/3] mb-3 sm:mb-5 transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_20px_50px_-20px_rgba(140,123,107,0.35)]">
-        <img src={p.image_url} alt={p.name} className="w-full h-full object-cover" loading="lazy" />
-        {p.featured && (
-          <span className="absolute top-2 left-2 sm:top-3 sm:left-3 inline-flex items-center gap-1 bg-[#8C7B6B] text-white text-[8px] sm:text-[10px] tracking-[0.12em] uppercase font-semibold px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full" data-testid={`best-seller-badge-${p.id}`}>
-            <Star className="w-2.5 h-2.5 sm:w-3 sm:h-3 fill-white" /> Best Seller
-          </span>
-        )}
-        <span className="absolute top-2 right-2 sm:top-3 sm:right-3 inline-flex items-center gap-1 bg-white/90 backdrop-blur text-[#2D6A4F] text-[8px] sm:text-[10px] tracking-[0.1em] uppercase font-semibold px-1.5 py-0.5 sm:px-2.5 sm:py-1 rounded-full border border-[#DDD7CF]" data-testid={`lab-certified-badge-${p.id}`}>
-          <BadgeCheck className="w-2.5 h-2.5 sm:w-3 sm:h-3" /> <span className="hidden sm:inline">Lab Certified</span>
-        </span>
-        {multi && (
-          <span className="absolute bottom-2 left-2 sm:bottom-3 sm:left-3 bg-[#1A1A1A]/80 backdrop-blur text-[#F7F5F2] text-[8px] sm:text-[10px] tracking-[0.1em] uppercase font-semibold px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full" data-testid={`size-count-badge-${p.id}`}>
-            {p.variants.length} sizes
-          </span>
-        )}
-        {!p.in_stock && (
-          <div className="absolute inset-0 bg-white/70 flex items-center justify-center">
-            <span className="text-[10px] sm:text-xs tracking-[0.2em] uppercase font-semibold text-[#6E675F]">Out of Stock</span>
-          </div>
-        )}
-      </div>
-      <div className="flex items-start justify-between gap-2 sm:gap-4">
-        <div className="min-w-0">
-          <h3 className="font-product text-xs sm:text-base uppercase tracking-wider text-[#1A1A1A]">
-            {p.name} {p.dosage && <span className="normal-case text-[#6E675F] text-[10px] sm:text-xs">{p.dosage}</span>}
-          </h3>
-          {p.rating_count > 0 && (
-            <div className="mt-1"><StarRating value={p.rating_avg} size="w-3 h-3" showValue count={p.rating_count} /></div>
-          )}
-          <p className="text-sm sm:text-base text-[#1A1A1A] font-medium mt-1" data-testid={`product-price-${p.id}`}>
-            {multi && p.maxPrice !== p.price && <span className="text-[10px] sm:text-xs text-[#6E675F] font-normal mr-1">From</span>}
-            ${p.price.toFixed(2)} <span className="text-[10px] sm:text-xs text-[#6E675F]">CAD</span>
-          </p>
-          {multi && <SizeChips p={p} />}
-        </div>
-        {p.in_stock && !multi && (
-          <button
-            data-testid={`add-to-cart-button-${p.id}`}
-            onClick={(e) => onAdd(e, p.variants[0])}
-            className="shrink-0 w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-[#DDD7CF] flex items-center justify-center hover:bg-[#8C7B6B] hover:border-[#8C7B6B] transition-colors duration-300"
-            aria-label={`Add ${p.name} to cart`}
-          >
-            <Plus className="w-4 h-4 text-[#1A1A1A]" />
-          </button>
-        )}
-      </div>
-    </Link>
-  );
-}
-
-function CategorySection({ category, products, onAdd, defaultOpen, forceOpen }) {
-  const [open, setOpen] = useState(defaultOpen);
-  const expanded = forceOpen || open;
-  return (
-    <section id={`cat-${slug(category)}`} className="scroll-mt-44 mb-10 lg:mb-20" data-testid={`category-section-${slug(category)}`}>
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        data-testid={`category-section-toggle-${slug(category)}`}
-        className="w-full flex items-center gap-3 mb-5 sm:mb-8 text-left lg:pointer-events-none"
-        aria-expanded={expanded}
-      >
-        <h2 className="font-display text-base sm:text-xl uppercase tracking-wide text-[#1A1A1A]">{category}</h2>
-        <span className="text-xs font-semibold text-[#8C7B6B] shrink-0">{products.length} {products.length === 1 ? "product" : "products"}</span>
-        <div className="flex-1 h-px bg-[#DDD7CF]" />
-        <ChevronDown className={`w-5 h-5 text-[#8C7B6B] shrink-0 lg:hidden transition-transform duration-300 ${expanded ? "rotate-180" : ""}`} />
-      </button>
-      <div className={`${expanded ? "grid" : "hidden"} lg:grid grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-10 sm:gap-x-8 sm:gap-y-14`}>
-        {products.map((p, i) => (
-          <ProductCard key={p.id} p={p} i={i} onAdd={onAdd} />
-        ))}
-      </div>
-    </section>
+      {Icon && <Icon className="w-5 h-5 text-[#8C7B6B] fill-[#8C7B6B] shrink-0" />}
+      <h2 className="font-display text-base sm:text-xl uppercase tracking-wide text-[#1A1A1A]">{title}</h2>
+      <div className="flex-1 h-px bg-[#DDD7CF]" />
+      {action}
+      <ChevronDown className={`w-5 h-5 text-[#8C7B6B] shrink-0 lg:hidden transition-transform duration-300 ${open ? "rotate-180" : ""}`} />
+    </button>
   );
 }
 
 export default function Home() {
   const [rawProducts, setRawProducts] = useState([]);
-  const [category, setCategory] = useState("All");
-  const [query, setQuery] = useState("");
-  const [sortBy, setSortBy] = useState("featured");
   const [loading, setLoading] = useState(true);
-  const [sheetOpen, setSheetOpen] = useState(false);
   const [bestOpen, setBestOpen] = useState(true);
   const [bundlesVisible, setBundlesVisible] = useState(false);
   const [maxBundleSavings, setMaxBundleSavings] = useState(0);
@@ -159,58 +54,15 @@ export default function Home() {
       .catch(() => {});
   }, [bundlesVisible]);
 
+  const families = useMemo(() => groupByName(rawProducts), [rawProducts]);
+  const bestSellers = useMemo(() => families.filter((p) => p.featured), [families]);
+  const goals = useMemo(() => GOALS.filter((g) => families.some((f) => f.category === g.category)), [families]);
+
   const handleAdd = (e, product) => {
     e.preventDefault();
     addItem(product);
-    toast.success(`${product.name} added to cart`);
+    toast.success(`${product.name} ${product.dosage} added to cart`);
   };
-
-  const products = useMemo(() => groupByName(rawProducts), [rawProducts]);
-  const bestSellers = useMemo(() => products.filter((p) => p.featured), [products]);
-
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    let list = products;
-    if (q) {
-      list = list.filter((p) =>
-        `${p.name} ${p.variants.map((v) => v.dosage).join(" ")} ${p.category}`.toLowerCase().includes(q)
-      );
-    }
-    if (category !== "All") list = list.filter((p) => p.category === category);
-    return [...list].sort(SORTS[sortBy].fn);
-  }, [products, query, category, sortBy]);
-
-  const grouped = useMemo(() => {
-    const known = CATEGORY_ORDER.filter((c) => filtered.some((p) => p.category === c));
-    const extras = [...new Set(filtered.map((p) => p.category))].filter((c) => !CATEGORY_ORDER.includes(c));
-    return [...known, ...extras].map((c) => [c, filtered.filter((p) => p.category === c)]);
-  }, [filtered]);
-
-  const counts = useMemo(() => {
-    const m = { All: products.length };
-    products.forEach((p) => { m[p.category] = (m[p.category] || 0) + 1; });
-    return m;
-  }, [products]);
-
-  const searching = query.trim().length > 0;
-  const filtersActive = category !== "All" || sortBy !== "featured";
-
-  const categoryPills = (testPrefix = "category-filter") => (
-    ["All", ...CATEGORY_ORDER].map((c) => (
-      <button
-        key={c}
-        data-testid={`${testPrefix}-${slug(c)}`}
-        onClick={() => setCategory(c)}
-        className={`shrink-0 text-xs tracking-[0.12em] uppercase font-semibold px-4 py-2 rounded-full border transition-colors duration-300 ${
-          category === c
-            ? "bg-[#1A1A1A] text-[#F7F5F2] border-[#1A1A1A]"
-            : "bg-transparent text-[#6E675F] border-[#DDD7CF] hover:border-[#8C7B6B] hover:text-[#1A1A1A]"
-        }`}
-      >
-        {c}{counts[c] ? ` · ${counts[c]}` : ""}
-      </button>
-    ))
-  );
 
   return (
     <div className="relative z-10">
@@ -220,77 +72,85 @@ export default function Home() {
         jsonLd={{
           "@context": "https://schema.org",
           "@graph": [
+            { "@type": "Organization", name: "Eternal Biolabs", url: siteOrigin(), logo: `${siteOrigin()}/eb-logo.png` },
+            { "@type": "WebSite", name: "Eternal Biolabs", url: siteOrigin() },
             {
-              "@type": "Organization",
-              name: "Eternal Biolabs",
-              url: siteOrigin(),
-              logo: `${siteOrigin()}/eb-logo.png`,
-            },
-            {
-              "@type": "WebSite",
-              name: "Eternal Biolabs",
-              url: siteOrigin(),
-            },
-            {
-              "@type": "OnlineStore",
-              name: "Eternal Biolabs",
-              url: siteOrigin(),
+              "@type": "OnlineStore", name: "Eternal Biolabs", url: siteOrigin(),
               description: "Canadian supplier of research-grade peptides with third-party certificates of analysis.",
-              currenciesAccepted: "CAD",
-              paymentAccepted: "Interac e-Transfer, Credit Card",
+              currenciesAccepted: "CAD", paymentAccepted: "Interac e-Transfer, Credit Card",
               areaServed: { "@type": "Country", name: "Canada" },
+            },
+            {
+              "@type": "ItemList", name: "Shop by research goal",
+              itemListElement: GOALS.map((g, i) => ({ "@type": "ListItem", position: i + 1, name: g.name, url: `${siteOrigin()}/shop/${g.slug}` })),
             },
           ],
         }}
       />
-      <section className="max-w-7xl mx-auto px-6 lg:px-8 pt-14 sm:pt-20 pb-12 sm:pb-16">
+
+      <section className="max-w-7xl mx-auto px-6 lg:px-8 pt-14 sm:pt-20 pb-10 sm:pb-14">
         <p className="text-xs tracking-[0.3em] uppercase font-semibold text-[#8C7B6B] mb-5 animate-fade-in">
-          Research-Grade · Third-Party Tested
+          Research-Grade · Third-Party Tested · Canada
         </p>
         <h1 className="font-display text-3xl sm:text-4xl lg:text-5xl tracking-wide uppercase leading-tight text-[#1A1A1A] max-w-3xl animate-fade-in" data-testid="hero-heading">
           Premium peptides,<br />
           <span className="text-[#8C7B6B]">engineered</span> to endure.
         </h1>
         <p className="text-base leading-relaxed text-[#6E675F] max-w-xl mt-6 animate-fade-in">
-          Eternal Biolabs supplies high-purity research compounds with transparent sourcing.
-          Simple checkout, pay by Interac e-Transfer.
+          Browse by research goal, compare vial sizes, and read the citation-backed guide for every compound before you order.
         </p>
-        <a href="#catalog" data-testid="hero-shop-button"
-          className="inline-flex items-center gap-2 mt-8 bg-[#8C7B6B] text-[#1A1A1A] text-xs tracking-[0.15em] uppercase font-semibold px-8 py-4 rounded-full hover:bg-[#75665A] hover:-translate-y-0.5 transition-transform duration-300">
-          Browse Catalog <ArrowRight className="w-4 h-4" />
-        </a>
+        <div className="flex flex-wrap items-center gap-3 mt-8 animate-fade-in">
+          <a href="#goals" data-testid="hero-shop-button"
+            className="inline-flex items-center gap-2 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-8 py-4 rounded-full hover:bg-[#75665A] hover:-translate-y-0.5 transition-transform duration-300">
+            Shop by goal <ArrowRight className="w-4 h-4" />
+          </a>
+          <Link to="/shop" data-testid="hero-shop-all-link"
+            className="inline-flex items-center gap-2 border border-[#1A1A1A] text-[#1A1A1A] text-xs tracking-[0.15em] uppercase font-semibold px-8 py-4 rounded-full hover:bg-[#1A1A1A] hover:text-[#F7F5F2] transition-colors duration-300">
+            Shop all {families.length > 0 && <span className="text-[#8C7B6B] group-hover:text-inherit">· {families.length}</span>}
+          </Link>
+        </div>
       </section>
 
-      {!searching && category === "All" && bestSellers.length > 0 && (
-        <section className="max-w-7xl mx-auto px-6 lg:px-8 pb-12 sm:pb-16" data-testid="best-sellers-section">
-          <button
-            type="button"
-            onClick={() => setBestOpen((v) => !v)}
-            data-testid="best-sellers-toggle"
-            className="w-full flex items-center gap-3 mb-6 sm:mb-10 text-left lg:pointer-events-none"
-            aria-expanded={bestOpen}
-          >
-            <Star className="w-5 h-5 text-[#8C7B6B] fill-[#8C7B6B] shrink-0" />
-            <h2 className="font-display text-base sm:text-xl uppercase tracking-wide text-[#1A1A1A]">Best Sellers</h2>
-            <div className="flex-1 h-px bg-[#DDD7CF]" />
-            <ChevronDown className={`w-5 h-5 text-[#8C7B6B] shrink-0 lg:hidden transition-transform duration-300 ${bestOpen ? "rotate-180" : ""}`} />
-          </button>
+      <TrustStrip />
+
+      <section id="goals" className="max-w-7xl mx-auto px-6 lg:px-8 pt-12 sm:pt-16 pb-6 scroll-mt-24" data-testid="shop-by-goal-section">
+        <div className="flex items-end justify-between gap-4 mb-6 sm:mb-10">
+          <div>
+            <p className="text-xs tracking-[0.3em] uppercase font-semibold text-[#8C7B6B] mb-2">Start here</p>
+            <h2 className="font-display text-xl sm:text-2xl uppercase tracking-wide text-[#1A1A1A]">Shop by research goal</h2>
+          </div>
+          <Link to="/shop" data-testid="goals-shop-all-link" className="hidden sm:inline-flex items-center gap-2 text-xs tracking-[0.18em] uppercase font-semibold text-[#8C7B6B] hover:text-[#75665A] transition-colors shrink-0">
+            View all products <ArrowRight className="w-4 h-4" />
+          </Link>
+        </div>
+        {loading ? (
+          <div className="flex justify-center py-24">
+            <div className="w-8 h-8 border-2 border-[#8C7B6B] border-t-transparent rounded-full animate-spin" />
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6" data-testid="goal-tile-grid">
+            {goals.map((g, i) => <GoalTile key={g.slug} goal={g} families={families} index={i} />)}
+          </div>
+        )}
+      </section>
+
+      {bestSellers.length > 0 && (
+        <section className="max-w-7xl mx-auto px-6 lg:px-8 pt-12 sm:pt-16 pb-12 sm:pb-16" data-testid="best-sellers-section">
+          <SectionHeading icon={Star} title="Best Sellers" open={bestOpen} onToggle={() => setBestOpen((v) => !v)} testid="best-sellers-toggle" />
           <div className={`${bestOpen ? "grid" : "hidden"} lg:grid grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-10 sm:gap-x-8 sm:gap-y-14`} data-testid="best-sellers-grid">
-            {bestSellers.slice(0, 8).map((p, i) => (
-              <ProductCard key={p.id} p={p} i={i} onAdd={handleAdd} />
-            ))}
+            {bestSellers.slice(0, 8).map((p, i) => <ProductCard key={p.id} p={p} i={i} onAdd={handleAdd} />)}
           </div>
         </section>
       )}
 
-      {!searching && category === "All" && bundlesVisible && (
-        <section className="max-w-7xl mx-auto px-6 lg:px-8 pb-12 sm:pb-16" data-testid="bundles-banner">
+      {bundlesVisible && (
+        <section className="max-w-7xl mx-auto px-6 lg:px-8 pb-16" data-testid="bundles-banner">
           <Link
             to="/bundles"
             data-testid="bundles-banner-link"
-            className="relative overflow-hidden rounded-lg border border-[#DDD7CF] bg-white px-6 py-7 sm:px-10 flex items-center gap-5 sm:gap-8 group hover:border-[#8C7B6B] transition-colors"
+            className="relative overflow-hidden rounded-2xl border border-[#DDD7CF] bg-[#F3EFE9] px-6 py-7 sm:px-10 flex items-center gap-5 sm:gap-8 group hover:border-[#8C7B6B] transition-colors"
           >
-            <div className="w-12 h-12 rounded-full bg-[#F6F1E7] border border-[#D4B36A]/40 flex items-center justify-center shrink-0">
+            <div className="w-12 h-12 rounded-full bg-white border border-[#D4B36A]/40 flex items-center justify-center shrink-0">
               <Boxes className="w-6 h-6 text-[#8C7B6B]" />
             </div>
             <div className="min-w-0">
@@ -312,129 +172,6 @@ export default function Home() {
           </Link>
         </section>
       )}
-
-      <div id="catalog" className="scroll-mt-20">
-        {/* Sticky browse bar: search always; sort + pills on desktop only */}
-        <div className="sticky top-16 z-30 bg-[#F7F5F2]/90 backdrop-blur-xl border-y border-[#DDD7CF]/60">
-          <div className="max-w-7xl mx-auto px-6 lg:px-8 py-3 flex flex-col gap-3">
-            <div className="flex gap-3 items-center">
-              <div className="relative flex-1 max-w-md">
-                <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-[#8C7B6B]" />
-                <input
-                  data-testid="product-search-input"
-                  type="text"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search peptides… e.g. BPC-157"
-                  className="w-full bg-white border border-[#DDD7CF] rounded-full pl-11 pr-4 py-2.5 text-sm text-[#1A1A1A] placeholder-[#6E675F]/60 focus:outline-none focus:border-[#8C7B6B] transition-colors"
-                />
-              </div>
-              <div className="hidden lg:flex items-center gap-2">
-                <span className="text-xs tracking-[0.15em] uppercase font-semibold text-[#6E675F]">Sort</span>
-                <Select value={sortBy} onValueChange={setSortBy}>
-                  <SelectTrigger data-testid="product-sort-select" className="w-[190px] rounded-full bg-white border-[#DDD7CF] text-sm">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {Object.entries(SORTS).map(([k, s]) => (
-                      <SelectItem key={k} value={k} data-testid={`sort-option-${k}`}>{s.label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="hidden lg:flex gap-2 overflow-x-auto pb-1 -mb-1" data-testid="category-filter">
-              {categoryPills()}
-            </div>
-          </div>
-        </div>
-
-        <div className="max-w-7xl mx-auto px-6 lg:px-8 pt-8 lg:pt-12 pb-8">
-          {loading && (
-            <div className="flex justify-center py-24">
-              <div className="w-8 h-8 border-2 border-[#8C7B6B] border-t-transparent rounded-full animate-spin" />
-            </div>
-          )}
-          {!loading && filtered.length === 0 && (
-            <div className="text-center py-24">
-              <p className="text-[#1A1A1A] font-medium" data-testid="no-products-message">No products match "{query}"</p>
-              <button onClick={() => { setQuery(""); setCategory("All"); }} data-testid="clear-search-button" className="mt-4 text-xs tracking-[0.2em] uppercase font-semibold text-[#8C7B6B] hover:text-[#75665A]">
-                Clear search
-              </button>
-            </div>
-          )}
-          {!loading && filtered.length > 0 && (
-            <>
-              {searching && (
-                <p className="text-sm text-[#6E675F] mb-8" data-testid="search-results-count">
-                  {filtered.length} result{filtered.length === 1 ? "" : "s"} for "{query.trim()}"
-                </p>
-              )}
-              {grouped.map(([cat, prods], idx) => (
-                <CategorySection
-                  key={cat}
-                  category={cat}
-                  products={prods}
-                  onAdd={handleAdd}
-                  defaultOpen={idx === 0}
-                  forceOpen={searching || category !== "All"}
-                />
-              ))}
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* Mobile bottom-sheet: Sort & Filter */}
-      <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-        <SheetTrigger asChild>
-          <button
-            data-testid="mobile-filter-button"
-            className="lg:hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-40 inline-flex items-center gap-2 bg-[#1A1A1A] text-[#F7F5F2] text-xs tracking-[0.15em] uppercase font-semibold px-6 py-3.5 rounded-full shadow-[0_10px_30px_-10px_rgba(26,26,26,0.5)]"
-          >
-            <SlidersHorizontal className="w-4 h-4" /> Sort & Filter
-            {filtersActive && <span className="w-2 h-2 rounded-full bg-[#D4B36A]" data-testid="mobile-filter-active-dot" />}
-          </button>
-        </SheetTrigger>
-        <SheetContent side="bottom" className="rounded-t-2xl max-h-[80vh] overflow-y-auto bg-[#F7F5F2]" data-testid="mobile-filter-sheet">
-          <SheetHeader className="text-left">
-            <SheetTitle className="font-display text-base uppercase tracking-wide text-[#1A1A1A]">Sort & Filter</SheetTitle>
-          </SheetHeader>
-          <div className="mt-5">
-            <p className="text-xs tracking-[0.2em] uppercase font-semibold text-[#6E675F] mb-3">Sort by</p>
-            <div className="grid grid-cols-2 gap-2">
-              {Object.entries(SORTS).map(([k, s]) => (
-                <button
-                  key={k}
-                  data-testid={`mobile-sort-${k}`}
-                  onClick={() => setSortBy(k)}
-                  className={`text-xs font-semibold px-4 py-3 rounded-full border transition-colors ${
-                    sortBy === k
-                      ? "bg-[#1A1A1A] text-[#F7F5F2] border-[#1A1A1A]"
-                      : "bg-white text-[#6E675F] border-[#DDD7CF]"
-                  }`}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="mt-6">
-            <p className="text-xs tracking-[0.2em] uppercase font-semibold text-[#6E675F] mb-3">Category</p>
-            <div className="flex flex-wrap gap-2">
-              {categoryPills("mobile-category-filter")}
-            </div>
-          </div>
-          <SheetClose asChild>
-            <button
-              data-testid="mobile-filter-apply"
-              className="w-full mt-7 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-8 py-4 rounded-full"
-            >
-              Show {filtered.length} product{filtered.length === 1 ? "" : "s"}
-            </button>
-          </SheetClose>
-        </SheetContent>
-      </Sheet>
     </div>
   );
 }

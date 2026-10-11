@@ -14,6 +14,10 @@ from seed import DEFAULT_SETTINGS
 
 router = APIRouter()
 
+# Shopper-facing goal slugs (mirrors frontend/src/lib/goals.js) — used for sitemap URLs
+GOAL_SLUGS = ("weight-management", "repair-recovery", "performance-growth", "anti-aging-longevity",
+              "focus-sleep-energy", "libido-vitality", "research-supplies")
+
 
 @router.get("/sitemap.xml")
 async def sitemap(request: Request) -> Response:
@@ -23,10 +27,11 @@ async def sitemap(request: Request) -> Response:
     guides = await db.guides.find({"status": "published"}, {"_id": 0, "slug": 1, "updated_at": 1}).to_list(300)
     studies = await db.bulletin_posts.find({"status": "published"}, {"_id": 0, "id": 1, "published_at": 1}).to_list(300)
     urls = [f"<url><loc>{base}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>"]
-    for path, freq, prio in (("/bundles", "weekly", "0.7"), ("/research", "weekly", "0.6"),
+    for path, freq, prio in (("/shop", "daily", "0.9"), ("/bundles", "weekly", "0.7"), ("/research", "weekly", "0.6"),
                              ("/lab-results", "monthly", "0.6"), ("/calculator", "monthly", "0.5"),
                              ("/api/g/about", "weekly", "0.8"), ("/api/g/lab-results", "weekly", "0.6")):
         urls.append(f"<url><loc>{base}{path}</loc><changefreq>{freq}</changefreq><priority>{prio}</priority></url>")
+    urls += [f"<url><loc>{base}/shop/{slug}</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>" for slug in GOAL_SLUGS]
     urls += [f"<url><loc>{base}/product/{p['id']}</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>" for p in products]
     # Plain-HTML twins (readable by crawlers that do not execute JavaScript)
     urls += [f"<url><loc>{base}/api/g/product/{p['id']}</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>" for p in products]

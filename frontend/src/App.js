@@ -15,6 +15,8 @@ import { Sunburst } from "./components/Sunburst";
 import { ChatWidget } from "./components/ChatWidget";
 import { AccessGate, hasConfirmedAccess } from "./components/AccessGate";
 import Home from "./pages/Home";
+import Shop from "./pages/Shop";
+import ShopCategory from "./pages/ShopCategory";
 import ProductDetail from "./pages/ProductDetail";
 import CartPage from "./pages/CartPage";
 import Checkout from "./pages/Checkout";
@@ -87,6 +89,8 @@ function AppRouter() {
       <main className="flex-1">
         <Routes>
           <Route path="/" element={<Home />} />
+          <Route path="/shop" element={<Shop />} />
+          <Route path="/shop/:slug" element={<ShopCategory />} />
           <Route path="/product/:id" element={<ProductDetail />} />
           <Route path="/cart" element={<CartPage />} />
           <Route path="/checkout" element={<Checkout />} />

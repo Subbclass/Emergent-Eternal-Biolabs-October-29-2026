@@ -1,106 +1,250 @@
 {
-  "theme": "Light",
-  "archetype": "1 (Organic & Earthy) with Luxury E-commerce adjustments",
-  "domain": "E-commerce (Research Peptides)",
-  "colors": {
-    "background": "#FCFCFA",
-    "foreground": "#1A1A1A",
-    "primary": "#D4AF37",
-    "primary_foreground": "#1A1A1A",
-    "secondary": "#F5F5F0",
-    "secondary_foreground": "#1A1A1A",
-    "muted": "#E8E8E3",
-    "muted_foreground": "#666660",
-    "accent": "#F2EBD9",
-    "accent_foreground": "#1A1A1A",
-    "border": "#E0E0D8",
-    "ring": "#D4AF37",
-    "success": "#2D6A4F",
-    "pending_warning": "#D4AF37",
-    "instruction": "Use a subtle CSS-based radial gradient sunburst in the background. For example: 'bg-[radial-gradient(circle_at_top,_var(--tw-gradient-stops))] from-[#D4AF37]/10 via-transparent to-transparent' combined with the sun ray overlay. Never use pure #000000 for text, always use #1A1A1A."
+  "project_name": "Eternal Biolabs Redesign",
+  "brand_identity": {
+    "name": "Eternal Biolabs",
+    "positioning": "Canadian Premium Research Peptide Store (Editorial Warm Lab Aesthetic)",
+    "compliance_tone": "Strict Research-Use-Only. All messaging must use scientific language: 'studied for...', 'researched for...'. Never make consumer benefit or dosage claims.",
+    "pricing_rule": "NO sale/compare-at pricing allowed anywhere across the storefront."
+  },
+  "color_palette": {
+    "background_page": "#F7F5F2",
+    "background_card": "#FFFFFF",
+    "background_cream": "#F3EFE9",
+    "background_cream_alt": "#F6F1E7",
+    "ink": "#1A1A1A",
+    "text_muted": "#6E675F",
+    "hairline_border": "#DDD7CF",
+    "taupe_accent": "#8C7B6B",
+    "taupe_hover": "#75665A",
+    "success_green": "#2D6A4F",
+    "gold_rewards": "#D4B36A",
+    "goal_tint_washes": {
+      "weight-management": {
+        "bg_gradient": "from-[#F4EFEA] to-[#EBE4DC]",
+        "border": "#D8CEBE",
+        "icon_color": "#7A6B5D",
+        "badge_bg": "#EFE8DF",
+        "badge_text": "#5C4E42"
+      },
+      "repair-recovery": {
+        "bg_gradient": "from-[#EDF3EE] to-[#DEE8E0]",
+        "border": "#C4D6C7",
+        "icon_color": "#2D6A4F",
+        "badge_bg": "#E2ECE4",
+        "badge_text": "#1E4A37"
+      },
+      "performance-growth": {
+        "bg_gradient": "from-[#F5EFE6] to-[#E9DDD0]",
+        "border": "#DBC7B5",
+        "icon_color": "#8C6A4B",
+        "badge_bg": "#EFE3D5",
+        "badge_text": "#5E442F"
+      },
+      "anti-aging-longevity": {
+        "bg_gradient": "from-[#F3EEF5] to-[#E4DAE8]",
+        "border": "#CFBFD6",
+        "icon_color": "#6B4C7A",
+        "badge_bg": "#EAE0EF",
+        "badge_text": "#4A3256"
+      },
+      "focus-sleep-energy": {
+        "bg_gradient": "from-[#EBF2F5] to-[#D7E4E9]",
+        "border": "#B9CFD8",
+        "icon_color": "#3B6E8C",
+        "badge_bg": "#E0ECF0",
+        "badge_text": "#264D63"
+      },
+      "libido-vitality": {
+        "bg_gradient": "from-[#F6EDED] to-[#EACFCE]",
+        "border": "#DBB6B5",
+        "icon_color": "#8C4B4A",
+        "badge_bg": "#EFE1E0",
+        "badge_text": "#612E2D"
+      },
+      "research-supplies": {
+        "bg_gradient": "from-[#F4F4F4] to-[#E5E5E5]",
+        "border": "#D1D1D1",
+        "icon_color": "#555555",
+        "badge_bg": "#EAEAEA",
+        "badge_text": "#333333"
+      }
+    }
   },
   "typography": {
-    "headings": {
-      "font_family": "Cormorant Garamond",
-      "weights": ["300", "400", "600"],
-      "style": "tracking-tight, elegant, high contrast in size. Use font-light for large headings to feel premium."
-    },
-    "body": {
-      "font_family": "Outfit",
-      "weights": ["300", "400", "500"],
-      "style": "Clean, highly legible, modern geometric."
+    "font_families": {
+      "display": "Michroma, sans-serif (.font-display)",
+      "product": "Exo 2, sans-serif (.font-product)",
+      "body": "Outfit, sans-serif (default body font)"
     },
     "scale": {
-      "h1": "text-4xl sm:text-5xl lg:text-6xl tracking-tighter leading-none",
-      "h2": "text-2xl sm:text-3xl lg:text-4xl tracking-tight",
-      "h3": "text-xl sm:text-2xl",
-      "body": "text-base leading-relaxed",
-      "labels": "text-xs tracking-[0.2em] uppercase font-semibold text-muted-foreground"
+      "hero_h1": "text-3xl sm:text-4xl lg:text-5xl font-display tracking-wider uppercase text-[#1A1A1A] leading-tight",
+      "section_h2": "text-2xl sm:text-3xl lg:text-4xl font-display tracking-wider uppercase text-[#1A1A1A]",
+      "category_h1": "text-3xl sm:text-4xl font-display tracking-wider uppercase text-[#1A1A1A]",
+      "tile_h3": "text-lg sm:text-xl font-product font-semibold tracking-wide text-[#1A1A1A]",
+      "card_title": "text-base sm:text-lg font-product font-semibold text-[#1A1A1A] leading-snug",
+      "subtitle": "text-sm sm:text-base font-body text-[#6E675F] max-w-2xl leading-relaxed",
+      "micro_label": "text-xs font-body font-medium uppercase tracking-[0.15em] text-[#8C7B6B]",
+      "badge": "text-[11px] font-body font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-full"
     }
   },
-  "spacing_and_layout": {
-    "spacing_system": "Generous spacing. Use p-8, p-12, p-16 for sections. Avoid cramped elements.",
-    "product_catalog": "Bento Grid or masonry layout. Avoid standard boxes. Images should have transparent or pure white backgrounds with a subtle drop shadow on hover, not a visible card border.",
-    "dashboard": "Tight grid (gap-6). Cardless or max 8px border-radius with 1px border (#E0E0D8) and no shadow by default.",
-    "alignment": "Left-align product details and form inputs. Center-align hero headings only if symmetric.",
-    "containers": "max-w-7xl for e-commerce catalog, max-w-5xl for checkout to keep focus."
-  },
-  "components": {
-    "storefront": "Use raw HTML/Tailwind for expressive product layouts. Do not use Shadcn 'Card' for products. Custom styling. E-transfer instructions must be a highlighted, clearly legible block (Archetype: Swiss/High-Contrast approach for the payment block).",
-    "admin_dashboard": "Use Shadcn UI. Tables, Dropdowns, Dialogs. Customize radius to '0.5rem'.",
-    "buttons": "Flat background with 1px border for secondary. Primary buttons should be Solid Gold (#D4AF37) with text-[#1A1A1A] for accessibility, hover:bg-[#C5A028] hover:-translate-y-0.5 transition-transform.",
-    "navigation": "Crystal Glassmorphism: backdrop-blur-xl bg-[#FCFCFA]/80 border-b border-[#E0E0D8]/50."
-  },
-  "media": {
-    "hero_background": {
-      "url": "https://images.unsplash.com/photo-1639690381680-4f2f4ba2a2ec?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMzN8MHwxfHNlYXJjaHwyfHxzdW4lMjByYXlzJTIwbGlnaHQlMjBiYWNrZ3JvdW5kfGVufDB8fHx8MTc4Mjk0MDIyOHww&ixlib=rb-4.1.0&q=85",
-      "description": "Warm sun rays overlay (use with mix-blend-multiply and opacity-5 to opacity-10 to create the requested sunburst effect)"
-    },
-    "products": [
+  "layout_architecture": {
+    "homepage_section_order": [
       {
-        "url": "https://images.unsplash.com/photo-1618015358417-324e6c9a8400?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxODF8MHwxfHNlYXJjaHw0fHxtZWRpY2luZSUyMHZpYWwlMjB3aGl0ZSUyMGJhY2tncm91bmR8ZW58MHx8fHwxNzgyOTQwMjI4fDA&ixlib=rb-4.1.0&q=85",
-        "description": "Peptide product vial 1 (yellow/white)"
+        "id": "hero_banner",
+        "description": "Clean, elevated lab hero header highlighting Canadian quality and research purity",
+        "components": ["Hero Heading", "Subheading", "Trust Strip Banner (4 pillars)"]
       },
       {
-        "url": "https://images.unsplash.com/photo-1618015359860-99eb20ee6794?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxODF8MHwxfHNlYXJjaHwzfHxtZWRpY2luZSUyMHZpYWwlMjB3aGl0ZSUyMGJhY2tncm91bmR8ZW58MHx8fHwxNzgyOTQwMjI4fDA&ixlib=rb-4.1.0&q=85",
-        "description": "Peptide product vial 2 (white/blue)"
+        "id": "trust_strip",
+        "description": "4-icon horizontal micro-bar",
+        "items": [
+          "3rd-Party Tested COAs",
+          "Ships from Canada",
+          "Interac e-Transfer",
+          "Rewards Points"
+        ]
       },
       {
-        "url": "https://images.unsplash.com/photo-1544991875-5dc1b05f607d?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxODF8MHwxfHNlYXJjaHwyfHxtZWRpY2luZSUyMHZpYWwlMjB3aGl0ZSUyMGJhY2tncm91bmR8ZW58MHx8fHwxNzgyOTQwMjI4fDA&ixlib=rb-4.1.0&q=85",
-        "description": "Peptide product vial 3 (blue tablets/vial)"
+        "id": "best_sellers",
+        "description": "Featured Best Sellers grid (family product cards with multi-size chips)",
+        "layout": "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 px-4 md:px-8 max-w-7xl mx-auto"
+      },
+      {
+        "id": "shop_by_goal_grid",
+        "description": "7 Goal Tiles in a structured asymmetric/balanced bento grid",
+        "layout": "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 px-4 md:px-8 max-w-7xl mx-auto"
+      },
+      {
+        "id": "bundles_banner",
+        "description": "Existing conditional research bundle spotlight card",
+        "layout": "rounded-2xl border border-[#DDD7CF] bg-[#F3EFE9] p-8 md:p-12 my-12"
       }
     ],
-    "about_research": {
-      "url": "https://images.unsplash.com/photo-1602052577122-f73b9710adba?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MDV8MHwxfHNlYXJjaHwxfHxsYWJvcmF0b3J5JTIwcmVzZWFyY2glMjBtaWNyb3Njb3BlfGVufDB8fHx8MTc4Mjk0MDIyOHww&ixlib=rb-4.1.0&q=85",
-      "description": "Clean white laboratory setting for about/research sections"
+    "goal_tiles": [
+      {
+        "slug": "weight-management",
+        "name": "Weight Management",
+        "tagline": "Studied for metabolic signaling and receptor affinity",
+        "popular": "Tirzepatide, Retatrutide, AOD-9604 & more",
+        "count": "4 Peptides",
+        "icon": "Activity",
+        "image_key": "tirzepatide"
+      },
+      {
+        "slug": "repair-recovery",
+        "name": "Repair & Recovery",
+        "tagline": "Researched for cellular repair and tissue restoration protocols",
+        "popular": "BPC-157, TB-500, KPV & more",
+        "count": "6 Peptides",
+        "icon": "ShieldCheck",
+        "image_key": "bpc-157"
+      },
+      {
+        "slug": "performance-growth",
+        "name": "Performance & Growth",
+        "tagline": "Studied for GH secretion pathways and protein synthesis",
+        "popular": "CJC-1295, Ipamorelin, IGF-1 LR3 & more",
+        "count": "5 Peptides",
+        "icon": "Zap",
+        "image_key": "cjc-1295"
+      },
+      {
+        "slug": "anti-aging-longevity",
+        "name": "Anti-Aging & Longevity",
+        "tagline": "Investigated for mitochondrial maintenance and telomere health",
+        "popular": "GHK-Cu, NAD+, MOTS-c & more",
+        "count": "5 Peptides",
+        "icon": "Sparkles",
+        "image_key": "ghk-cu"
+      },
+      {
+        "slug": "focus-sleep-energy",
+        "name": "Focus, Sleep & Energy",
+        "tagline": "Studied for neuroprotection, circadian modulation, and cognition",
+        "popular": "Semax, Selank, DSIP & more",
+        "count": "4 Peptides",
+        "icon": "Moon",
+        "image_key": "semax"
+      },
+      {
+        "slug": "libido-vitality",
+        "name": "Libido & Vitality",
+        "tagline": "Researched for central receptor pathways and vitality markers",
+        "popular": "PT-141, Kisspeptin & more",
+        "count": "3 Peptides",
+        "icon": "HeartPulse",
+        "image_key": "pt-141"
+      },
+      {
+        "slug": "research-supplies",
+        "name": "Research Supplies",
+        "tagline": "High-purity laboratory reconstitution and preparation supplies",
+        "popular": "BAC Water 10ml, BAC Water 30ml & more",
+        "count": "3 Supplies",
+        "icon": "FlaskConical",
+        "image_key": "bacteriostatic-water"
+      }
+    ],
+    "category_page": {
+      "path": "/shop/:slug",
+      "structure": [
+        "Breadcrumb navigation (Home / Catalog / {Goal Name})",
+        "Header block with H1 title, one-line scientific research tagline, count badge",
+        "Sort and filter toolbar (Featured, Price: Low to High, Price: High to Low, Name A-Z)",
+        "Product Grid (ProductCard family cards)",
+        "Educational Research Blurb section with link to peptide guides",
+        "Footer callout linking to 'Shop All Peptides'"
+      ]
+    },
+    "shop_all_page": {
+      "path": "/shop",
+      "structure": [
+        "Search bar with live instant filtering",
+        "Goal filter pills (All + 7 Goal names)",
+        "Sort control dropdown",
+        "Grouped goal sections or unified product grid with family cards"
+      ]
     }
   },
-  "motion": {
-    "hover": "Subtle lifts (-translate-y-1) for products. Avoid heavy box shadows.",
-    "transitions": "transition-all duration-300 ease-in-out",
-    "page_load": "Fade-in for hero, staggered entrance for product grid items."
+  "component_specifications": {
+    "ProductCard": {
+      "styling": "rounded-2xl bg-white border border-[#DDD7CF] p-5 flex flex-col justify-between hover:border-[#8C7B6B] hover:shadow-lg transition-all duration-300 relative group",
+      "badges": [
+        "Best Seller: bg-[#D4B36A]/15 text-[#7A6029] border border-[#D4B36A]/30",
+        "Lab Certified COA: bg-[#2D6A4F]/10 text-[#2D6A4F] border border-[#2D6A4F]/20",
+        "Multi-size Badge: bg-[#F3EFE9] text-[#6E675F]"
+      ],
+      "pricing_display": "From $X.XX (or $X.XX if single variant). Never show compare-at/sale pricing.",
+      "variant_selector": "Interactive horizontal pill selector for multi-size variants (e.g. 5mg | 10mg) updating price instantly.",
+      "cta": "Rounded-full button with tracking-wider micro-text. Direct Add-to-Cart for single size or selected variant size."
+    },
+    "GoalTileCard": {
+      "styling": "rounded-2xl border p-6 flex flex-col justify-between transition-all duration-300 hover:-translate-y-1 hover:shadow-md relative overflow-hidden group",
+      "elements": [
+        "Goal Icon in soft tinted circle",
+        "Product Count Pill top right",
+        "Goal H3 Title",
+        "Research Tagline",
+        "Popular Peptides list",
+        "View Products CTA button with Arrow Icon"
+      ]
+    }
   },
-  "accessibility": {
-    "contrast": "Ensure text over gold highlights meets 4.5:1. Dark charcoal #1A1A1A over #D4AF37 passes well. White over #D4AF37 fails WCAG AA, so use #1A1A1A text on primary gold buttons.",
-    "focus": "focus:ring-2 focus:ring-[#D4AF37] focus:ring-offset-2",
-    "animations": "Respect prefers-reduced-motion."
+  "motion_and_micro_interactions": {
+    "scroll_behavior": "Smooth scroll enabled",
+    "card_hover": "transform transition-all duration-300 hover:-translate-y-1 hover:shadow-md hover:border-[#8C7B6B]",
+    "fade_in": "framer-motion opacity: 0 to 1, y: 15 to 0, duration 0.4s",
+    "reduced_motion": "Respect prefers-reduced-motion media query"
   },
-  "data_testid_instructions": {
-    "rule": "All interactive and key informational elements MUST include a data-testid attribute in kebab-case, role-based.",
-    "examples": [
-      "data-testid='add-to-cart-button'",
-      "data-testid='checkout-etransfer-instructions'",
-      "data-testid='admin-verify-order-button'",
-      "data-testid='product-catalog-grid'"
-    ]
-  },
-  "instructions_to_main_agent": [
-    "Install fonts: 'Cormorant Garamond' and 'Outfit' via Google Fonts.",
-    "Implement the sun-burst background using a fixed absolute div with CSS radial-gradient (e.g., 'bg-[radial-gradient(circle_at_top,_var(--tw-gradient-stops))] from-[#D4AF37]/15 via-transparent to-transparent') AND overlay the provided sun rays image with 'opacity-5 mix-blend-multiply'.",
-    "For the E-transfer instructions on the checkout page: Make it the focal point of the checkout. Use a styled panel with a gold border and clear steps (1. Send amount X to Email Y, 2. Wait for verification).",
-    "Admin Panel: Create a clear 'Pending Verification' orders table. Highlight the required matching dollar amount and email.",
-    "Never use placeholder image URLs. Rely entirely on the provided media URLs.",
-    "E-commerce storefront should feel premium and airy (Archetype 1 + Luxury). Avoid looking like a generic SaaS dashboard.",
-    "File /app/design_guidelines.json was successfully created with raw JSON content."
-  ]
+  "image_urls": [
+    {
+      "url": "https://images.unsplash.com/photo-1760960067586-3999b9aae844?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1Nzh8MHwxfHNlYXJjaHwxfHxtaW5pbWFsaXN0JTIwbGFib3JhdG9yeSUyMGdsYXNzd2FyZSUyMHJlc2VhcmNoJTIwdmlhbCUyMGNsZWFuJTIwYWVzdGhldGljfGVufDB8fHx8MTc5MTc0MTg2NXww&ixlib=rb-4.1.0&q=85",
+      "category": "Hero Background / Research Aesthetics",
+      "description": "Minimalist laboratory glassware and research vials"
+    }
+  ],
+  "testing_and_accessibility": {
+    "data_testid_rules": "All interactive elements, buttons, filter pills, goal tiles, product cards, variant chips, sort dropdowns, and links MUST include unique data-testid attributes (e.g., data-testid='goal-tile-weight-management', data-testid='product-card-bpc-157', data-testid='size-chip-10mg').",
+    "wcag_compliance": "APCA & WCAG AA contrast compliant. All text elements maintain high contrast against #F7F5F2 and white background cards."
+  }
 }

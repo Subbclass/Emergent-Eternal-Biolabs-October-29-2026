@@ -8,7 +8,7 @@ import {
 } from "./ui/dropdown-menu";
 
 const NAV_LINKS = [
-  { to: "/", label: "Shop", testid: "nav-shop-link", icon: Store },
+  { to: "/shop", label: "Shop", testid: "nav-shop-link", icon: Store },
   { to: "/lab-results", label: "Lab Results", testid: "nav-lab-results-link", icon: FlaskConical },
   { to: "/research", label: "Research", testid: "nav-research-link", icon: Newspaper },
   { to: "/calculator", label: "Calculator", testid: "nav-calculator-link", icon: Calculator },
