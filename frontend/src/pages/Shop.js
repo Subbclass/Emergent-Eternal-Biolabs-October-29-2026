@@ -55,7 +55,19 @@ export default function Shop() {
   const [sortBy, setSortBy] = useState("featured");
   const [loading, setLoading] = useState(true);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [barHidden, setBarHidden] = useState(false);
   const { addItem } = useCart();
+
+  useEffect(() => {
+    let last = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      setBarHidden(y > last && y > 260);
+      last = y;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   useEffect(() => {
     api.get("/products")
@@ -145,7 +157,7 @@ export default function Shop() {
         </p>
       </section>
 
-      <div className="sticky top-16 z-30 bg-[#F7F5F2]/90 backdrop-blur-xl border-y border-[#DDD7CF]/60">
+      <div className={`sticky top-16 z-30 bg-[#F7F5F2]/90 backdrop-blur-xl border-y border-[#DDD7CF]/60 transition-transform duration-300 ${barHidden ? "-translate-y-full lg:translate-y-0" : "translate-y-0"}`} data-testid="shop-sticky-bar">
         <div className="max-w-7xl mx-auto px-6 lg:px-8 py-3 flex flex-col gap-3">
           <div className="flex gap-3 items-center">
             <div className="relative flex-1 max-w-md">
@@ -156,7 +168,7 @@ export default function Shop() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search peptides… e.g. BPC-157"
-                className="w-full bg-white border border-[#DDD7CF] rounded-full pl-11 pr-4 py-2.5 text-sm text-[#1A1A1A] placeholder-[#6E675F]/60 focus:outline-none focus:border-[#8C7B6B] transition-colors"
+                className="w-full bg-white border border-[#DDD7CF] rounded-full pl-11 pr-4 py-3 lg:py-2.5 text-base lg:text-sm text-[#1A1A1A] placeholder-[#6E675F]/60 focus:outline-none focus:border-[#8C7B6B] transition-colors"
               />
             </div>
             <div className="hidden lg:flex items-center gap-2">

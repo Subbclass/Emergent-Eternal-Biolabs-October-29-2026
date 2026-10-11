@@ -12,12 +12,9 @@ def _request_host(request: Request) -> str:
     return (request.headers.get("x-forwarded-host") or request.headers.get("host", "")).split(":")[0].lower()
 
 
-SHARED_PLATFORM_DOMAINS = ("emergent.host", "preview.emergentagent.com", "preview.emergentcf.cloud")
-
-
 def _cookie_origin_trusted(request: Request) -> bool:
-    """CSRF guard for the ambient session cookie. CORS_ORIGIN_REGEX admits the shared platform domains
-    (deploy portability), so sibling apps hosted there must not be able to ride a customer's cookie.
+    """CSRF guard for the ambient session cookie: only first-party (CORS_ORIGINS) or same-host origins may
+    ride the cookie — any other origin (sibling platform apps, arbitrary sites) must use a Bearer token.
     Origin is absent on same-origin GETs/curl; the edge proxy may rewrite it to the internal Host."""
     origin = request.headers.get("origin", "").strip().lower()
     if not origin:
@@ -25,9 +22,7 @@ def _cookie_origin_trusted(request: Request) -> bool:
     first_party = {o.strip().lower().rstrip("/") for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip() and o.strip() != "*"}
     origin_host = origin.split("://", 1)[-1].split("/", 1)[0].split(":")[0]
     own_hosts = {_request_host(request), request.headers.get("host", "").split(":")[0].lower()}
-    if origin in first_party or origin_host in own_hosts:
-        return True
-    return not any(origin_host == d or origin_host.endswith("." + d) for d in SHARED_PLATFORM_DOMAINS)
+    return origin in first_party or origin_host in own_hosts
 
 
 def _bearer_or_cookie_token(request: Request) -> str:

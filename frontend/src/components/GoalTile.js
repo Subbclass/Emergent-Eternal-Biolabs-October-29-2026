@@ -21,7 +21,7 @@ export const GoalTile = ({ goal, families, index = 0 }) => {
             <Icon className="w-[18px] h-[18px]" />
           </span>
           <span
-            className="text-[10px] tracking-[0.15em] uppercase font-semibold px-2.5 py-1 rounded-full"
+            className="text-[11px] tracking-[0.15em] uppercase font-semibold px-2.5 py-1 rounded-full"
             style={{ background: goal.badgeBg, color: goal.badgeText }}
             data-testid={`goal-tile-count-${goal.slug}`}
           >

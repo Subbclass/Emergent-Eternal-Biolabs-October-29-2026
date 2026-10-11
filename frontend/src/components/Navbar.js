@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "react-router-dom";
-import { ShoppingBag, Package, Shield, LogOut, ChevronDown, Menu, Store, FlaskConical, Calculator, Boxes, Newspaper } from "lucide-react";
+import { ShoppingBag, Package, Shield, LogOut, LogIn, ChevronDown, Menu, Store, FlaskConical, Calculator, Boxes, Newspaper } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import {
@@ -30,16 +30,29 @@ export const Navbar = () => {
           {/* Mobile menu */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button data-testid="nav-mobile-menu" className="md:hidden p-2 hover:bg-[#EAE5DE] rounded-full transition-colors" aria-label="Menu">
+              <button data-testid="nav-mobile-menu" className="md:hidden p-3 -ml-2 hover:bg-[#EAE5DE] rounded-full transition-colors" aria-label="Menu">
                 <Menu className="w-5 h-5 text-[#1A1A1A]" />
               </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-48">
+            <DropdownMenuContent align="start" className="w-56">
               {navLinks.map(({ to, label, testid, icon: Icon }) => (
-                <DropdownMenuItem key={to} data-testid={`mobile-${testid}`} onClick={() => navigate(to)}>
+                <DropdownMenuItem key={to} data-testid={`mobile-${testid}`} onClick={() => navigate(to)} className="py-3">
                   <Icon className="w-4 h-4 mr-2" /> {label}
                 </DropdownMenuItem>
               ))}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem data-testid="mobile-nav-cart-link" onClick={() => navigate("/cart")} className="py-3">
+                <ShoppingBag className="w-4 h-4 mr-2" /> Cart{count > 0 ? ` (${count})` : ""}
+              </DropdownMenuItem>
+              {user ? (
+                <DropdownMenuItem data-testid="mobile-nav-my-orders-link" onClick={() => navigate("/my-orders")} className="py-3">
+                  <Package className="w-4 h-4 mr-2" /> My Orders
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem data-testid="mobile-nav-signin-link" onClick={() => navigate("/login")} className="py-3">
+                  <LogIn className="w-4 h-4 mr-2" /> Sign In
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
 
@@ -69,7 +82,7 @@ export const Navbar = () => {
               </Link>
             ))}
           </div>
-          <Link to="/cart" data-testid="nav-cart-link" className="relative p-2 hover:bg-[#EAE5DE] rounded-full transition-colors">
+          <Link to="/cart" data-testid="nav-cart-link" className="relative p-3 hover:bg-[#EAE5DE] rounded-full transition-colors">
             <ShoppingBag className="w-5 h-5 text-[#1A1A1A]" />
             {count > 0 && (
               <span
@@ -119,7 +132,7 @@ export const Navbar = () => {
             <button
               data-testid="nav-signin-button"
               onClick={() => navigate("/login")}
-              className="bg-[#8C7B6B] text-[#1A1A1A] text-xs tracking-[0.15em] uppercase font-semibold px-4 sm:px-5 py-2.5 rounded-full hover:bg-[#75665A] hover:-translate-y-0.5 transition-transform duration-300 whitespace-nowrap"
+              className="bg-[#8C7B6B] text-[#1A1A1A] text-xs tracking-[0.15em] uppercase font-semibold px-4 sm:px-5 py-3 sm:py-2.5 rounded-full hover:bg-[#75665A] hover:-translate-y-0.5 transition-transform duration-300 whitespace-nowrap"
             >
               Sign In
             </button>

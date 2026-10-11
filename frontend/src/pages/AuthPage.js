@@ -92,9 +92,9 @@ export default function AuthPage() {
 
       <div className="border border-[#DDD7CF] rounded-lg bg-white p-8" data-testid="auth-card">
         <Tabs defaultValue="signin" onValueChange={() => setError("")}>
-          <TabsList className="w-full mb-6">
-            <TabsTrigger value="signin" className="flex-1" data-testid="auth-tab-signin">Sign In</TabsTrigger>
-            <TabsTrigger value="signup" className="flex-1" data-testid="auth-tab-signup">Create Account</TabsTrigger>
+          <TabsList className="w-full mb-6 h-12 md:h-9">
+            <TabsTrigger value="signin" className="flex-1 h-full" data-testid="auth-tab-signin">Sign In</TabsTrigger>
+            <TabsTrigger value="signup" className="flex-1 h-full" data-testid="auth-tab-signup">Create Account</TabsTrigger>
           </TabsList>
 
           <TabsContent value="signin">

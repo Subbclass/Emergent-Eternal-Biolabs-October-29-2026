@@ -62,11 +62,11 @@ export const ShippingAddressForm = ({ address, onChange }) => {
         </div>
         <div>
           <Label htmlFor="addr-postal">Postal Code *</Label>
-          <Input id="addr-postal" data-testid="address-postal-input" value={address.postal_code} onChange={set("postal_code")} autoComplete="postal-code" placeholder="K1A 0B1" className="mt-1" />
+          <Input id="addr-postal" data-testid="address-postal-input" value={address.postal_code} onChange={set("postal_code")} autoComplete="postal-code" autoCapitalize="characters" placeholder="K1A 0B1" className="mt-1" />
         </div>
         <div>
           <Label htmlFor="addr-phone">Phone (optional)</Label>
-          <Input id="addr-phone" data-testid="address-phone-input" value={address.phone} onChange={set("phone")} autoComplete="tel" className="mt-1" />
+          <Input id="addr-phone" data-testid="address-phone-input" type="tel" inputMode="tel" value={address.phone} onChange={set("phone")} autoComplete="tel" className="mt-1" />
         </div>
       </div>
       <p className="text-xs text-[#6E675F] mt-5">Shipping within Canada only.</p>

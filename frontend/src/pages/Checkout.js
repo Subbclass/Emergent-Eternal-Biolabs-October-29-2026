@@ -293,7 +293,7 @@ export default function Checkout() {
             <div className="border-2 border-[#8C7B6B] rounded-lg p-8 bg-white" data-testid="checkout-etransfer-instructions">
               <div className="flex items-center gap-3 mb-6">
                 <Mail className="w-6 h-6 text-[#8C7B6B]" />
-                <h2 className="font-display text-lg sm:text-xl uppercase tracking-wide text-[#1A1A1A]">Payment by Interac e-Transfer</h2>
+                <h2 className="font-display text-base sm:text-xl uppercase tracking-wide text-[#1A1A1A]">Payment by Interac e-Transfer</h2>
               </div>
               <EtransferSteps
                 testidPrefix="checkout"
@@ -400,7 +400,7 @@ export default function Checkout() {
                   checked={redeem}
                   onChange={(e) => setRedeem(e.target.checked)}
                   data-testid="redeem-points-checkbox"
-                  className="mt-0.5 accent-[#8C7B6B]"
+                  className="mt-0.5 w-5 h-5 shrink-0 accent-[#8C7B6B]"
                 />
                 <span className="text-sm text-[#1A1A1A]">
                   <Gift className="w-3.5 h-3.5 inline mr-1 text-[#8C7B6B]" />
@@ -415,7 +415,7 @@ export default function Checkout() {
                 checked={protection}
                 onChange={(e) => setProtection(e.target.checked)}
                 data-testid="package-protection-checkbox"
-                className="mt-0.5 accent-[#8C7B6B]"
+                className="mt-0.5 w-5 h-5 shrink-0 accent-[#8C7B6B]"
               />
               <span className="text-sm text-[#1A1A1A]">
                 <PackageCheck className="w-3.5 h-3.5 inline mr-1 text-[#2D6A4F]" />
@@ -479,7 +479,7 @@ export default function Checkout() {
                 checked={researchAck}
                 onChange={(e) => setResearchAck(e.target.checked)}
                 data-testid="research-ack-checkbox"
-                className="mt-0.5 accent-[#8C7B6B]"
+                className="mt-0.5 w-5 h-5 shrink-0 accent-[#8C7B6B]"
               />
               <span className="text-xs text-[#6E675F] leading-relaxed">
                 <FlaskConical className="w-3.5 h-3.5 inline mr-1 text-[#8C7B6B]" />

@@ -111,7 +111,7 @@ export default function ShopCategory() {
                   <Icon className="w-[18px] h-[18px]" />
                 </span>
                 <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl uppercase tracking-wide text-[#1A1A1A]" data-testid="category-heading">{goal.name}</h1>
-                <span className="text-[10px] tracking-[0.15em] uppercase font-semibold px-2.5 py-1 rounded-full" style={{ background: goal.badgeBg, color: goal.badgeText }} data-testid="category-count">
+                <span className="text-[11px] tracking-[0.15em] uppercase font-semibold px-2.5 py-1 rounded-full" style={{ background: goal.badgeBg, color: goal.badgeText }} data-testid="category-count">
                   {inGoal.length} {inGoal.length === 1 ? "product" : "products"}
                 </span>
               </div>

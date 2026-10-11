@@ -10,7 +10,7 @@ export const Cited = ({ text }) => {
     parts.push(text.slice(last, m.index));
     parts.push(
       <sup key={`${m.index}-${m[1]}`} className="ml-0.5">
-        <a href={`#ref-${m[1]}`} className="text-[#8C7B6B] font-semibold no-underline hover:underline" data-testid={`guide-cite-${m[1]}`}>[{m[1]}]</a>
+        <a href={`#ref-${m[1]}`} className="inline-block px-1 py-1 -my-1 text-[#8C7B6B] font-semibold no-underline hover:underline" data-testid={`guide-cite-${m[1]}`}>[{m[1]}]</a>
       </sup>
     );
     last = m.index + m[0].length;
@@ -27,7 +27,7 @@ export const Paragraphs = ({ text, className = "" }) =>
   ));
 
 export const SectionHeading = ({ id, children }) => (
-  <div className="flex items-center gap-3 mb-5 scroll-mt-28" id={id}>
+  <div className="flex items-center gap-3 mb-5 scroll-mt-36 lg:scroll-mt-28" id={id}>
     <h2 className="font-display text-base sm:text-lg uppercase tracking-wide text-[#1A1A1A]">{children}</h2>
     <div className="flex-1 h-px bg-[#DDD7CF]" />
   </div>

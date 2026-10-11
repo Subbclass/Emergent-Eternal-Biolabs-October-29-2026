@@ -96,3 +96,18 @@ body {
         border-bottom-color: inherit;
     }
 }
+
+/* Mobile ergonomics: 16px form controls stop iOS Safari focus-zoom; lift the chat bubble above sticky buy bars. */
+@media (max-width: 767px) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+    select,
+    textarea {
+        font-size: 16px;
+    }
+    body.has-sticky-cta [data-testid="chat-widget-button"] {
+        bottom: 5.75rem;
+    }
+}
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }

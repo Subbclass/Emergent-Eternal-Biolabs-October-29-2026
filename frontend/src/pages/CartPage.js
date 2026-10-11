@@ -45,41 +45,49 @@ export default function CartPage() {
           const lineTotal = item.price * item.quantity;
           const lineAfter = lineTotal * (1 - pct / 100);
           return (
-            <div key={item.product_id} data-testid={`cart-item-${item.product_id}`} className="flex items-center gap-5 border-b border-[#DDD7CF] pb-6">
-              <div className="w-20 h-20 bg-white rounded-lg overflow-hidden shrink-0">
+            <div key={item.product_id} data-testid={`cart-item-${item.product_id}`} className="flex gap-4 sm:gap-5 border-b border-[#DDD7CF] pb-6">
+              <Link to={`/product/${item.product_id}`} className="w-20 h-20 bg-white rounded-lg overflow-hidden shrink-0">
                 <img src={item.image_url} alt={item.name} className="w-full h-full object-cover" />
-              </div>
+              </Link>
               <div className="flex-1 min-w-0">
-                <h3 className="font-product text-sm uppercase tracking-wide text-[#1A1A1A] truncate">{item.name} <span className="normal-case text-[#6E675F] text-xs">{item.dosage}</span></h3>
-                <p className="text-sm text-[#6E675F]">${item.price.toFixed(2)} CAD each</p>
-                {pct > 0 && (
-                  <span className="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-[#2D6A4F] bg-[#EAF2EC] border border-[#2D6A4F]/20 rounded-full px-2 py-0.5" data-testid={`cart-line-discount-${item.product_id}`}>
-                    <Tag className="w-3 h-3" /> {pct}% bulk discount
-                  </span>
-                )}
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="font-product text-sm uppercase tracking-wide text-[#1A1A1A]" data-testid={`cart-item-name-${item.product_id}`}>
+                      {item.name} <span className="normal-case text-[#6E675F] text-xs whitespace-nowrap">{item.dosage}</span>
+                    </h3>
+                    <p className="text-sm text-[#6E675F] mt-0.5">${item.price.toFixed(2)} CAD each</p>
+                    {pct > 0 && (
+                      <span className="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-[#2D6A4F] bg-[#EAF2EC] border border-[#2D6A4F]/20 rounded-full px-2 py-0.5" data-testid={`cart-line-discount-${item.product_id}`}>
+                        <Tag className="w-3 h-3" /> {pct}% bulk discount
+                      </span>
+                    )}
+                  </div>
+                  <button data-testid={`cart-remove-${item.product_id}`} onClick={() => removeItem(item.product_id)} className="w-10 h-10 -mr-2 -mt-1 flex items-center justify-center rounded-full text-[#6E675F] hover:text-red-600 hover:bg-red-50 transition-colors shrink-0" aria-label="Remove item">
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="flex items-center justify-between gap-4 mt-3">
+                  <div className="flex items-center border border-[#DDD7CF] rounded-full bg-white">
+                    <button data-testid={`cart-qty-decrease-${item.product_id}`} onClick={() => updateQuantity(item.product_id, item.quantity - 1)} className="w-10 h-10 flex items-center justify-center hover:text-[#8C7B6B] transition-colors" aria-label="Decrease">
+                      <Minus className="w-3.5 h-3.5" />
+                    </button>
+                    <span className="w-8 text-center text-sm font-medium" data-testid={`cart-qty-${item.product_id}`}>{item.quantity}</span>
+                    <button data-testid={`cart-qty-increase-${item.product_id}`} onClick={() => updateQuantity(item.product_id, item.quantity + 1)} className="w-10 h-10 flex items-center justify-center hover:text-[#8C7B6B] transition-colors" aria-label="Increase">
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="text-right" data-testid={`cart-line-total-${item.product_id}`}>
+                    {pct > 0 ? (
+                      <>
+                        <p className="text-xs text-[#6E675F] line-through">${lineTotal.toFixed(2)}</p>
+                        <p className="font-medium text-[#2D6A4F]">${lineAfter.toFixed(2)}</p>
+                      </>
+                    ) : (
+                      <p className="font-medium text-[#1A1A1A]">${lineTotal.toFixed(2)}</p>
+                    )}
+                  </div>
+                </div>
               </div>
-              <div className="flex items-center border border-[#DDD7CF] rounded-full">
-                <button data-testid={`cart-qty-decrease-${item.product_id}`} onClick={() => updateQuantity(item.product_id, item.quantity - 1)} className="p-2 hover:text-[#8C7B6B] transition-colors" aria-label="Decrease">
-                  <Minus className="w-3.5 h-3.5" />
-                </button>
-                <span className="w-8 text-center text-sm font-medium" data-testid={`cart-qty-${item.product_id}`}>{item.quantity}</span>
-                <button data-testid={`cart-qty-increase-${item.product_id}`} onClick={() => updateQuantity(item.product_id, item.quantity + 1)} className="p-2 hover:text-[#8C7B6B] transition-colors" aria-label="Increase">
-                  <Plus className="w-3.5 h-3.5" />
-                </button>
-              </div>
-              <div className="w-24 text-right">
-                {pct > 0 ? (
-                  <>
-                    <p className="text-xs text-[#6E675F] line-through">${lineTotal.toFixed(2)}</p>
-                    <p className="font-medium text-[#2D6A4F]">${lineAfter.toFixed(2)}</p>
-                  </>
-                ) : (
-                  <p className="font-medium text-[#1A1A1A]">${lineTotal.toFixed(2)}</p>
-                )}
-              </div>
-              <button data-testid={`cart-remove-${item.product_id}`} onClick={() => removeItem(item.product_id)} className="p-2 text-[#6E675F] hover:text-red-600 transition-colors" aria-label="Remove item">
-                <Trash2 className="w-4 h-4" />
-              </button>
             </div>
           );
         })}

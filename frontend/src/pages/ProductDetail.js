@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, Minus, Plus, ShoppingBag, BadgeCheck, FlaskConical, FileText, Calculator, ArrowRight, Gift, Newspaper, BookOpen } from "lucide-react";
 import { toast } from "sonner";
@@ -30,6 +30,32 @@ const linkify = (text) =>
       part
     )
   );
+
+function StickyBuyBar({ product, qty, onAdd, visible }) {
+  useEffect(() => {
+    document.body.classList.toggle("has-sticky-cta", visible);
+    return () => document.body.classList.remove("has-sticky-cta");
+  }, [visible]);
+  return (
+    <div
+      data-testid="sticky-buy-bar"
+      aria-hidden={!visible}
+      className={`lg:hidden fixed inset-x-0 bottom-0 z-40 bg-[#F7F5F2]/95 backdrop-blur-xl border-t border-[#DDD7CF] px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center gap-3 transition-transform duration-300 ${visible ? "translate-y-0" : "translate-y-full pointer-events-none"}`}
+    >
+      <div className="min-w-0 flex-1">
+        <p className="font-product text-xs uppercase tracking-wider text-[#1A1A1A] truncate">{product.name} <span className="normal-case text-[#6E675F]">{product.dosage}</span></p>
+        <p className="text-base font-medium text-[#1A1A1A]" data-testid="sticky-buy-price">${(product.price * qty).toFixed(2)} <span className="text-[11px] text-[#6E675F]">CAD{qty > 1 ? ` · ${qty} vials` : ""}</span></p>
+      </div>
+      <button
+        data-testid="sticky-add-to-cart-button"
+        onClick={onAdd}
+        className="inline-flex items-center justify-center gap-2 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-6 h-12 rounded-full hover:bg-[#75665A] active:scale-[0.98] transition-transform duration-200 shrink-0"
+      >
+        <ShoppingBag className="w-4 h-4" /> Add to cart
+      </button>
+    </div>
+  );
+}
 
 function VariantSelector({ variants, currentId }) {
   const navigate = useNavigate();
@@ -74,6 +100,8 @@ export default function ProductDetail() {
   const [rewards, setRewards] = useState(null);
   const [studies, setStudies] = useState([]);
   const [guide, setGuide] = useState(null);
+  const [ctaVisible, setCtaVisible] = useState(true);
+  const ctaRef = useRef(null);
   const { addItem, tiers } = useCart();
 
   const loadProduct = useCallback(() => {
@@ -95,6 +123,16 @@ export default function ProductDetail() {
     api.get(`/guides/for-product/${id}`).then(({ data }) => setGuide(data)).catch(() => setGuide(null));
   }, [id]);
 
+  useEffect(() => {
+    const el = ctaRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return undefined;
+    const io = new IntersectionObserver(([entry]) => setCtaVisible(entry.isIntersecting), { threshold: 0.4 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [product?.id, product?.in_stock]);
+
+  const addToCart = () => { addItem(product, qty); toast.success(`${product.name} ${product.dosage} added to cart`); };
+
   if (loading) {
     return (
       <div className="relative z-10 flex justify-center py-40">
@@ -111,7 +149,7 @@ export default function ProductDetail() {
   const rating = family?.rating_count ? family : product;
 
   return (
-    <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 py-12">
+    <div className={`relative z-10 max-w-7xl mx-auto px-6 lg:px-8 py-12 ${product.in_stock && !ctaVisible ? "pb-28 lg:pb-12" : ""}`}>
       <Seo
         title={`${product.name} ${product.dosage}`.trim()}
         description={product.description || undefined}
@@ -236,7 +274,7 @@ export default function ProductDetail() {
 
           {product.in_stock ? (
             <>
-              <div className="flex items-center gap-4 mt-10">
+              <div className="flex items-center gap-4 mt-10" ref={ctaRef}>
                 <div className="flex items-center border border-[#DDD7CF] rounded-full">
                   <button data-testid="qty-decrease-button" onClick={() => setQty(Math.max(1, qty - 1))} className="p-3 hover:text-[#8C7B6B] transition-colors" aria-label="Decrease quantity">
                     <Minus className="w-4 h-4" />
@@ -248,7 +286,7 @@ export default function ProductDetail() {
                 </div>
                 <button
                   data-testid="add-to-cart-button"
-                  onClick={() => { addItem(product, qty); toast.success(`${product.name} ${product.dosage} added to cart`); }}
+                  onClick={addToCart}
                   className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-8 py-4 rounded-full hover:bg-[#75665A] hover:-translate-y-0.5 transition-transform duration-300"
                 >
                   <ShoppingBag className="w-4 h-4" /> Add to Cart
@@ -358,6 +396,7 @@ export default function ProductDetail() {
       <p className="text-xs text-[#6E675F] mt-16 border-t border-[#DDD7CF] pt-6 max-w-4xl">
         For laboratory research use only. Not for human or veterinary consumption.
       </p>
+      {product.in_stock && <StickyBuyBar product={product} qty={qty} onAdd={addToCart} visible={!ctaVisible} />}
     </div>
   );
 }

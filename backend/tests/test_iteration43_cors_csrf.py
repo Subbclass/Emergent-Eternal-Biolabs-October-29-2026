@@ -50,6 +50,12 @@ class TestCookieAuthLegitimate:
 
 # ---------- CSRF cookie guard ----------
 class TestCsrfCookieGuard:
+    def test_cookie_rejected_from_arbitrary_third_party_origin(self) -> None:
+        # Default-deny: an unrelated site must not be able to ride the session cookie (SEC-001).
+        r = requests.get(f"{PUBLIC_URL}/api/auth/me", cookies=BUYER_COOKIE,
+                         headers={"Origin": "https://evil.example"}, timeout=15)
+        assert r.status_code == 401, r.text
+
     def test_cookie_rejected_from_sibling_emergent_host(self) -> None:
         # Sibling on emergent.host (not our host, not first-party) — cookie must be ignored.
         r = requests.get(f"{PUBLIC_URL}/api/auth/me", cookies=BUYER_COOKIE,
