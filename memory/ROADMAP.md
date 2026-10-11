@@ -3,7 +3,7 @@
 Prioritized backlog. Completed work is recorded in CHANGELOG.md.
 
 ## P0
-- Owner: REDEPLOY production (eternalbiolabs.ca) — AEO fixes (batches 53–56), guide self-correction, affiliate payout hardening are preview-only until then.
+- Owner: REDEPLOY production (eternalbiolabs.ca) — AEO fixes, guide self-correction, affiliate payout hardening, variants/Shop-by-Goal, mobile UX, CSRF hardening and the batch-65 account-takeover fix (register linking) are preview-only until then.
 - Owner: confirm Cloudflare → AI Crawl Control / "Block AI bots" is OFF on eternalbiolabs.ca (cannot be verified by UA spoofing).
 - Owner: run "Generate missing" in Admin → Guides (or self-correct the 32 production drafts) and review flagged drafts.
 

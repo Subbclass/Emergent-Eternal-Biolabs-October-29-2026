@@ -1,0 +1,26 @@
+{
+  "summary": "Frontend verification of iteration 53 code-review fixes (Eternal Biolabs). All 7 scenarios in the review request pass: /my-orders Add-password card, Change-password with current-password gate + wrong-current error, cart cleared on logout + localStorage cart='[]', /shop sort URL-sync (price-asc / name / featured) including goal+q+sort combo, mobile chat bubble no longer overlaps the Sort & Filter pill on /shop (body.has-sticky-cta added on /shop, removed on /), every rendered Goal-page link resolves to a real /shop/<slug> heading page, /login Create-Account on an existing Google-only email shows the Google-hint error and does NOT log in (same hint on Sign-In tab mentions 'account page'). Two backend spot checks also pass: GET /api/auth/me returns has_password:false for the buyer, POST /api/auth/set-password without auth returns 401. Cleanup: unset password_hash on test-buyer-001 via Mongo (verified).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/test_reports/iteration_53.json"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "AccountPassword.js: initial 'Set password' form intentionally omits current-password (correct — account is Google-only). Change-password form includes account-password-current and backend rejects wrong current with 'Your current password is incorrect.' — verified end-to-end.",
+    "Shop.js: sortBy correctly bidirectionally syncs with ?sort= query param; selecting 'Featured' removes the key from the URL (clean URL). Confirmed combo ?goal=&q=&sort= all coexist.",
+    "index.css @ ~line 107 raises chat-widget bottom to 5.75rem when body.has-sticky-cta on <=767px — verified non-overlapping bounding boxes at 390x844 and class is scoped to /shop (removed on /).",
+    "All 7 rendered category-section-link-* targets (/shop/<slug>) render an h1 heading and do NOT redirect back to /shop — no synthetic goal categories render the link in current data."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (2/2 spot checks)", "frontend": "100% (7/7 scenarios)"},
+  "test_credentials": "Buyer session cookie session_token=buyer_test_session_token_001 (preview host, httpOnly, secure, sameSite=None).",
+  "seed_data_creation": "Temporarily set password_hash on test-buyer-001 by submitting the Set-Password form with 'TestBuyerPw123!'. Cleaned up at end via mongo: db.users.updateOne({user_id:'test-buyer-001'},{$unset:{password_hash:1}}) — verified password_hash is absent after cleanup.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "test-buyer-001 is back to Google-only state (no password_hash). Age-gate modal appears on first page load — click button with name 'Sounds good — Enter'. Login page testids: auth-tab-signin, auth-tab-signup, signin-email-input, signin-password-input, signin-submit-button, signup-name-input, signup-email-input, signup-password-input, signup-referral-input, signup-submit-button. Shop sort uses shadcn Select — click the trigger [data-testid=product-sort-select] then click option [data-testid=sort-option-<key>] (keys: featured, price-asc, price-desc, name). AccountPassword testids: account-password-card, account-password-toggle, account-password-form, account-password-current (only when has_password=true), account-password-new, account-password-confirm, account-password-submit, account-password-error."
+}

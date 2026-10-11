@@ -735,3 +735,12 @@ Accepted/low: CORS wildcard (documented same-origin trade-off), payments/status 
   - Shop All: sticky search bar slides under the header on scroll-down (>260px) and returns on scroll-up (mobile only) — frees 68px of viewport.
   - Guide pages: sticky horizontal "On this page" chips (`guide-toc-mobile-*`), headings scroll-mt-36 on mobile.
   - Mobile hamburger menu: + Cart (count), My Orders (signed in) / Sign In (anon); 44px rows.
+
+### 2026-06 fork (batch 65) — Code review fixes (VERIFIED: code_review_agent → 1 High/2 Med/3 Low; pytest tests/test_iteration53_code_review_fixes.py 19/19 + full suite 534 passed/38 skipped (Turnstile-armed) + 79 order-path tests green with Turnstile blanked then restored; testing_agent iteration_53 — all 7 browser flows pass)
+- HIGH (account takeover): `POST /auth/register` no longer "links" a password onto an existing Google-only account (unproven email ownership). Any existing email → 400 "An account with this email already exists. Please sign in [with Google — you can add a password from your account page afterwards]". Old test `test_register_links_password_to_existing_google_account` inverted.
+- NEW `POST /auth/set-password {password, current_password?}` (authenticated): adds a password to a Google-only account; once a password exists, changing it requires `current_password`. `User.has_password` exposed via /auth/me, login and register payloads (deps._load_user sets it).
+- NEW UI: `AccountPassword` card on /my-orders (`account-password-card/-toggle/-form/-current/-new/-confirm/-submit/-cancel/-error`) — "Add a password" → "Password sign-in enabled / Change password".
+- MED (coupon integrity): cancelling or deleting an order releases its limited-use coupon slots (`release_coupon_use`, floored at 0, reads `coupons_applied` with legacy `coupon_code` fallback); reinstating a cancelled order re-claims them (`reclaim_coupon_use`). Deleting an already-cancelled order does not double-release.
+- MED (shared device): CartContext clears local items when the signed-in user logs out, so the next account's server cart is never contaminated.
+- LOW: /shop `?sort=` URL-synced (featured omitted); synthetic non-goal sections no longer render a dead "Goal page →" link; /shop adds `body.has-sticky-cta` so the chat bubble clears the mobile Sort & Filter pill.
+- Open (accepted, P3): no stock availability check at verify — concurrent e-transfer orders can oversell the last vials (manual-verification model, by design).
