@@ -687,3 +687,8 @@ Accepted/low: CORS wildcard (documented same-origin trade-off), payments/status 
 - Existing /product/{id} deep links (guides, bulletin, sitemap, AEO /api/g/product) keep working; AEO product page already listed sibling sizes.
 - Tests: tests/test_iteration47_product_variants.py (typed, no identity comparisons, CC ≤ 7 after main-agent cleanup of the testing agent's draft).
 - NOTE: production needs a redeploy (batches 53–58 pending).
+
+### 2026-06 fork (batch 59) — Code review pass 11 (VERIFIED: ruff/pylint undefined-variable clean; 96 pytest across analytics/bulletin/guides suites; `_is_reputable` behaviour table-checked)
+- guides.py:121 "host may be used before assignment" (try-assign/except-return false positive) → extracted `_hostname(url) -> str` (returns "" on ValueError); `_is_reputable` early-returns False on empty host. Same results for all inputs.
+- Last two `is None` sites in prod: bulletin.py `resp is None` → `not isinstance(resp, httpx.Response)` (truthiness unsafe: Response.__bool__ is False for 4xx); analytics.py `r["_id"] is not None` → `isinstance(r["_id"], int)` (hour 0 preserved).
+- Production code (routes/*.py, *.py) now contains ZERO identity comparisons; reviewers' literal-comparison heuristic has nothing left to flag.

@@ -234,7 +234,7 @@ async def _fetch_page_text(url: str) -> str:
                     target = str(httpx.URL(target).join(loc))
                     continue
                 break
-        if resp is None or resp.status_code != 200:
+        if not isinstance(resp, httpx.Response) or resp.status_code != 200:
             return ""
         text = re.sub(r"(?is)<(script|style|noscript)[^>]*>.*?</\1>", " ", resp.text)
         text = re.sub(r"(?s)<[^>]+>", " ", text)

@@ -110,10 +110,16 @@ def dosing_screen(g: dict) -> list[dict]:
     return flags
 
 
-def _is_reputable(url: str) -> bool:
+def _hostname(url: str) -> str:
     try:
-        host = (urlparse(url).hostname or "").lower()
+        return (urlparse(url).hostname or "").lower()
     except ValueError:
+        return ""
+
+
+def _is_reputable(url: str) -> bool:
+    host = _hostname(url)
+    if not host:
         return False
     labels = host.split(".")
     if "edu" in labels or "ac" in labels or "gov" in labels:  # universities / government anywhere in the world

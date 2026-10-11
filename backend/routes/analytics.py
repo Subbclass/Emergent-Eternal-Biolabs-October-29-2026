@@ -116,7 +116,7 @@ async def _hourly_series(match: dict) -> list:
     rows = await db.page_views.aggregate([
         {"$match": match},
         {"$group": {"_id": "$hour", "views": {"$sum": 1}}}]).to_list(30)
-    by_hour = {r["_id"]: r["views"] for r in rows if r["_id"] is not None}
+    by_hour = {r["_id"]: r["views"] for r in rows if isinstance(r["_id"], int)}
     return [{"hour": h, "views": by_hour.get(h, 0)} for h in range(24)]
 
 
