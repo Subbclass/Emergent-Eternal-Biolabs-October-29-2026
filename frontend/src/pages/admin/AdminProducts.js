@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, Minus, Upload, FlaskConical, Search } from "lucide-react";
+import { Plus, Pencil, Trash2, Minus, Upload, FlaskConical, Search, CornerDownRight } from "lucide-react";
 import api from "../../lib/api";
 import { SortableHead, toggleSort, sortRows } from "../../components/SortableHead";
+import { byDosage, dosageValue } from "../../lib/variants";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
 import { Button } from "../../components/ui/button";
@@ -171,13 +172,17 @@ export const AdminProducts = () => {
   let visible = products;
   if (q) visible = visible.filter((p) => `${p.name} ${p.dosage} ${p.category}`.toLowerCase().includes(q));
   if (catFilter !== "all") visible = visible.filter((p) => p.category === catFilter);
-  visible = sortRows(visible, sort, {
-    name: (p) => p.name,
-    category: (p) => p.category,
-    price: (p) => p.price,
-    stock: (p) => p.stock_quantity ?? 0,
-    status: (p) => (p.in_stock ? 1 : 0),
-  });
+  visible = sort.field
+    ? sortRows(visible, sort, {
+        name: (p) => `${p.name}\u0000${String(dosageValue(p.dosage)).padStart(8, "0")}`,
+        category: (p) => p.category,
+        price: (p) => p.price,
+        stock: (p) => p.stock_quantity ?? 0,
+        status: (p) => (p.in_stock ? 1 : 0),
+      })
+    : [...visible].sort((a, b) => a.name.localeCompare(b.name) || byDosage(a, b));
+  const sizeCounts = visible.reduce((m, p) => ({ ...m, [p.name]: (m[p.name] || 0) + 1 }), {});
+  const rows = visible.map((p, i) => ({ ...p, _sibling: i > 0 && visible[i - 1].name === p.name }));
 
   return (
     <div>
@@ -230,13 +235,26 @@ export const AdminProducts = () => {
                 </TableCell>
               </TableRow>
             )}
-            {visible.map((p) => (
-              <TableRow key={p.id} data-testid={`admin-product-row-${p.id}`}>
-                <TableCell>
-                  <div className="flex items-center gap-3">
-                    <img src={p.image_url} alt={p.name} className="w-10 h-10 rounded object-cover" />
-                    <span className="font-medium">{p.name} <span className="text-[#6E675F] font-normal">{p.dosage}</span></span>
-                  </div>
+            {rows.map((p) => (
+              <TableRow key={p.id} data-testid={`admin-product-row-${p.id}`} className={p._sibling ? "border-t-0" : ""}>
+                <TableCell className={p._sibling ? "py-2" : ""}>
+                  {p._sibling ? (
+                    <div className="flex items-center gap-3 pl-6" data-testid={`admin-product-variant-${p.id}`}>
+                      <CornerDownRight className="w-4 h-4 text-[#8C7B6B] shrink-0" />
+                      <img src={p.image_url} alt={p.name} className="w-7 h-7 rounded object-cover" />
+                      <span className="text-[#6E675F]">{p.name} <span className="font-medium text-[#1A1A1A]">{p.dosage}</span></span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-3">
+                      <img src={p.image_url} alt={p.name} className="w-10 h-10 rounded object-cover" />
+                      <span className="font-medium">{p.name} <span className="text-[#6E675F] font-normal">{p.dosage}</span></span>
+                      {sizeCounts[p.name] > 1 && (
+                        <span className="text-[10px] font-semibold tracking-wide uppercase text-[#8C7B6B] bg-[#F3EFE9] border border-[#DDD7CF] rounded-full px-2 py-0.5" data-testid={`admin-product-size-count-${p.id}`}>
+                          {sizeCounts[p.name]} sizes
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </TableCell>
                 <TableCell className="text-[#6E675F]">{p.category}</TableCell>
                 <TableCell className="font-medium">${p.price.toFixed(2)}</TableCell>

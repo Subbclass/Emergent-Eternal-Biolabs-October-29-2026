@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, Minus, Plus, ShoppingBag, BadgeCheck, FlaskConical, FileText, Calculator, ArrowRight, Gift, Newspaper, BookOpen } from "lucide-react";
 import { toast } from "sonner";
 import api from "../lib/api";
+import { sizeLabel } from "../lib/variants";
 import { useCart } from "../context/CartContext";
 import { StarRating } from "../components/StarRating";
 import { Seo, siteOrigin } from "../components/Seo";
@@ -30,9 +31,44 @@ const linkify = (text) =>
     )
   );
 
+function VariantSelector({ variants, currentId }) {
+  const navigate = useNavigate();
+  if (variants.length < 2) return null;
+  return (
+    <div className="mt-6" data-testid="variant-selector">
+      <p className="text-xs tracking-[0.2em] uppercase font-semibold text-[#6E675F] mb-2.5">{sizeLabel(variants)}</p>
+      <div className="flex flex-wrap gap-2">
+        {variants.map((v) => {
+          const active = v.id === currentId;
+          return (
+            <button
+              key={v.id}
+              type="button"
+              data-testid={`variant-option-${v.id}`}
+              aria-pressed={active}
+              onClick={() => !active && navigate(`/product/${v.id}`, { replace: true })}
+              className={`flex flex-col items-start px-4 py-2.5 rounded-lg border transition-colors duration-200 ${
+                active
+                  ? "bg-[#1A1A1A] text-[#F7F5F2] border-[#1A1A1A]"
+                  : "bg-white text-[#1A1A1A] border-[#DDD7CF] hover:border-[#8C7B6B]"
+              } ${v.in_stock ? "" : "opacity-60"}`}
+            >
+              <span className="text-sm font-semibold">{v.dosage}</span>
+              <span className={`text-[11px] ${active ? "text-[#F7F5F2]/70" : "text-[#6E675F]"}`}>
+                ${v.price.toFixed(2)}{v.in_stock ? "" : " · Sold out"}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export default function ProductDetail() {
   const { id } = useParams();
   const [product, setProduct] = useState(null);
+  const [family, setFamily] = useState(null);
   const [qty, setQty] = useState(1);
   const [loading, setLoading] = useState(true);
   const [rewards, setRewards] = useState(null);
@@ -41,8 +77,8 @@ export default function ProductDetail() {
   const { addItem, tiers } = useCart();
 
   const loadProduct = useCallback(() => {
-    api.get(`/products/${id}`)
-      .then(({ data }) => setProduct(data))
+    Promise.all([api.get(`/products/${id}`), api.get(`/products/${id}/variants`)])
+      .then(([{ data }, { data: fam }]) => { setProduct(data); setFamily(fam); })
       .catch(() => toast.error("Product not found"))
       .finally(() => setLoading(false));
   }, [id]);
@@ -71,6 +107,8 @@ export default function ProductDetail() {
   }
 
   const hasLab = !!product.lab_result_url;
+  const variants = family?.variants || [product];
+  const rating = family?.rating_count ? family : product;
 
   return (
     <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 py-12">
@@ -102,11 +140,11 @@ export default function ProductDetail() {
                   shippingDestination: { "@type": "DefinedRegion", addressCountry: "CA" },
                 },
               },
-              ...(product.rating_count > 0 && {
+              ...(rating.rating_count > 0 && {
                 aggregateRating: {
                   "@type": "AggregateRating",
-                  ratingValue: product.rating_avg,
-                  reviewCount: product.rating_count,
+                  ratingValue: rating.rating_avg,
+                  reviewCount: rating.rating_count,
                 },
               }),
             },
@@ -160,17 +198,19 @@ export default function ProductDetail() {
           <h1 className="font-product text-lg uppercase tracking-wide sm:text-3xl text-[#1A1A1A]" data-testid="product-detail-name">
             {product.name}
           </h1>
-          <p className="text-lg text-[#6E675F] mt-2">{product.dosage} vial · Lyophilized</p>
+          <p className="text-lg text-[#6E675F] mt-2" data-testid="product-detail-dosage">{product.dosage} vial · Lyophilized</p>
 
-          {product.rating_count > 0 && (
-            <div className="mt-3">
-              <StarRating value={product.rating_avg} showValue count={product.rating_count} />
+          {rating.rating_count > 0 && (
+            <div className="mt-3" data-testid="product-detail-rating">
+              <StarRating value={rating.rating_avg} showValue count={rating.rating_count} />
             </div>
           )}
 
           <p className="text-3xl font-medium text-[#1A1A1A] mt-6" data-testid="product-detail-price">
             ${product.price.toFixed(2)} <span className="text-sm text-[#6E675F]">CAD</span>
           </p>
+
+          <VariantSelector variants={variants} currentId={product.id} />
 
           {rewards?.enabled && (
             <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#8A6D2F]" data-testid="product-points-earn">
@@ -208,7 +248,7 @@ export default function ProductDetail() {
                 </div>
                 <button
                   data-testid="add-to-cart-button"
-                  onClick={() => { addItem(product, qty); toast.success(`${product.name} added to cart`); }}
+                  onClick={() => { addItem(product, qty); toast.success(`${product.name} ${product.dosage} added to cart`); }}
                   className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-8 py-4 rounded-full hover:bg-[#75665A] hover:-translate-y-0.5 transition-transform duration-300"
                 >
                   <ShoppingBag className="w-4 h-4" /> Add to Cart

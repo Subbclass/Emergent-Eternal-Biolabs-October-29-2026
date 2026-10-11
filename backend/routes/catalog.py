@@ -1,4 +1,5 @@
 import uuid
+import re
 import asyncio
 import time as _time
 from datetime import datetime, timezone
@@ -32,6 +33,29 @@ async def get_product(product_id: str):
     if not doc:
         raise HTTPException(status_code=404, detail="Product not found")
     return Product(**doc)
+
+
+# ---------- Variants (same name, different vial size) ----------
+def _dosage_value(dosage: str) -> float:
+    m = re.search(r"\d+(?:\.\d+)?", dosage or "")
+    return float(m.group()) if m else float("inf")
+
+
+async def _family(product_id: str) -> list[dict]:
+    """All products sharing this product's name (itself included), smallest vial first."""
+    doc = await db.products.find_one({"id": product_id}, {"_id": 0, "name": 1})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Product not found")
+    siblings = await db.products.find({"name": doc["name"]}, {"_id": 0}).to_list(50)
+    return sorted(siblings, key=lambda p: (_dosage_value(p.get("dosage", "")), p.get("price", 0)))
+
+
+@router.get("/products/{product_id}/variants")
+async def product_variants(product_id: str) -> dict:
+    family = await _family(product_id)
+    count = sum(p.get("rating_count", 0) for p in family)
+    avg = round(sum(p.get("rating_avg", 0) * p.get("rating_count", 0) for p in family) / count, 1) if count else 0.0
+    return {"variants": [Product(**p).model_dump() for p in family], "rating_avg": avg, "rating_count": count}
 
 
 # ---------- Stock alerts (notify me when back in stock) ----------
@@ -79,22 +103,24 @@ async def recompute_rating(product_id: str) -> None:
 
 @router.get("/products/{product_id}/reviews", response_model=List[Review])
 async def list_reviews(product_id: str):
-    docs = await db.reviews.find({"product_id": product_id}, {"_id": 0}).sort("created_at", -1).to_list(500)
+    ids = [p["id"] for p in await _family(product_id)]
+    docs = await db.reviews.find({"product_id": {"$in": ids}}, {"_id": 0}).sort("created_at", -1).to_list(500)
     return [Review(**d) for d in docs]
 
-async def _has_completed_purchase(user_id: str, product_id: str) -> bool:
+async def _has_completed_purchase(user_id: str, product_ids: list[str]) -> bool:
     return bool(await db.orders.find_one({
         "user_id": user_id,
-        "items.product_id": product_id,
+        "items.product_id": {"$in": product_ids},
         "status": "completed",
     }))
 
 
 @router.get("/products/{product_id}/reviews/eligibility")
 async def review_eligibility(product_id: str, user: User = Depends(get_current_user)) -> dict:
-    eligible = await _has_completed_purchase(user.user_id, product_id)
+    ids = [p["id"] for p in await _family(product_id)]
+    eligible = await _has_completed_purchase(user.user_id, ids)
     awarded = bool(await db.review_points_awarded.find_one(
-        {"user_id": user.user_id, "product_id": product_id}))
+        {"user_id": user.user_id, "product_id": {"$in": ids}}))
     return {"eligible": eligible, "points_awarded": awarded, "points_value": REVIEW_POINTS}
 
 
@@ -102,10 +128,8 @@ async def review_eligibility(product_id: str, user: User = Depends(get_current_u
 async def create_review(product_id: str, body: ReviewCreate, user: User = Depends(get_current_user)):
     if body.rating < 1 or body.rating > 5:
         raise HTTPException(status_code=400, detail="Rating must be between 1 and 5")
-    product = await db.products.find_one({"id": product_id}, {"_id": 0})
-    if not product:
-        raise HTTPException(status_code=404, detail="Product not found")
-    if not await _has_completed_purchase(user.user_id, product_id):
+    ids = [p["id"] for p in await _family(product_id)]
+    if not await _has_completed_purchase(user.user_id, ids):
         raise HTTPException(status_code=403,
                             detail="You can only review products from a completed order.")
     review = Review(
@@ -113,14 +137,15 @@ async def create_review(product_id: str, body: ReviewCreate, user: User = Depend
         user_name=user.name, rating=body.rating, comment=body.comment.strip()[:1000],
         verified_purchase=True, created_at=datetime.now(timezone.utc).isoformat(),
     )
-    # One review per user per product: replace existing
-    await db.reviews.delete_many({"product_id": product_id, "user_id": user.user_id})
+    # One review per user per product family (all vial sizes): replace existing
+    await db.reviews.delete_many({"product_id": {"$in": ids}, "user_id": user.user_id})
     await db.reviews.insert_one(review.model_dump())
-    await recompute_rating(product_id)
-    # Award review points once per user per product
+    for pid in ids:
+        await recompute_rating(pid)
+    # Award review points once per user per product family
     points_awarded = 0
     already = await db.review_points_awarded.find_one(
-        {"user_id": user.user_id, "product_id": product_id})
+        {"user_id": user.user_id, "product_id": {"$in": ids}})
     if not already:
         await db.review_points_awarded.insert_one({
             "user_id": user.user_id, "product_id": product_id,
@@ -131,10 +156,12 @@ async def create_review(product_id: str, body: ReviewCreate, user: User = Depend
 
 @router.delete("/products/{product_id}/reviews/{review_id}")
 async def delete_review(product_id: str, review_id: str, su: User = Depends(require_super_admin)) -> dict:
-    result = await db.reviews.delete_one({"id": review_id, "product_id": product_id})
+    ids = [p["id"] for p in await _family(product_id)]
+    result = await db.reviews.delete_one({"id": review_id, "product_id": {"$in": ids}})
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Review not found")
-    await recompute_rating(product_id)
+    for pid in ids:
+        await recompute_rating(pid)
     return {"deleted": 1}
 
 
