@@ -102,11 +102,14 @@ export default function ShopCategory() {
             <span className="text-[#1A1A1A]">{goal.name}</span>
           </nav>
           <div className="flex items-start gap-4 sm:gap-6">
-            <span className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-white/80 backdrop-blur flex items-center justify-center shrink-0" style={{ color: goal.iconColor }}>
-              <Icon className="w-6 h-6" />
-            </span>
+            <div className="w-16 h-16 sm:w-24 sm:h-24 rounded-xl bg-white shadow-[0_10px_30px_-14px_rgba(26,26,26,0.35)] ring-1 ring-black/5 overflow-hidden shrink-0" data-testid="category-hero-image">
+              <img src={goal.image} alt={`${goal.name} research vial`} className="w-full h-full object-cover" />
+            </div>
             <div className="min-w-0">
               <div className="flex items-center gap-3 flex-wrap">
+                <span className="w-9 h-9 rounded-full bg-white/80 backdrop-blur hidden sm:flex items-center justify-center shrink-0" style={{ color: goal.iconColor }}>
+                  <Icon className="w-[18px] h-[18px]" />
+                </span>
                 <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl uppercase tracking-wide text-[#1A1A1A]" data-testid="category-heading">{goal.name}</h1>
                 <span className="text-[10px] tracking-[0.15em] uppercase font-semibold px-2.5 py-1 rounded-full" style={{ background: goal.badgeBg, color: goal.badgeText }} data-testid="category-count">
                   {inGoal.length} {inGoal.length === 1 ? "product" : "products"}

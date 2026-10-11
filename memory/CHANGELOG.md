@@ -717,3 +717,8 @@ Accepted/low: CORS wildcard (documented same-origin trade-off), payments/status 
 - `components/ProductCard.js` extracted (ProductCard + ProductGrid + SizeChips) and shared by Home/Shop/Category. Navbar "Shop" → /shop; back-to-shop & continue-shopping → /shop.
 - Backend: `GOAL_SLUGS` in routes/store.py; sitemap lists /shop and the seven /shop/{slug} pages.
 - NOTE: production needs a redeploy (batches 53–62 pending).
+
+### 2026-06 fork (batch 63) — Goal tile hero images tidied (VERIFIED: screenshot desktop 1920 + mobile 390, all 7 images load, no overflow)
+- Replaced the reused per-product renders (inconsistent crop/scale, bled off the tile corner) with a generated, uniform set of 7 vial renders (same three-quarter angle, lighting, white seamless bg; blank label colour keyed to each goal's accent; 30 mL water vial for Research Supplies) at frontend/public/goals/{slug}.jpg (~15 KB each, 640px).
+- Note: the image model cannot output real transparency (first attempt baked a fake checkerboard into JPEGs) → design switched to a white "specimen card" (rounded-xl, ring, soft shadow) inside each tile and in the /shop/{slug} header (`category-hero-image`), so no transparency is needed and every tile is framed identically. GOALS entries now carry `image`.
+- GoalTile layout: text column + fixed 96/128px specimen card, icon + count pill on top, singular/plural noun fixed ("1 supply").
