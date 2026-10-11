@@ -241,7 +241,7 @@ async def upload_label(file: UploadFile = File(...), replace_path: Optional[str]
         result = await asyncio.to_thread(put_object, path, data, "application/pdf")
     except Exception as e:
         logger.error(f"Label upload failed: {e}")
-        raise HTTPException(status_code=502, detail="Upload failed")
+        raise HTTPException(status_code=502, detail="Upload failed") from e
     replaced = bool(await db.files.find_one({"storage_path": path}))
     now = datetime.now(timezone.utc).isoformat()
     await db.files.update_one(

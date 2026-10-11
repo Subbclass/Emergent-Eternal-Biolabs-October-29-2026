@@ -100,8 +100,8 @@ NOTIFY_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 def _clean_notification_emails(emails: list) -> list:
     cleaned, seen = [], set()
-    for e in emails:
-        e = e.strip().lower()
+    for raw in emails:
+        e = raw.strip().lower()
         if not e:
             continue
         if not NOTIFY_EMAIL_RE.match(e):
@@ -426,8 +426,8 @@ async def _record_payout(payout: dict) -> None:
     """Insert guarded by the unique (coupon_id, seq) index: two concurrent settlements of the same balance → 409."""
     try:
         await db.affiliate_payouts.insert_one(payout)
-    except DuplicateKeyError:
-        raise HTTPException(status_code=409, detail="This balance was just settled by another request — refresh and try again")
+    except DuplicateKeyError as e:
+        raise HTTPException(status_code=409, detail="This balance was just settled by another request — refresh and try again") from e
     payout.pop("_id", None)
 
 

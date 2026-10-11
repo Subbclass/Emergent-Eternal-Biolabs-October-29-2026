@@ -225,12 +225,11 @@ async def delete_product(product_id: str, admin: User = Depends(require_admin)):
 # ---------- Lab results ----------
 @router.get("/lab-results")
 async def list_lab_results() -> list:
-    docs = await db.products.find(
+    return await db.products.find(
         {"lab_result_url": {"$nin": [None, ""]}},
         {"_id": 0, "id": 1, "name": 1, "dosage": 1, "category": 1, "image_url": 1,
          "lab_result_url": 1, "purity": 1, "lot_number": 1, "coa_test_date": 1, "coa_lab": 1}
     ).sort("name", 1).to_list(500)
-    return docs
 
 
 @router.post("/admin/products/{product_id}/lab-result")
@@ -250,7 +249,7 @@ async def upload_lab_result(product_id: str, file: UploadFile = File(...), admin
         result = await asyncio.to_thread(put_object, path, data, content_type)
     except Exception as e:
         logger.error(f"Lab result upload failed: {e}")
-        raise HTTPException(status_code=502, detail="Upload failed")
+        raise HTTPException(status_code=502, detail="Upload failed") from e
     now = datetime.now(timezone.utc).isoformat()
     await db.files.update_one(
         {"storage_path": path},
@@ -303,7 +302,7 @@ async def upload_file(file: UploadFile = File(...), admin: User = Depends(requir
         result = await asyncio.to_thread(put_object, path, data, content_type)
     except Exception as e:
         logger.error(f"Upload failed: {e}")
-        raise HTTPException(status_code=502, detail="Upload failed")
+        raise HTTPException(status_code=502, detail="Upload failed") from e
     stored_path = result["path"]
     await db.files.insert_one({
         "id": str(uuid.uuid4()), "storage_path": stored_path,
@@ -321,8 +320,8 @@ async def serve_file(path: str, download: int = 0):
     data, content_type = b"", "application/octet-stream"
     try:
         data, content_type = await asyncio.to_thread(get_object, path)
-    except Exception:
-        raise HTTPException(status_code=404, detail="File not found")
+    except Exception as e:
+        raise HTTPException(status_code=404, detail="File not found") from e
     media_type = record.get("content_type") or content_type or "application/octet-stream"
     headers = {"Cache-Control": "public, max-age=86400"}
     if download:

@@ -692,3 +692,11 @@ Accepted/low: CORS wildcard (documented same-origin trade-off), payments/status 
 - guides.py:121 "host may be used before assignment" (try-assign/except-return false positive) → extracted `_hostname(url) -> str` (returns "" on ValueError); `_is_reputable` early-returns False on empty host. Same results for all inputs.
 - Last two `is None` sites in prod: bulletin.py `resp is None` → `not isinstance(resp, httpx.Response)` (truthiness unsafe: Response.__bool__ is False for 4xx); analytics.py `r["_id"] is not None` → `isinstance(r["_id"], int)` (hour 0 preserved).
 - Production code (routes/*.py, *.py) now contains ZERO identity comparisons; reviewers' literal-comparison heuristic has nothing left to flag.
+
+### 2026-06 fork (batch 60) — Code review pass 12: 18 unlocated "code smells" (VERIFIED: ruff smell set clean; 102 pytest across guides/AEO/variants/notifications; real object-storage upload+fetch round-trip; /admin/guides/progress still JSON)
+- Report gave no locations; a local scan of smell-class rules (B904/ISC004/RET504/UP031/PLW0603/PLW2901/C420/PLR0913) found 19 → fixed 18:
+  - 8× B904 exception chaining (`raise HTTPException(...) from e`) in catalog.py (3), orders.py (3), store.py, users.py.
+  - 4× PLW0603 `global`: storage.py rewritten around a `_state` dict + `_with_fresh_key_on_403(send)` retry helper (same 403→re-init→retry semantics for put/get); guides.py `_gen_task` global → `_gen_tasks: set[Task]` with done-callback discard (NOT stored in `_gen_state`, which is returned as JSON by 3 endpoints).
+  - 2× ISC004 parenthesized implicit string concat in aeo.py llms lists; RET504 `/lab-results` direct return; UP031 %-format → f-string in `_drop_bad_references`; PLW2901 `for raw in emails` in `_clean_notification_emails`; C420 `dict.fromkeys(REJECTION_REASONS, 0)`.
+  - storage.py side-effect import made explicit: `import core  # noqa: F401`.
+- Left as-is (1): PLR0913 `_page_shell` 7 keyword-only args — already the idiomatic mitigation; a dataclass would add churn for no behaviour gain.

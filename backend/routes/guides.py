@@ -82,6 +82,7 @@ REPUTABLE_HOSTS = (
 )
 
 _gen_state: dict = {"running": False, "total": 0, "done": 0, "current": "", "results": [], "started_at": None, "finished_at": None}
+_gen_tasks: set[asyncio.Task] = set()
 
 
 def slugify(name: str) -> str:
@@ -269,7 +270,8 @@ def _drop_flagged_sources(content: dict, source_flags: list[str]) -> list[int]:
     if not bad_ns:
         return []
     content["references"] = [r for r in content["references"] if r.get("n") not in bad_ns]
-    _strip_markers(content, re.compile(r"\s?\[(?:%s)\]" % "|".join(map(str, bad_ns))))
+    alternatives = "|".join(map(str, bad_ns))
+    _strip_markers(content, re.compile(rf"\s?\[(?:{alternatives})\]"))
     return bad_ns
 
 
@@ -692,12 +694,8 @@ async def _generation_targets(body: GuideGenerateIn) -> list[dict]:
 
 
 _gen_lock = asyncio.Lock()
-_gen_task: Optional[asyncio.Task] = None
-
-
 @router.post("/admin/guides/generate")
 async def admin_generate_guides(body: GuideGenerateIn, admin: User = Depends(require_admin)) -> dict:
-    global _gen_task
     if not os.environ.get("EMERGENT_LLM_KEY"):
         raise HTTPException(status_code=503, detail="AI generation is not configured")
     async with _gen_lock:  # check-then-claim is atomic across interleaving requests
@@ -708,7 +706,9 @@ async def admin_generate_guides(body: GuideGenerateIn, admin: User = Depends(req
             raise HTTPException(status_code=400, detail="Nothing to generate — every peptide already has a guide")
         _gen_state.update({"running": True, "total": len(targets), "done": 0, "current": "", "results": [],
                            "started_at": datetime.now(timezone.utc).isoformat(), "finished_at": None})
-        _gen_task = asyncio.create_task(_run_generation(targets, body.force))
+        task = asyncio.create_task(_run_generation(targets, body.force))
+        _gen_tasks.add(task)  # strong ref so the task is not GC-collected mid-run
+        task.add_done_callback(_gen_tasks.discard)
     await log_admin_action(admin, "Started guide generation", details=f"{len(targets)} peptide(s)" + (" (force)" if body.force else ""))
     return {"started": len(targets), "progress": _gen_state}
 

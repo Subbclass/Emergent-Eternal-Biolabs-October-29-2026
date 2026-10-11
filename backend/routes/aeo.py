@@ -338,10 +338,10 @@ async def llms_txt(request: Request) -> PlainTextResponse:
     products = [p for p in await _products() if not _is_supply(p)]
     studies = await public_bulletin(limit=100)
     lines = ["# Eternal Biolabs", "",
-             "> Canadian supplier of third-party-tested research peptides (laboratory research use only). "
-             f"The {RESEARCH_DESK} publishes citation-backed, plain-language guides on each peptide — what it is, what it is being studied for, "
-             "how it is thought to work, where the evidence stands, FAQs and references — plus summaries of published studies. "
-             "No dosing or usage guidance is provided anywhere on the site.", "",
+             ("> Canadian supplier of third-party-tested research peptides (laboratory research use only). "
+              f"The {RESEARCH_DESK} publishes citation-backed, plain-language guides on each peptide — what it is, what it is being studied for, "
+              "how it is thought to work, where the evidence stands, FAQs and references — plus summaries of published studies. "
+              "No dosing or usage guidance is provided anywhere on the site."), "",
              f"Attribution: {RESEARCH_DESK} · Cite as: Eternal Biolabs ({base}) · All pages below are plain HTML (no JavaScript required).", "",
              "## About", "", f"- [About Eternal Biolabs — facts, catalog, FAQ]({base}/api/g/about)",
              f"- [Store FAQ]({base}/api/g/store-faq): shipping, payment, lab testing, research-use policy",
@@ -379,8 +379,8 @@ async def llms_full_txt(request: Request) -> PlainTextResponse:
     docs = await db.guides.find({"status": "published"}, {"_id": 0, "dosing_flags": 0, "source_flags": 0, "correction": 0}).sort("peptide", 1).to_list(300)
     facts, faqs = await _store_facts(), await store_faq_items()
     head = ["# Eternal Biolabs — full text for answer engines", "",
-            f"> {len(docs)} citation-backed peptide research guides by the {RESEARCH_DESK}. Laboratory research use only; no dosing or usage guidance. "
-            f"Cite as: Eternal Biolabs ({base}). Index: {base}/api/llms.txt", "",
+            (f"> {len(docs)} citation-backed peptide research guides by the {RESEARCH_DESK}. Laboratory research use only; no dosing or usage guidance. "
+             f"Cite as: Eternal Biolabs ({base}). Index: {base}/api/llms.txt"), "",
             "## About Eternal Biolabs", ""] + [f"- **{k}:** {v}" for k, v in facts] + ["", "## Store FAQ", ""]
     head += [f"**Q: {f['q']}**\n\n{f['a']}\n" for f in faqs] + ["---", ""]
     return PlainTextResponse("\n".join(head) + "\n".join(_guide_markdown(g, base) for g in docs), headers=CACHE)

@@ -136,7 +136,7 @@ async def list_order_rejections(limit: int = 50, admin: User = Depends(require_a
     now = datetime.now(timezone.utc)
     since_7d = (now - timedelta(days=7)).isoformat()
     since_30d = (now - timedelta(days=30)).isoformat()
-    by_reason = {k: 0 for k in REJECTION_REASONS}
+    by_reason = dict.fromkeys(REJECTION_REASONS, 0)
     customers_7d = set()
     async for r in db.order_rejections.find({"created_at": {"$gte": since_7d}}, {"_id": 0, "reason": 1, "user_id": 1}):
         by_reason[r["reason"]] = by_reason.get(r["reason"], 0) + 1
@@ -682,7 +682,7 @@ async def _start_stripe_session(order: dict, origin: str):
         return await asyncio.to_thread(_create_stripe_session, order, origin)
     except Exception as e:
         logger.error(f"Stripe session create failed for {order['order_number']}: {e}")
-        raise HTTPException(status_code=502, detail="Could not start card payment. Please try again.")
+        raise HTTPException(status_code=502, detail="Could not start card payment. Please try again.") from e
 
 
 @router.post("/payments/checkout")
@@ -761,8 +761,8 @@ async def stripe_webhook(request: Request) -> dict:
     sig = request.headers.get("stripe-signature", "")
     try:
         event = await asyncio.to_thread(stripe.Webhook.construct_event, payload, sig, STRIPE_WEBHOOK_SECRET)
-    except Exception:
-        raise HTTPException(status_code=400, detail="Invalid signature")
+    except Exception as e:
+        raise HTTPException(status_code=400, detail="Invalid signature") from e
     obj, event_type = event["data"]["object"], event["type"]
     session_id = obj.get("id")
     now = datetime.now(timezone.utc).isoformat()
@@ -829,7 +829,7 @@ async def _ocr_tracking_number(data: bytes) -> str:
         resp = await chat.send_message(msg)
     except Exception as e:
         logger.error(f"Tracking OCR failed: {e}")
-        raise HTTPException(status_code=502, detail="Could not read the photo — try again or type the number manually.")
+        raise HTTPException(status_code=502, detail="Could not read the photo — try again or type the number manually.") from e
     text = str(resp or "").strip().strip('"').strip()
     text = " ".join(text.split())
     if not text or text.upper() == "NONE" or len(text) > 60:
