@@ -86,6 +86,10 @@ async def seed_imported_reviews() -> None:
         touched.add(product["id"])
     for pid in touched:
         await recompute_rating(pid)
+    # Heal any drift (e.g. counts left behind by reviews removed directly in the DB)
+    async for p in db.products.find({"rating_count": {"$gt": 0}}, {"_id": 0, "id": 1}):
+        if not await db.reviews.find_one({"product_id": p["id"]}, {"_id": 1}):
+            await recompute_rating(p["id"])
     for t in TESTIMONIALS:
         if t["key"] in skip or await db.testimonials.find_one({"import_key": t["key"]}, {"_id": 1}):
             continue

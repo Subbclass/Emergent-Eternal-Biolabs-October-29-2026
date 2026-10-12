@@ -1,0 +1,22 @@
+{
+  "summary": "Iteration 54 - Imported curated reviews / 'What customers say' testimonial strip. All 7 requested scenarios pass: Home strip (19 figures, eyebrow/heading/stars/Verified Customer, no forbidden strings 'Red Fox','redfox','@','imported'), prev/next scroll (0 -> 1215 -> 0), auto-rotate advances after ~7s when not hovered, pauses on hover (1215 unchanged across 7.5s hover). Mobile 390x844: documentElement.scrollWidth=390 (no overflow), card width 290px (~74% - next peeks). Shop /shop shows strip when unfiltered; strip hidden with ?q=bpc (0) and ?goal=weight-loss (0). Mobile Shop: last card does not overlap mobile-filter-button. Product card ratings: AOD/Tirz/Melanotan II/Selank = 5.0(1), PT-141 = 5.0(2), BPC-157 = no rating row (correct); Retatrutide shows 4.0(1) (pre-existing). PT-141 product page: aggregate 5.0(2), 2 review-location testids, Dan+Thunder Bay / Ray+Charlottetown present. Selank: Crislane+Stratford present with 1 review. Super admin (session cookie): 19 trash buttons visible, click deletes card, toast 'Testimonial removed', GET /api/testimonials -> 18. Admin + anonymous: 0 trash buttons (correctly hidden). Backend spot-checks: GET /api/testimonials = 200, 19 items, keys exactly {id,name,location,rating,quote,created_at}. DELETE /api/admin/testimonials/<id>: anon 401, admin 403, buyer 403. Cleanup performed: tombstones cleared + seed re-run, GET /api/testimonials back to 19.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Home / Shop testimonial strip (mobile 390)", "issues": ["Card width measured at 290px (~74% of viewport) vs the ~85% target in the spec. Still functions correctly (one visible card + next peeks), but slightly narrower than described - low priority cosmetic note."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iteration54_imported_reviews.py"],
+  "action_items": [],
+  "critical_code_review_comments": [],
+  "updated_files": [],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "test_credentials": "superadmin_test_session_token_001 (super admin cookie) / admin_test_session_token_001 / anonymous",
+  "seed_data_creation": "No new seed. Executed required cleanup: cleared db.import_tombstones and re-ran seed_imported_reviews(); confirmed /api/testimonials returns 19 after cleanup.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Testimonial strip + imported product reviews feature verified end-to-end on preview URL. Note: Retatrutide shop card displays 4.0(1) rating (pre-existing, unrelated to iteration 54). 'Reviews (2)' literal heading not matched on PT-141 page but aggregate shows 5.0(2) and 2 review-location-<id> testids render correctly - review list rendering is functional.",
+  "rca of the issue": "N/A - no bugs found."
+}

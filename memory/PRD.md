@@ -32,7 +32,8 @@
 - **ROADMAP.md** — prioritized open backlog (P0/P1/P2/P3).
 - **test_credentials.md** — seeded test accounts/session tokens (preview-only).
 
-## Current-state snapshot (2026-06, after batch 65)
+## Current-state snapshot (2026-06, after batch 69)
+- Social proof: 6 imported product reviews + 19 store testimonials (`imported_reviews.py`, seeded at startup, tombstone-aware deletes); `TestimonialStrip` on Home + Shop; `GET /api/testimonials`.
 - Production: https://eternalbiolabs.ca (Cloudflare) — needs REDEPLOY to receive batches 53–56.
 - Backend split into modules: core.py, storage.py, models.py, deps.py, seed.py, routes/{auth,catalog,store,orders,users,support,bulletin,guides,aeo}.py; server.py is app assembly.
 - Payments: Interac e-Transfer (manual verify) live; Stripe code present but DORMANT (settings.card_payments_enabled=false).
@@ -42,7 +43,7 @@
 - Content/AEO: Research Bulletin (Claude + web_search harvest, weekly autogen), Peptide Research Guides (Claude generation → dosing/source screens → one self-correction pass → draft/published), plain-HTML crawler surfaces `/api/g/{slug}`, `/api/g/about`, `/api/g/product/{id}`, `/api/g/study/{id}`, `/api/g/lab-results`, `/api/g/store-faq`, `/api/g/bulletin`, `/api/llms.txt`, `/api/llms-full.txt`, host-aware `/api/sitemap.xml`, robots.txt with explicit AI-bot allows. Plain pages are self-canonical; SPA guide pages canonical → plain page.
 - Admin: orders (search/sort/bulk delete/notes/print label+slip/AI tracking OCR), products, inventory, lab results, bundles, coupons+affiliates, users/roles/block, settings, analytics, inbox (AI chatbot + human reply), bulletin, guides, labels, activity log, blocked-checkout log, notification emails (Resend).
 - Anti-bot: Cloudflare Turnstile (ARMED) + rate limits + cooldown (honeypot removed after false positives).
-- Test suite: ~570 pytest across tests/ (xdist -n 2 loadscope; conftest reseeds shared accounts). Order-path tests require TURNSTILE_SECRET_KEY blanked then RESTORED.
+- Test suite: ~585 pytest across tests/ (xdist -n 2 loadscope; conftest reseeds shared accounts). Order-path tests require TURNSTILE_SECRET_KEY blanked then RESTORED.
 
 ## Test Credentials
 See /app/memory/test_credentials.md.
