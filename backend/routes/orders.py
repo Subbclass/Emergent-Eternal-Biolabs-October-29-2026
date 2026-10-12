@@ -600,7 +600,7 @@ async def _apply_status_transition(existing: dict, update: dict, new_status: str
     if prev == "cancelled" and new_status != "cancelled":
         for code in _applied_coupon_codes(existing):
             await reclaim_coupon_use(code)
-    if new_status == "verified" and prev not in PAID_STATUSES:
+    if new_status in PAID_STATUSES and prev not in PAID_STATUSES:
         await _apply_verification(existing, update)
     elif new_status in ("pending", "awaiting_payment") and prev in PAID_STATUSES:
         await _apply_unverification(existing, update)

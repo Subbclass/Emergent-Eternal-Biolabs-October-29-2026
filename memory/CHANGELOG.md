@@ -751,3 +751,8 @@ Accepted/low: CORS wildcard (documented same-origin trade-off), payments/status 
 ### 2026-06 fork (batch 67) — Sharp corners site-wide (VERIFIED: screenshots / and /shop at 390 + 1920)
 - User dislikes pill ends → all 99 pill-shaped `rounded-full` buttons, CTAs, filter chips, tags, badges, inputs, sort triggers and progress bars across storefront + admin are now `rounded-none` (0px). 46 true circles kept round (avatars, icon buttons, radio dots, spinners, count dots, chat FAB, quick-add "+").
 - design_guidelines.json: badge token → rounded-none; new `corner_style` rule so future UI follows it.
+
+### 2026-06 fork (batch 68) — Code review round 2 (VERIFIED: code_review_agent "READY WITH FIXES" → both items fixed; pytest iteration53 12/12, order-path suites 89/91 with Turnstile blanked then restored — the 2 fails were a transient preview connect-timeout and an xdist 429 cooldown collision, both re-run green)
+- MED: `/auth/session` (Google sign-in) now returns the same `_user_payload` as login/register — includes `has_password` and `points`. Previously a Google customer who had added a password saw "Add a password" (no current-password field) after Google sign-in until a page reload, and the change-password submit dead-ended.
+- Open question hardened: `_apply_status_transition` runs verification side-effects (stock decrement, points, referral, verified_at) when entering ANY paid status (verified/shipped/completed) from a non-paid one — API-only jumps like pending→shipped or cancelled→completed no longer leave stock/points unapplied. New test `TestDirectPaidJump`.
+- Accepted (P3): register/login messages reveal whether an email exists and its auth method (inherent to registration; lockout already present).

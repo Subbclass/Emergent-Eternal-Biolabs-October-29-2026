@@ -76,9 +76,8 @@ async def create_session(body: SessionRequest, response: Response) -> dict:
         key="session_token", value=session_token, httponly=True,
         secure=True, samesite="none", path="/", max_age=7 * 24 * 3600
     )
-    return {"user_id": user_id, "email": email, "name": data["name"],
-            "picture": data.get("picture"), "is_admin": is_admin, "is_super_admin": is_super,
-            "is_general_admin": is_general}
+    doc = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    return _user_payload(doc)
 
 @router.get("/auth/me", response_model=User)
 async def get_me(user: User = Depends(get_current_user)) -> User:

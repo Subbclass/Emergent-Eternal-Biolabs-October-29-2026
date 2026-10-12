@@ -203,3 +203,24 @@ class TestCouponSlotRollback:
             assert _uses(db, code) == 0
         finally:
             db.orders.delete_one({"id": oid})
+
+
+class TestDirectPaidJump:
+    """API-only jumps straight into a paid status must run the same side-effects as 'verified'."""
+
+    def test_pending_to_shipped_sets_verified_at_and_earns_points(self, db: pymongo.database.Database, limited_coupon: dict) -> None:
+        before = int(db.users.find_one({"user_id": "test-buyer-001"})["points"])
+        oid = _insert_order(db, limited_coupon["code"])
+        try:
+            r = _set_status(oid, "shipped")
+            assert r.status_code == 200, r.text
+            doc = db.orders.find_one({"id": oid})
+            assert doc["status"] == "shipped" and doc.get("verified_at")
+            rewards_on = bool((db.settings.find_one({"key": "store_settings"}) or {}).get("rewards_enabled", True))
+            if rewards_on:
+                assert doc["points_earned"] > 0
+                assert int(db.users.find_one({"user_id": "test-buyer-001"})["points"]) == before + doc["points_earned"]
+            assert _set_status(oid, "cancelled").status_code == 200  # claws the points back
+            assert int(db.users.find_one({"user_id": "test-buyer-001"})["points"]) == before
+        finally:
+            db.orders.delete_one({"id": oid})
