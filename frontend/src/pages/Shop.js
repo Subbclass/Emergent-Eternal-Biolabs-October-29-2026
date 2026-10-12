@@ -8,6 +8,7 @@ import { GOALS, goalForCategory } from "../lib/goals";
 import { useCart } from "../context/CartContext";
 import { Seo, siteOrigin } from "../components/Seo";
 import { ProductCard } from "../components/ProductCard";
+import { TestimonialStrip } from "../components/TestimonialStrip";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetClose } from "../components/ui/sheet";
 
@@ -227,6 +228,8 @@ export default function Shop() {
           </>
         )}
       </div>
+
+      {!searching && goalSlug === "all" && <TestimonialStrip className="pb-24 lg:pb-16" />}
 
       <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
         <SheetTrigger asChild>

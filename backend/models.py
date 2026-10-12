@@ -102,6 +102,15 @@ class Review(BaseModel):
     rating: int
     comment: str = ""
     verified_purchase: bool = False
+    location: Optional[str] = None
+    created_at: str
+
+class Testimonial(BaseModel):
+    id: str
+    name: str
+    location: Optional[str] = None
+    rating: int = 5
+    quote: str
     created_at: str
 
 class StockAlertCreate(BaseModel):

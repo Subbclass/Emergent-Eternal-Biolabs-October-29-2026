@@ -10,6 +10,7 @@ import { Seo, siteOrigin } from "../components/Seo";
 import { ProductCard } from "../components/ProductCard";
 import { GoalTile } from "../components/GoalTile";
 import { TrustStrip } from "../components/TrustStrip";
+import { TestimonialStrip } from "../components/TestimonialStrip";
 
 function SectionHeading({ icon: Icon, title, action, open, onToggle, testid }) {
   return (
@@ -142,6 +143,8 @@ export default function Home() {
           </div>
         </section>
       )}
+
+      <TestimonialStrip className="pb-16" />
 
       {bundlesVisible && (
         <section className="max-w-7xl mx-auto px-6 lg:px-8 pb-16" data-testid="bundles-banner">

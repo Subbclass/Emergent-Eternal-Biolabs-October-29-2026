@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Request, Response, Depends, Upload
 from core import db, logger, EMAIL_RE
 from storage import put_object, get_object, MIME_TYPES, APP_NAME, MAX_UPLOAD_BYTES
 from deps import get_current_user, get_optional_user, require_admin, require_super_admin, log_admin_action, base_url_from
-from models import (User, Product, ProductCreate, StockAdjust, Review, ReviewCreate, StockAlertCreate, LabResultLinkIn)
+from models import (User, Product, ProductCreate, StockAdjust, Review, ReviewCreate, StockAlertCreate, LabResultLinkIn, Testimonial)
 from emails import send_stock_alert_email
 
 router = APIRouter()
@@ -154,14 +154,38 @@ async def create_review(product_id: str, body: ReviewCreate, user: User = Depend
         points_awarded = REVIEW_POINTS
     return {**review.model_dump(), "points_awarded": points_awarded}
 
+async def _tombstone_import(doc: dict | None) -> None:
+    """Remember that an admin removed a curated import so the startup seed never re-adds it."""
+    if doc and doc.get("import_key"):
+        await db.import_tombstones.update_one({"key": doc["import_key"]}, {"$set": {"key": doc["import_key"]}}, upsert=True)
+
+
 @router.delete("/products/{product_id}/reviews/{review_id}")
 async def delete_review(product_id: str, review_id: str, su: User = Depends(require_super_admin)) -> dict:
     ids = [p["id"] for p in await _family(product_id)]
-    result = await db.reviews.delete_one({"id": review_id, "product_id": {"$in": ids}})
-    if result.deleted_count == 0:
+    doc = await db.reviews.find_one_and_delete({"id": review_id, "product_id": {"$in": ids}})
+    if not doc:
         raise HTTPException(status_code=404, detail="Review not found")
+    await _tombstone_import(doc)
     for pid in ids:
         await recompute_rating(pid)
+    return {"deleted": 1}
+
+
+# ---------- Testimonials (store-level customer feedback) ----------
+@router.get("/testimonials", response_model=list[Testimonial])
+async def list_testimonials() -> list[Testimonial]:
+    docs = await db.testimonials.find({}, {"_id": 0}).sort("created_at", -1).to_list(200)
+    return [Testimonial(**d) for d in docs]
+
+
+@router.delete("/admin/testimonials/{testimonial_id}")
+async def delete_testimonial(testimonial_id: str, su: User = Depends(require_super_admin)) -> dict:
+    doc = await db.testimonials.find_one_and_delete({"id": testimonial_id})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Testimonial not found")
+    await _tombstone_import(doc)
+    await log_admin_action(su, "Deleted testimonial", f"{doc.get('name', '')} — {doc.get('quote', '')[:60]}")
     return {"deleted": 1}
 
 

@@ -139,6 +139,7 @@ export const ProductReviews = ({ productId, onRatingChange }) => {
               <div className="flex items-center gap-3 flex-wrap">
                 <StarRating value={r.rating} />
                 <span className="text-sm font-semibold text-[#1A1A1A]">{r.user_name}</span>
+                {r.location && <span className="text-xs text-[#6E675F]" data-testid={`review-location-${r.id}`}>· {r.location}</span>}
                 {r.verified_purchase && (
                   <span className="inline-flex items-center gap-1 text-[10px] tracking-[0.1em] uppercase font-semibold text-[#2D6A4F]">
                     <CheckCircle2 className="w-3 h-3" /> Verified Purchase

@@ -1,5 +1,6 @@
 from core import db
-from models import Product, DEFAULT_ETRANSFER_STEPS
+from imported_reviews import seed_imported_reviews
+from models import DEFAULT_ETRANSFER_STEPS, Product
 
 VIAL_IMAGES = [
     "https://images.unsplash.com/photo-1618015359860-99eb20ee6794?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxODF8MHwxfHNlYXJjaHwzfHxtZWRpY2luZSUyMHZpYWwlMjB3aGl0ZSUyMGJhY2tncm91bmR8ZW58MHx8fHwxNzgyOTQwMjI4fDA&ixlib=rb-4.1.0&q=85",
@@ -101,3 +102,4 @@ async def seed_initial_data() -> None:
         await db.products.insert_many(docs)
     if not await db.settings.find_one({"key": "store_settings"}):
         await db.settings.insert_one(dict(DEFAULT_SETTINGS))
+    await seed_imported_reviews()
