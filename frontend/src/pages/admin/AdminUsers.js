@@ -13,22 +13,22 @@ const roleLevel = (u) => (u?.is_general_admin ? 3 : u?.is_super_admin ? 2 : u?.i
 const RoleBadge = ({ u }) => (
   <span className="inline-flex flex-wrap items-center gap-1.5">
     {u.is_general_admin ? (
-      <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-white bg-[#1A1A1A] border border-[#1A1A1A] rounded-full px-2.5 py-1">
+      <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-white bg-[#1A1A1A] border border-[#1A1A1A] rounded-none px-2.5 py-1">
         <Star className="w-3 h-3" /> General Admin
       </span>
     ) : u.is_super_admin ? (
-      <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-[#8A6D2F] bg-[#D4B36A]/15 border border-[#D4B36A]/40 rounded-full px-2.5 py-1">
+      <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-[#8A6D2F] bg-[#D4B36A]/15 border border-[#D4B36A]/40 rounded-none px-2.5 py-1">
         <Crown className="w-3 h-3" /> Super Admin
       </span>
     ) : u.is_admin ? (
-      <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-[#2D6A4F] bg-[#EAF2EC] border border-[#2D6A4F]/20 rounded-full px-2.5 py-1">
+      <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-[#2D6A4F] bg-[#EAF2EC] border border-[#2D6A4F]/20 rounded-none px-2.5 py-1">
         <ShieldCheck className="w-3 h-3" /> Admin
       </span>
     ) : (
       <span className="text-xs text-[#6E675F]">Customer</span>
     )}
     {u.is_blocked && (
-      <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-[#B42318] bg-[#FBEAEA] border border-[#B42318]/30 rounded-full px-2.5 py-1" data-testid={`blocked-badge-${u.email}`}>
+      <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-[#B42318] bg-[#FBEAEA] border border-[#B42318]/30 rounded-none px-2.5 py-1" data-testid={`blocked-badge-${u.email}`}>
         <Ban className="w-3 h-3" /> Blocked
       </span>
     )}

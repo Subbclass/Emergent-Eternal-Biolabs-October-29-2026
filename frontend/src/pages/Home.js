@@ -101,11 +101,11 @@ export default function Home() {
         </p>
         <div className="flex flex-wrap items-center gap-3 mt-8 animate-fade-in">
           <a href="#goals" data-testid="hero-shop-button"
-            className="inline-flex items-center gap-2 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-8 py-4 rounded-full hover:bg-[#75665A] hover:-translate-y-0.5 transition-transform duration-300">
+            className="inline-flex items-center gap-2 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-8 py-4 rounded-none hover:bg-[#75665A] hover:-translate-y-0.5 transition-transform duration-300">
             Shop by goal <ArrowRight className="w-4 h-4" />
           </a>
           <Link to="/shop" data-testid="hero-shop-all-link"
-            className="inline-flex items-center gap-2 border border-[#1A1A1A] text-[#1A1A1A] text-xs tracking-[0.15em] uppercase font-semibold px-8 py-4 rounded-full hover:bg-[#1A1A1A] hover:text-[#F7F5F2] transition-colors duration-300">
+            className="inline-flex items-center gap-2 border border-[#1A1A1A] text-[#1A1A1A] text-xs tracking-[0.15em] uppercase font-semibold px-8 py-4 rounded-none hover:bg-[#1A1A1A] hover:text-[#F7F5F2] transition-colors duration-300">
             Shop all {families.length > 0 && <span className="text-[#8C7B6B] group-hover:text-inherit">· {families.length}</span>}
           </Link>
         </div>
@@ -157,7 +157,7 @@ export default function Home() {
               <div className="flex items-center gap-3 flex-wrap">
                 <h2 className="font-display text-base sm:text-xl uppercase tracking-wide text-[#1A1A1A]">Bundles</h2>
                 {maxBundleSavings > 0 && (
-                  <span data-testid="bundles-banner-savings" className="inline-flex items-center gap-1 bg-[#2D6A4F] text-white text-[10px] tracking-[0.15em] uppercase font-bold px-2.5 py-1 rounded-full">
+                  <span data-testid="bundles-banner-savings" className="inline-flex items-center gap-1 bg-[#2D6A4F] text-white text-[10px] tracking-[0.15em] uppercase font-bold px-2.5 py-1 rounded-none">
                     <Tag className="w-3 h-3" /> Save up to ${maxBundleSavings.toFixed(2)}
                   </span>
                 )}

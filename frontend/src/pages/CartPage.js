@@ -27,7 +27,7 @@ export default function CartPage() {
       <div className="relative z-10 max-w-5xl mx-auto px-6 py-32 text-center">
         <ShoppingBag className="w-12 h-12 text-[#8C7B6B] mx-auto mb-6" />
         <h1 className="font-display text-xl sm:text-2xl uppercase tracking-wide text-[#1A1A1A]" data-testid="empty-cart-message">Your cart is empty</h1>
-        <Link to="/shop" data-testid="continue-shopping-link" className="inline-flex items-center gap-2 mt-8 bg-[#8C7B6B] text-[#1A1A1A] text-xs tracking-[0.15em] uppercase font-semibold px-8 py-4 rounded-full hover:bg-[#75665A] transition-colors">
+        <Link to="/shop" data-testid="continue-shopping-link" className="inline-flex items-center gap-2 mt-8 bg-[#8C7B6B] text-[#1A1A1A] text-xs tracking-[0.15em] uppercase font-semibold px-8 py-4 rounded-none hover:bg-[#75665A] transition-colors">
           Continue Shopping <ArrowRight className="w-4 h-4" />
         </Link>
       </div>
@@ -57,7 +57,7 @@ export default function CartPage() {
                     </h3>
                     <p className="text-sm text-[#6E675F] mt-0.5">${item.price.toFixed(2)} CAD each</p>
                     {pct > 0 && (
-                      <span className="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-[#2D6A4F] bg-[#EAF2EC] border border-[#2D6A4F]/20 rounded-full px-2 py-0.5" data-testid={`cart-line-discount-${item.product_id}`}>
+                      <span className="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-[#2D6A4F] bg-[#EAF2EC] border border-[#2D6A4F]/20 rounded-none px-2 py-0.5" data-testid={`cart-line-discount-${item.product_id}`}>
                         <Tag className="w-3 h-3" /> {pct}% bulk discount
                       </span>
                     )}
@@ -67,7 +67,7 @@ export default function CartPage() {
                   </button>
                 </div>
                 <div className="flex items-center justify-between gap-4 mt-3">
-                  <div className="flex items-center border border-[#DDD7CF] rounded-full bg-white">
+                  <div className="flex items-center border border-[#DDD7CF] rounded-none bg-white">
                     <button data-testid={`cart-qty-decrease-${item.product_id}`} onClick={() => updateQuantity(item.product_id, item.quantity - 1)} className="w-10 h-10 flex items-center justify-center hover:text-[#8C7B6B] transition-colors" aria-label="Decrease">
                       <Minus className="w-3.5 h-3.5" />
                     </button>
@@ -146,7 +146,7 @@ export default function CartPage() {
         <button
           data-testid="proceed-to-checkout-button"
           onClick={() => navigate("/checkout")}
-          className="w-full mt-6 inline-flex items-center justify-center gap-2 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-10 py-4 rounded-full hover:bg-[#75665A] hover:-translate-y-0.5 transition-transform duration-300"
+          className="w-full mt-6 inline-flex items-center justify-center gap-2 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-10 py-4 rounded-none hover:bg-[#75665A] hover:-translate-y-0.5 transition-transform duration-300"
         >
           Proceed to Checkout <ArrowRight className="w-4 h-4" />
         </button>

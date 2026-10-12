@@ -23,7 +23,7 @@ export const GuidesGrid = ({ guides }) => {
             className="group border border-[#DDD7CF] rounded-lg bg-white p-5 sm:p-6 flex flex-col hover:border-[#8C7B6B] hover:-translate-y-0.5 transition-[border-color,transform] duration-200"
           >
             <div className="flex items-center gap-2">
-              <span className="inline-flex text-[10px] tracking-[0.1em] uppercase font-bold bg-[#EFEBE6] text-[#8C7B6B] rounded-full px-2.5 py-1">{g.category}</span>
+              <span className="inline-flex text-[10px] tracking-[0.1em] uppercase font-bold bg-[#EFEBE6] text-[#8C7B6B] rounded-none px-2.5 py-1">{g.category}</span>
               {g.product_count > 0 && <span className="text-[11px] text-[#6E675F] ml-auto">{g.product_count} product{g.product_count === 1 ? "" : "s"}</span>}
             </div>
             <h3 className="font-display text-sm uppercase tracking-wide text-[#1A1A1A] mt-4">{g.peptide}</h3>

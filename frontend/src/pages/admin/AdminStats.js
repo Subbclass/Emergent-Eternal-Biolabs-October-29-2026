@@ -131,7 +131,7 @@ export const AdminStats = () => {
                     <span className="text-sm font-medium text-[#1A1A1A] truncate">
                       {d.name} <span className="text-[#6E675F] font-normal">{d.dosage}</span>
                     </span>
-                    <span className="text-xs font-semibold bg-[#FEF3E2] text-[#B45309] border border-[#B45309]/30 rounded-full px-3 py-1 whitespace-nowrap shrink-0">
+                    <span className="text-xs font-semibold bg-[#FEF3E2] text-[#B45309] border border-[#B45309]/30 rounded-none px-3 py-1 whitespace-nowrap shrink-0">
                       {d.waiting} waiting
                     </span>
                   </div>

@@ -90,7 +90,7 @@ export default function GuidePage() {
 
       <nav className="lg:hidden sticky top-16 z-30 -mx-6 px-6 py-2.5 mb-6 bg-[#F7F5F2]/90 backdrop-blur-xl border-y border-[#DDD7CF]/60 flex gap-2 overflow-x-auto no-scrollbar" aria-label="On this page" data-testid="guide-toc-mobile">
         {TOC.map(([id, label]) => (
-          <a key={id} href={`#${id}`} data-testid={`guide-toc-mobile-${id}`} className="shrink-0 inline-flex items-center min-h-[36px] text-[11px] tracking-[0.08em] uppercase font-semibold px-3.5 rounded-full border border-[#DDD7CF] bg-white text-[#3D3833] active:bg-[#F3EFE9]">
+          <a key={id} href={`#${id}`} data-testid={`guide-toc-mobile-${id}`} className="shrink-0 inline-flex items-center min-h-[36px] text-[11px] tracking-[0.08em] uppercase font-semibold px-3.5 rounded-none border border-[#DDD7CF] bg-white text-[#3D3833] active:bg-[#F3EFE9]">
             {label}
           </a>
         ))}

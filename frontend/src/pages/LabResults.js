@@ -61,7 +61,7 @@ export default function LabResults() {
               </div>
               <div className="mt-auto flex flex-col gap-2.5">
                 <a href={r.lab_result_url} target="_blank" rel="noopener noreferrer" data-testid={`view-lab-report-${r.id}`}
-                  className="inline-flex items-center justify-center gap-2 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-6 py-3 rounded-full hover:bg-[#75665A] transition-colors">
+                  className="inline-flex items-center justify-center gap-2 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-6 py-3 rounded-none hover:bg-[#75665A] transition-colors">
                   <FileText className="w-4 h-4" /> View Lab Report
                 </a>
                 <Link to={`/product/${r.id}`} data-testid={`lab-result-product-link-${r.id}`}

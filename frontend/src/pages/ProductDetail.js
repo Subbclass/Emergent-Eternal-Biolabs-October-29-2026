@@ -49,7 +49,7 @@ function StickyBuyBar({ product, qty, onAdd, visible }) {
       <button
         data-testid="sticky-add-to-cart-button"
         onClick={onAdd}
-        className="inline-flex items-center justify-center gap-2 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-6 h-12 rounded-full hover:bg-[#75665A] active:scale-[0.98] transition-transform duration-200 shrink-0"
+        className="inline-flex items-center justify-center gap-2 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-6 h-12 rounded-none hover:bg-[#75665A] active:scale-[0.98] transition-transform duration-200 shrink-0"
       >
         <ShoppingBag className="w-4 h-4" /> Add to cart
       </button>
@@ -212,7 +212,7 @@ export default function ProductDetail() {
         <div>
           <div className="relative bg-white rounded-lg overflow-hidden aspect-square">
             <img src={product.image_url} alt={product.name} className="w-full h-full object-cover" data-testid="product-detail-image" />
-            <span className="absolute top-4 right-4 inline-flex items-center gap-1 bg-white/90 backdrop-blur text-[#2D6A4F] text-[11px] tracking-[0.12em] uppercase font-semibold px-3 py-1.5 rounded-full border border-[#DDD7CF]" data-testid="product-detail-lab-certified">
+            <span className="absolute top-4 right-4 inline-flex items-center gap-1 bg-white/90 backdrop-blur text-[#2D6A4F] text-[11px] tracking-[0.12em] uppercase font-semibold px-3 py-1.5 rounded-none border border-[#DDD7CF]" data-testid="product-detail-lab-certified">
               <BadgeCheck className="w-3.5 h-3.5" /> Lab Certified
             </span>
           </div>
@@ -220,7 +220,7 @@ export default function ProductDetail() {
             <Link
               to="/lab-results"
               data-testid="see-lab-results-link"
-              className="mt-4 w-full inline-flex items-center justify-center gap-2 border border-[#8C7B6B] text-[#8C7B6B] text-xs tracking-[0.15em] uppercase font-semibold px-6 py-3 rounded-full hover:bg-[#8C7B6B] hover:text-white transition-colors duration-300"
+              className="mt-4 w-full inline-flex items-center justify-center gap-2 border border-[#8C7B6B] text-[#8C7B6B] text-xs tracking-[0.15em] uppercase font-semibold px-6 py-3 rounded-none hover:bg-[#8C7B6B] hover:text-white transition-colors duration-300"
             >
               <FlaskConical className="w-4 h-4" /> View Lab Results
             </Link>
@@ -263,7 +263,7 @@ export default function ProductDetail() {
             return (
               <div className="mt-4 flex flex-wrap gap-2" data-testid="product-volume-tiers">
                 {[...productTiers].sort((a, b) => a.min_qty - b.min_qty).map((t) => (
-                  <span key={`${t.min_qty}-${t.percent}`} className="inline-flex items-center text-[11px] font-semibold text-[#8A6D2F] bg-[#D4B36A]/10 border border-[#D4B36A]/40 rounded-full px-3 py-1">
+                  <span key={`${t.min_qty}-${t.percent}`} className="inline-flex items-center text-[11px] font-semibold text-[#8A6D2F] bg-[#D4B36A]/10 border border-[#D4B36A]/40 rounded-none px-3 py-1">
                     Buy {t.min_qty}+ · {t.percent}% off
                   </span>
                 ))}
@@ -275,7 +275,7 @@ export default function ProductDetail() {
           {product.in_stock ? (
             <>
               <div className="flex items-center gap-4 mt-10" ref={ctaRef}>
-                <div className="flex items-center border border-[#DDD7CF] rounded-full">
+                <div className="flex items-center border border-[#DDD7CF] rounded-none">
                   <button data-testid="qty-decrease-button" onClick={() => setQty(Math.max(1, qty - 1))} className="p-3 hover:text-[#8C7B6B] transition-colors" aria-label="Decrease quantity">
                     <Minus className="w-4 h-4" />
                   </button>
@@ -287,7 +287,7 @@ export default function ProductDetail() {
                 <button
                   data-testid="add-to-cart-button"
                   onClick={addToCart}
-                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-8 py-4 rounded-full hover:bg-[#75665A] hover:-translate-y-0.5 transition-transform duration-300"
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-8 py-4 rounded-none hover:bg-[#75665A] hover:-translate-y-0.5 transition-transform duration-300"
                 >
                   <ShoppingBag className="w-4 h-4" /> Add to Cart
                 </button>

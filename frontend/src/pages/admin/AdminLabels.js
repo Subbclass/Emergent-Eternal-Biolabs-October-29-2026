@@ -94,7 +94,7 @@ export const AdminLabels = () => {
               href={fileUrl(allLabels)}
               download="ALL_LABELS.pdf"
               data-testid="download-all-labels-button"
-              className="inline-flex items-center gap-2 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-8 py-4 rounded-full hover:bg-[#75665A] transition-colors"
+              className="inline-flex items-center gap-2 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-8 py-4 rounded-none hover:bg-[#75665A] transition-colors"
             >
               <Printer className="w-4 h-4" /> Download All Labels (one PDF, {allSingles.length} pages)
             </a>
@@ -103,7 +103,7 @@ export const AdminLabels = () => {
             data-testid="upload-label-button"
             onClick={() => pickFile(null)}
             disabled={uploading}
-            className="inline-flex items-center gap-2 border border-[#8C7B6B] text-[#8C7B6B] text-xs tracking-[0.15em] uppercase font-semibold px-8 py-4 rounded-full hover:bg-[#8C7B6B] hover:text-white transition-colors disabled:opacity-50"
+            className="inline-flex items-center gap-2 border border-[#8C7B6B] text-[#8C7B6B] text-xs tracking-[0.15em] uppercase font-semibold px-8 py-4 rounded-none hover:bg-[#8C7B6B] hover:text-white transition-colors disabled:opacity-50"
           >
             <Upload className="w-4 h-4" /> {uploading ? "Uploading…" : "Upload Label PDF"}
           </button>

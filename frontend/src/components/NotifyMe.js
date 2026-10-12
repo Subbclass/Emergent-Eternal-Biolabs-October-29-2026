@@ -49,7 +49,7 @@ export const NotifyMe = ({ productId }) => {
           data-testid="notify-me-button"
           onClick={subscribe}
           disabled={saving || (!user && !email.trim())}
-          className="inline-flex items-center justify-center gap-2 bg-[#1A1A1A] text-white text-xs tracking-[0.15em] uppercase font-semibold px-6 py-3 rounded-full hover:bg-[#333333] transition-colors disabled:opacity-50"
+          className="inline-flex items-center justify-center gap-2 bg-[#1A1A1A] text-white text-xs tracking-[0.15em] uppercase font-semibold px-6 py-3 rounded-none hover:bg-[#333333] transition-colors disabled:opacity-50"
         >
           <BellRing className="w-4 h-4" /> {saving ? "Saving…" : "Notify Me"}
         </button>

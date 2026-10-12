@@ -106,7 +106,7 @@ export const AdminInbox = ({ onChanged }) => {
             key={f}
             data-testid={`inbox-filter-${f}`}
             onClick={() => setFilter(f)}
-            className={`text-xs tracking-[0.15em] uppercase font-semibold px-4 py-2 rounded-full border transition-colors ${
+            className={`text-xs tracking-[0.15em] uppercase font-semibold px-4 py-2 rounded-none border transition-colors ${
               filter === f ? "bg-[#8C7B6B] text-white border-[#8C7B6B]" : "border-[#DDD7CF] text-[#6E675F] hover:border-[#8C7B6B]"
             }`}
           >
@@ -149,7 +149,7 @@ export const AdminInbox = ({ onChanged }) => {
                   {c.name || c.email || "Anonymous visitor"}
                 </span>
                 {c.email && c.name && <span className="text-xs text-[#6E675F]">{c.email}</span>}
-                <span className={`text-[10px] tracking-[0.12em] uppercase font-bold px-2 py-0.5 rounded-full border ${
+                <span className={`text-[10px] tracking-[0.12em] uppercase font-bold px-2 py-0.5 rounded-none border ${
                   c.status === "resolved" ? "bg-emerald-50 text-emerald-800 border-emerald-300" : "bg-amber-50 text-amber-800 border-amber-300"
                 }`}>
                   {c.status}
@@ -157,7 +157,7 @@ export const AdminInbox = ({ onChanged }) => {
                 {isWaiting(c) && (
                   <span
                     data-testid={`inbox-awaiting-chip-${c.session_id}`}
-                    className="text-[10px] tracking-[0.12em] uppercase font-bold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-300"
+                    className="text-[10px] tracking-[0.12em] uppercase font-bold px-2 py-0.5 rounded-none bg-red-50 text-red-700 border border-red-300"
                   >
                     awaiting reply
                   </span>

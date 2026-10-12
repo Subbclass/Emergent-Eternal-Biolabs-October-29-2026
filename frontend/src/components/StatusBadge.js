@@ -19,7 +19,7 @@ const LABELS = {
 export const StatusBadge = ({ status }) => (
   <span
     data-testid={`status-badge-${status}`}
-    className={`inline-flex items-center text-xs tracking-[0.1em] uppercase font-semibold px-3 py-1 rounded-full border ${STYLES[status] || STYLES.pending}`}
+    className={`inline-flex items-center text-xs tracking-[0.1em] uppercase font-semibold px-3 py-1 rounded-none border ${STYLES[status] || STYLES.pending}`}
   >
     {LABELS[status] || status}
   </span>

@@ -77,7 +77,7 @@ export const AdminAnalytics = () => {
               key={r}
               data-testid={`analytics-range-${r}`}
               onClick={() => setDays(r)}
-              className={`text-xs tracking-[0.15em] uppercase font-semibold px-4 py-2 rounded-full border transition-colors ${
+              className={`text-xs tracking-[0.15em] uppercase font-semibold px-4 py-2 rounded-none border transition-colors ${
                 days === r ? "bg-[#8C7B6B] text-white border-[#8C7B6B]" : "border-[#DDD7CF] text-[#6E675F] hover:border-[#8C7B6B]"
               }`}
             >
@@ -150,7 +150,7 @@ export const AdminAnalytics = () => {
               {sources.map((s) => (
                 <div key={s.source} className="flex items-center gap-3" data-testid={`analytics-source-row-${s.source}`}>
                   <span className="text-sm text-[#1A1A1A] font-medium truncate flex-1">{s.source}</span>
-                  <div className="w-28 h-2 rounded-full bg-[#EFEBE6] overflow-hidden shrink-0">
+                  <div className="w-28 h-2 rounded-none bg-[#EFEBE6] overflow-hidden shrink-0">
                     <div className="h-full bg-[#8C7B6B]" style={{ width: `${Math.max(6, (s.sessions / sources[0].sessions) * 100)}%` }} />
                   </div>
                   <span className="text-xs text-[#6E675F] w-24 text-right shrink-0">{s.sessions} visit{s.sessions === 1 ? "" : "s"} · {s.pct}%</span>
@@ -171,7 +171,7 @@ export const AdminAnalytics = () => {
               {top_pages.map((p) => (
                 <div key={p.path} className="flex items-center gap-3" data-testid={`analytics-page-row-${p.path}`}>
                   <span className="text-sm text-[#1A1A1A] font-medium truncate flex-1">{p.path}</span>
-                  <div className="w-28 h-2 rounded-full bg-[#EFEBE6] overflow-hidden shrink-0">
+                  <div className="w-28 h-2 rounded-none bg-[#EFEBE6] overflow-hidden shrink-0">
                     <div className="h-full bg-[#8C7B6B]" style={{ width: `${Math.max(6, (p.views / top_pages[0].views) * 100)}%` }} />
                   </div>
                   <span className="text-xs text-[#6E675F] w-20 text-right shrink-0">{p.views} views · {p.visitors}v</span>

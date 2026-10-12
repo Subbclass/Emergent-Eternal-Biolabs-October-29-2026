@@ -119,11 +119,11 @@ export const AdminBundles = () => {
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h3 className="font-medium text-[#1A1A1A]">{b.name}</h3>
-                    <span className={`text-[10px] tracking-[0.12em] uppercase font-bold px-2 py-0.5 rounded-full border ${b.is_active ? "bg-emerald-50 text-emerald-800 border-emerald-300" : "bg-[#EFEBE6] text-[#6E675F] border-[#DDD7CF]"}`} data-testid={`admin-bundle-status-${b.id}`}>
+                    <span className={`text-[10px] tracking-[0.12em] uppercase font-bold px-2 py-0.5 rounded-none border ${b.is_active ? "bg-emerald-50 text-emerald-800 border-emerald-300" : "bg-[#EFEBE6] text-[#6E675F] border-[#DDD7CF]"}`} data-testid={`admin-bundle-status-${b.id}`}>
                       {b.is_active ? "Active" : "Hidden"}
                     </span>
                     {!b.available && b.is_active && (
-                      <span className="text-[10px] tracking-[0.12em] uppercase font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300">Out of stock</span>
+                      <span className="text-[10px] tracking-[0.12em] uppercase font-bold px-2 py-0.5 rounded-none bg-amber-50 text-amber-800 border border-amber-300">Out of stock</span>
                     )}
                   </div>
                   <p className="text-sm text-[#6E675F] mt-1.5">

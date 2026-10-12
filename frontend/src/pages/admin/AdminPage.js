@@ -131,7 +131,7 @@ export default function AdminPage() {
             {inboxCount > 0 && (
               <span
                 data-testid="admin-inbox-badge"
-                className="ml-1.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#8C7B6B] text-white text-[10px] font-bold"
+                className="ml-1.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-none bg-[#8C7B6B] text-white text-[10px] font-bold"
               >
                 {inboxCount}
               </span>
@@ -151,7 +151,7 @@ export default function AdminPage() {
             {bulletinDrafts > 0 && (
               <span
                 data-testid="admin-bulletin-badge"
-                className="ml-1.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#B8860B] text-white text-[10px] font-bold"
+                className="ml-1.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-none bg-[#B8860B] text-white text-[10px] font-bold"
               >
                 {bulletinDrafts}
               </span>
@@ -162,7 +162,7 @@ export default function AdminPage() {
             {guideDrafts > 0 && (
               <span
                 data-testid="admin-guides-badge"
-                className="ml-1.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#B8860B] text-white text-[10px] font-bold"
+                className="ml-1.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-none bg-[#B8860B] text-white text-[10px] font-bold"
               >
                 {guideDrafts}
               </span>

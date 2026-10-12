@@ -80,7 +80,7 @@ export default function OrderConfirmation() {
       <div className="relative z-10 max-w-md mx-auto px-6 py-32 text-center">
         <h1 className="font-display text-xl sm:text-2xl uppercase tracking-wide text-[#1A1A1A]">Sign in to view your order</h1>
         <p className="text-sm text-[#6E675F] mt-3">Use the account you placed the order with.</p>
-        <button data-testid="order-signin-button" onClick={() => navigate(`/login?next=/order/${id}`)} className="mt-8 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-10 py-4 rounded-full hover:bg-[#75665A] transition-colors">
+        <button data-testid="order-signin-button" onClick={() => navigate(`/login?next=/order/${id}`)} className="mt-8 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-10 py-4 rounded-none hover:bg-[#75665A] transition-colors">
           Sign In
         </button>
       </div>
@@ -132,7 +132,7 @@ export default function OrderConfirmation() {
             data-testid="pay-now-button"
             onClick={payNow}
             disabled={payingNow}
-            className="mt-6 inline-flex items-center gap-2 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-8 py-3.5 rounded-full hover:bg-[#75665A] transition-colors disabled:opacity-60"
+            className="mt-6 inline-flex items-center gap-2 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-8 py-3.5 rounded-none hover:bg-[#75665A] transition-colors disabled:opacity-60"
           >
             <CreditCard className="w-4 h-4" /> {payingNow ? "Redirecting…" : `Pay $${order.total.toFixed(2)} by Card`}
           </button>

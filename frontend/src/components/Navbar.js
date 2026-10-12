@@ -97,7 +97,7 @@ export const Navbar = () => {
           {user ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button data-testid="nav-user-menu" className="flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-full hover:bg-[#EAE5DE] transition-colors">
+                <button data-testid="nav-user-menu" className="flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-none hover:bg-[#EAE5DE] transition-colors">
                   {user.picture ? (
                     <img src={user.picture} alt={user.name} className="w-7 h-7 rounded-full object-cover" referrerPolicy="no-referrer" />
                   ) : (
@@ -132,7 +132,7 @@ export const Navbar = () => {
             <button
               data-testid="nav-signin-button"
               onClick={() => navigate("/login")}
-              className="bg-[#8C7B6B] text-[#1A1A1A] text-xs tracking-[0.15em] uppercase font-semibold px-4 sm:px-5 py-3 sm:py-2.5 rounded-full hover:bg-[#75665A] hover:-translate-y-0.5 transition-transform duration-300 whitespace-nowrap"
+              className="bg-[#8C7B6B] text-[#1A1A1A] text-xs tracking-[0.15em] uppercase font-semibold px-4 sm:px-5 py-3 sm:py-2.5 rounded-none hover:bg-[#75665A] hover:-translate-y-0.5 transition-transform duration-300 whitespace-nowrap"
             >
               Sign In
             </button>

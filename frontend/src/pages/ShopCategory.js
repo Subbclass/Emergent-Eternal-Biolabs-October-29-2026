@@ -21,7 +21,7 @@ function GuideLinks({ guides, goal }) {
           key={g.slug}
           to={`/guides/${g.slug}`}
           data-testid={`category-guide-link-${g.slug}`}
-          className="inline-flex items-center gap-1.5 bg-white border border-[#DDD7CF] rounded-full px-3.5 py-1.5 text-xs font-semibold text-[#1A1A1A] hover:border-[#8C7B6B] transition-colors"
+          className="inline-flex items-center gap-1.5 bg-white border border-[#DDD7CF] rounded-none px-3.5 py-1.5 text-xs font-semibold text-[#1A1A1A] hover:border-[#8C7B6B] transition-colors"
           style={{ borderColor: undefined }}
         >
           <BookOpen className="w-3.5 h-3.5" style={{ color: goal.iconColor }} /> {g.peptide} guide
@@ -111,7 +111,7 @@ export default function ShopCategory() {
                   <Icon className="w-[18px] h-[18px]" />
                 </span>
                 <h1 className="font-display text-2xl sm:text-3xl lg:text-4xl uppercase tracking-wide text-[#1A1A1A]" data-testid="category-heading">{goal.name}</h1>
-                <span className="text-[11px] tracking-[0.15em] uppercase font-semibold px-2.5 py-1 rounded-full" style={{ background: goal.badgeBg, color: goal.badgeText }} data-testid="category-count">
+                <span className="text-[11px] tracking-[0.15em] uppercase font-semibold px-2.5 py-1 rounded-none" style={{ background: goal.badgeBg, color: goal.badgeText }} data-testid="category-count">
                   {inGoal.length} {inGoal.length === 1 ? "product" : "products"}
                 </span>
               </div>
@@ -130,7 +130,7 @@ export default function ShopCategory() {
           <div className="flex items-center gap-2">
             <span className="hidden sm:inline text-xs tracking-[0.15em] uppercase font-semibold text-[#6E675F]">Sort</span>
             <Select value={sortBy} onValueChange={setSortBy}>
-              <SelectTrigger data-testid="category-sort-select" className="w-[170px] sm:w-[190px] rounded-full bg-white border-[#DDD7CF] text-sm">
+              <SelectTrigger data-testid="category-sort-select" className="w-[170px] sm:w-[190px] rounded-none bg-white border-[#DDD7CF] text-sm">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -160,7 +160,7 @@ export default function ShopCategory() {
             <p className="text-sm sm:text-base text-[#6E675F] leading-relaxed max-w-3xl">{goal.blurb}</p>
             <p className="text-xs text-[#6E675F]/80 mt-4">For laboratory research use only. Not for human or veterinary consumption. No dosing or usage guidance is provided.</p>
           </div>
-          <Link to="/research" data-testid="category-research-link" className="inline-flex items-center justify-center gap-2 border border-[#8C7B6B] text-[#8C7B6B] text-xs tracking-[0.15em] uppercase font-semibold px-6 py-3.5 rounded-full hover:bg-[#8C7B6B] hover:text-white transition-colors duration-300 shrink-0">
+          <Link to="/research" data-testid="category-research-link" className="inline-flex items-center justify-center gap-2 border border-[#8C7B6B] text-[#8C7B6B] text-xs tracking-[0.15em] uppercase font-semibold px-6 py-3.5 rounded-none hover:bg-[#8C7B6B] hover:text-white transition-colors duration-300 shrink-0">
             Research hub <ArrowRight className="w-4 h-4" />
           </Link>
         </div>

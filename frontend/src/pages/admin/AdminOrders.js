@@ -189,7 +189,7 @@ export const AdminOrders = () => {
             key={f}
             data-testid={`admin-orders-filter-${f}`}
             onClick={() => setFilter(f)}
-            className={`text-xs tracking-[0.1em] uppercase font-semibold px-4 py-2 rounded-full border transition-colors ${
+            className={`text-xs tracking-[0.1em] uppercase font-semibold px-4 py-2 rounded-none border transition-colors ${
               filter === f ? "bg-[#1A1A1A] text-white border-[#1A1A1A]" : "text-[#6E675F] border-[#DDD7CF] hover:border-[#8C7B6B]"
             }`}
           >

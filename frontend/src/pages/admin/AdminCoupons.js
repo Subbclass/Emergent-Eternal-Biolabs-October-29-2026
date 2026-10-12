@@ -382,7 +382,7 @@ export const AdminCoupons = () => {
                     type="button"
                     data-testid={`affiliate-link-account-${c.code}`}
                     onClick={() => setLinking(c)}
-                    className={`mt-2 inline-flex items-center gap-1.5 text-[11px] rounded-full px-2.5 py-1 border transition-colors ${c.affiliate_user_id ? "bg-[#EAF2EC] text-[#2D6A4F] border-[#2D6A4F]/30 hover:bg-[#DCEBE0]" : "text-[#8A6D2F] bg-[#F6F1E7] border-[#D4B36A]/50 hover:bg-[#F0E6D2]"}`}
+                    className={`mt-2 inline-flex items-center gap-1.5 text-[11px] rounded-none px-2.5 py-1 border transition-colors ${c.affiliate_user_id ? "bg-[#EAF2EC] text-[#2D6A4F] border-[#2D6A4F]/30 hover:bg-[#DCEBE0]" : "text-[#8A6D2F] bg-[#F6F1E7] border-[#D4B36A]/50 hover:bg-[#F0E6D2]"}`}
                     title={c.affiliate_user_id ? "Change linked account" : "Link a customer account"}
                   >
                     {c.affiliate_user_id ? <><UserCheck className="w-3 h-3" /> {c.affiliate_user_email}</> : <><UserPlus className="w-3 h-3" /> Link customer account</>}
@@ -465,7 +465,7 @@ export const AdminCoupons = () => {
             key={f.key}
             data-testid={`coupons-filter-${f.key}`}
             onClick={() => setFilter(f.key)}
-            className={`text-xs tracking-[0.1em] uppercase font-semibold px-4 py-2 rounded-full border transition-colors ${
+            className={`text-xs tracking-[0.1em] uppercase font-semibold px-4 py-2 rounded-none border transition-colors ${
               filter === f.key ? "bg-[#1A1A1A] text-white border-[#1A1A1A]" : "text-[#6E675F] border-[#DDD7CF] hover:border-[#8C7B6B]"
             }`}
           >
@@ -516,7 +516,7 @@ export const AdminCoupons = () => {
                     )}
                   </TableCell>
                   <TableCell>
-                    <span className={`inline-flex text-[11px] font-bold uppercase tracking-wide border rounded-full px-2.5 py-1 ${STATUS_STYLES[c.status]}`} data-testid={`coupon-status-${c.code}`}>
+                    <span className={`inline-flex text-[11px] font-bold uppercase tracking-wide border rounded-none px-2.5 py-1 ${STATUS_STYLES[c.status]}`} data-testid={`coupon-status-${c.code}`}>
                       {c.status}
                     </span>
                   </TableCell>

@@ -130,7 +130,7 @@ export default function Shop() {
         key={g.slug}
         data-testid={`${testPrefix}-${g.slug}`}
         onClick={() => setGoalSlug(g.slug)}
-        className={`shrink-0 text-xs tracking-[0.12em] uppercase font-semibold px-4 py-2 rounded-full border transition-colors duration-300 ${
+        className={`shrink-0 text-xs tracking-[0.12em] uppercase font-semibold px-4 py-2 rounded-none border transition-colors duration-300 ${
           goalSlug === g.slug
             ? "bg-[#1A1A1A] text-[#F7F5F2] border-[#1A1A1A]"
             : "bg-transparent text-[#6E675F] border-[#DDD7CF] hover:border-[#8C7B6B] hover:text-[#1A1A1A]"
@@ -177,13 +177,13 @@ export default function Shop() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search peptides… e.g. BPC-157"
-                className="w-full bg-white border border-[#DDD7CF] rounded-full pl-11 pr-4 py-3 lg:py-2.5 text-base lg:text-sm text-[#1A1A1A] placeholder-[#6E675F]/60 focus:outline-none focus:border-[#8C7B6B] transition-colors"
+                className="w-full bg-white border border-[#DDD7CF] rounded-none pl-11 pr-4 py-3 lg:py-2.5 text-base lg:text-sm text-[#1A1A1A] placeholder-[#6E675F]/60 focus:outline-none focus:border-[#8C7B6B] transition-colors"
               />
             </div>
             <div className="hidden lg:flex items-center gap-2">
               <span className="text-xs tracking-[0.15em] uppercase font-semibold text-[#6E675F]">Sort</span>
               <Select value={sortBy} onValueChange={setSortBy}>
-                <SelectTrigger data-testid="product-sort-select" className="w-[190px] rounded-full bg-white border-[#DDD7CF] text-sm">
+                <SelectTrigger data-testid="product-sort-select" className="w-[190px] rounded-none bg-white border-[#DDD7CF] text-sm">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -232,7 +232,7 @@ export default function Shop() {
         <SheetTrigger asChild>
           <button
             data-testid="mobile-filter-button"
-            className="lg:hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-40 inline-flex items-center gap-2 bg-[#1A1A1A] text-[#F7F5F2] text-xs tracking-[0.15em] uppercase font-semibold px-6 py-3.5 rounded-full shadow-[0_10px_30px_-10px_rgba(26,26,26,0.5)]"
+            className="lg:hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-40 inline-flex items-center gap-2 bg-[#1A1A1A] text-[#F7F5F2] text-xs tracking-[0.15em] uppercase font-semibold px-6 py-3.5 rounded-none shadow-[0_10px_30px_-10px_rgba(26,26,26,0.5)]"
           >
             <SlidersHorizontal className="w-4 h-4" /> Sort & Filter
             {filtersActive && <span className="w-2 h-2 rounded-full bg-[#D4B36A]" data-testid="mobile-filter-active-dot" />}
@@ -250,7 +250,7 @@ export default function Shop() {
                   key={k}
                   data-testid={`mobile-sort-${k}`}
                   onClick={() => setSortBy(k)}
-                  className={`text-xs font-semibold px-4 py-3 rounded-full border transition-colors ${
+                  className={`text-xs font-semibold px-4 py-3 rounded-none border transition-colors ${
                     sortBy === k ? "bg-[#1A1A1A] text-[#F7F5F2] border-[#1A1A1A]" : "bg-white text-[#6E675F] border-[#DDD7CF]"
                   }`}
                 >
@@ -268,7 +268,7 @@ export default function Shop() {
           <SheetClose asChild>
             <button
               data-testid="mobile-filter-apply"
-              className="w-full mt-7 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-8 py-4 rounded-full"
+              className="w-full mt-7 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-8 py-4 rounded-none"
             >
               Show {filtered.length} product{filtered.length === 1 ? "" : "s"}
             </button>

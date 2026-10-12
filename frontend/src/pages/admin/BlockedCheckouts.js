@@ -29,7 +29,7 @@ function timeAgo(iso) {
 
 function ReasonChip({ reason }) {
   return (
-    <span className={`inline-block text-[11px] font-semibold border rounded-full px-2.5 py-0.5 whitespace-nowrap ${REASON_STYLE[reason] || REASON_STYLE.cooldown}`}>
+    <span className={`inline-block text-[11px] font-semibold border rounded-none px-2.5 py-0.5 whitespace-nowrap ${REASON_STYLE[reason] || REASON_STYLE.cooldown}`}>
       {REASON_LABEL[reason] || reason}
     </span>
   );
@@ -74,9 +74,9 @@ export const BlockedCheckouts = ({ refreshKey }) => {
         </p>
         {summary && (
           <div className="flex flex-wrap gap-2 text-xs" data-testid="blocked-checkouts-summary">
-            <span className="border border-[#DDD7CF] rounded-full px-3 py-1 text-[#1A1A1A]"><strong>{summary.total_7d}</strong> in 7 days</span>
-            <span className="border border-[#DDD7CF] rounded-full px-3 py-1 text-[#1A1A1A]"><strong>{summary.total_30d}</strong> in 30 days</span>
-            <span className="border border-[#DDD7CF] rounded-full px-3 py-1 text-[#1A1A1A]"><strong>{summary.unique_customers_7d}</strong> customer{summary.unique_customers_7d === 1 ? "" : "s"} affected (7d)</span>
+            <span className="border border-[#DDD7CF] rounded-none px-3 py-1 text-[#1A1A1A]"><strong>{summary.total_7d}</strong> in 7 days</span>
+            <span className="border border-[#DDD7CF] rounded-none px-3 py-1 text-[#1A1A1A]"><strong>{summary.total_30d}</strong> in 30 days</span>
+            <span className="border border-[#DDD7CF] rounded-none px-3 py-1 text-[#1A1A1A]"><strong>{summary.unique_customers_7d}</strong> customer{summary.unique_customers_7d === 1 ? "" : "s"} affected (7d)</span>
           </div>
         )}
       </div>

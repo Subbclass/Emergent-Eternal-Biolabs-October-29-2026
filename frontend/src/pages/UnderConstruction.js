@@ -28,7 +28,7 @@ export default function UnderConstruction() {
           <button
             data-testid="construction-login-button"
             onClick={login}
-            className="mt-10 bg-[#8C7B6B] text-white text-xs tracking-[0.2em] uppercase font-semibold px-12 py-4 rounded-full hover:bg-[#75665A] transition-colors"
+            className="mt-10 bg-[#8C7B6B] text-white text-xs tracking-[0.2em] uppercase font-semibold px-12 py-4 rounded-none hover:bg-[#75665A] transition-colors"
           >
             Login
           </button>

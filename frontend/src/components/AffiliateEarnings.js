@@ -31,7 +31,7 @@ function AffiliateCard({ a }) {
         <button
           data-testid={`affiliate-earnings-copy-${a.code}`}
           onClick={() => { navigator.clipboard.writeText(link); toast.success("Your affiliate link was copied"); }}
-          className="inline-flex items-center gap-1.5 text-xs tracking-[0.1em] uppercase font-semibold text-white bg-[#8C7B6B] hover:bg-[#75665A] rounded-full px-4 py-2 transition-colors shrink-0"
+          className="inline-flex items-center gap-1.5 text-xs tracking-[0.1em] uppercase font-semibold text-white bg-[#8C7B6B] hover:bg-[#75665A] rounded-none px-4 py-2 transition-colors shrink-0"
         >
           <Copy className="w-3.5 h-3.5" /> Copy link
         </button>

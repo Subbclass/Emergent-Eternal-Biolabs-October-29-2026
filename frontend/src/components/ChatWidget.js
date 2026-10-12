@@ -163,7 +163,7 @@ export const ChatWidget = () => {
                     data-testid={`chat-starter-${s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`}
                     onClick={() => send(s)}
                     disabled={sending}
-                    className="text-xs px-3 py-1.5 rounded-full border border-[#8C7B6B] text-[#8C7B6B] bg-white hover:bg-[#8C7B6B] hover:text-white transition-colors disabled:opacity-50"
+                    className="text-xs px-3 py-1.5 rounded-none border border-[#8C7B6B] text-[#8C7B6B] bg-white hover:bg-[#8C7B6B] hover:text-white transition-colors disabled:opacity-50"
                   >
                     {s}
                   </button>
@@ -180,7 +180,7 @@ export const ChatWidget = () => {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="Your email (optional — so we can follow up)"
-                className="w-full text-xs border border-[#DDD7CF] rounded-full px-4 py-2 focus:outline-none focus:border-[#8C7B6B] bg-[#F7F5F2]"
+                className="w-full text-xs border border-[#DDD7CF] rounded-none px-4 py-2 focus:outline-none focus:border-[#8C7B6B] bg-[#F7F5F2]"
               />
             </div>
           )}
@@ -192,7 +192,7 @@ export const ChatWidget = () => {
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && send()}
               placeholder="Type your question…"
-              className="flex-1 min-w-0 text-sm border border-[#DDD7CF] rounded-full px-4 py-2.5 focus:outline-none focus:border-[#8C7B6B]"
+              className="flex-1 min-w-0 text-sm border border-[#DDD7CF] rounded-none px-4 py-2.5 focus:outline-none focus:border-[#8C7B6B]"
             />
             <button
               data-testid="chat-send-button"

@@ -134,7 +134,7 @@ export const AdminLabResults = () => {
                   {p.lab_result_url ? (
                     <div className="flex items-center gap-2 flex-wrap">
                       <a href={p.lab_result_url} target="_blank" rel="noopener noreferrer" data-testid={`admin-lab-view-${p.id}`}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2D6A4F] bg-emerald-50 border border-emerald-200 rounded-full px-3 py-1 hover:bg-emerald-100 transition-colors">
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2D6A4F] bg-emerald-50 border border-emerald-200 rounded-none px-3 py-1 hover:bg-emerald-100 transition-colors">
                         <FileText className="w-3.5 h-3.5" /> View Report
                       </a>
                       <span className="text-[10px] uppercase tracking-wide font-semibold text-[#6E675F]" data-testid={`admin-lab-source-${p.id}`}>

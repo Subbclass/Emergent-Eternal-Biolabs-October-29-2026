@@ -14,7 +14,7 @@ function BundleCard({ bundle, onAdd }) {
         <div className="aspect-[16/9] bg-[#EFEBE6] overflow-hidden relative">
           <img src={img} alt={bundle.name} className="w-full h-full object-cover" />
           {bundle.savings > 0 && (
-            <span className="absolute top-3 right-3 inline-flex items-center gap-1 bg-[#2D6A4F] text-white text-[11px] tracking-[0.12em] uppercase font-bold px-3 py-1.5 rounded-full" data-testid={`bundle-savings-${bundle.id}`}>
+            <span className="absolute top-3 right-3 inline-flex items-center gap-1 bg-[#2D6A4F] text-white text-[11px] tracking-[0.12em] uppercase font-bold px-3 py-1.5 rounded-none" data-testid={`bundle-savings-${bundle.id}`}>
               <Tag className="w-3 h-3" /> Save ${bundle.savings.toFixed(2)}
             </span>
           )}
@@ -49,7 +49,7 @@ function BundleCard({ bundle, onAdd }) {
             <button
               data-testid={`bundle-add-to-cart-${bundle.id}`}
               onClick={() => onAdd(bundle)}
-              className="inline-flex items-center gap-2 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-6 py-3 rounded-full hover:bg-[#75665A] hover:-translate-y-0.5 transition-transform duration-300"
+              className="inline-flex items-center gap-2 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-6 py-3 rounded-none hover:bg-[#75665A] hover:-translate-y-0.5 transition-transform duration-300"
             >
               <ShoppingBag className="w-4 h-4" /> Add Stack
             </button>

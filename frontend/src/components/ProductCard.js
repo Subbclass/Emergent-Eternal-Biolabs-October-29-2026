@@ -12,7 +12,7 @@ function SizeChips({ p }) {
           type="button"
           data-testid={`size-chip-${v.id}`}
           onClick={(e) => { e.preventDefault(); navigate(`/product/${v.id}`); }}
-          className={`inline-flex items-center min-h-[32px] text-[11px] font-semibold px-2.5 py-1 rounded-full border transition-colors duration-200 ${
+          className={`inline-flex items-center min-h-[32px] text-[11px] font-semibold px-2.5 py-1 rounded-none border transition-colors duration-200 ${
             v.in_stock
               ? "border-[#DDD7CF] text-[#6E675F] hover:border-[#8C7B6B] hover:text-[#1A1A1A]"
               : "border-dashed border-[#DDD7CF] text-[#6E675F]/50 line-through"
@@ -39,15 +39,15 @@ export function ProductCard({ p, i = 0, onAdd }) {
       <div className="relative bg-white rounded-lg overflow-hidden aspect-[4/3] mb-3 sm:mb-5 transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_20px_50px_-20px_rgba(140,123,107,0.35)]">
         <img src={p.image_url} alt={p.name} className="w-full h-full object-cover" loading="lazy" />
         {p.featured && (
-          <span className="absolute top-2 left-2 sm:top-3 sm:left-3 inline-flex items-center gap-1 bg-[#8C7B6B] text-white text-[10px] tracking-[0.12em] uppercase font-semibold px-2.5 py-1 rounded-full" data-testid={`best-seller-badge-${p.id}`}>
+          <span className="absolute top-2 left-2 sm:top-3 sm:left-3 inline-flex items-center gap-1 bg-[#8C7B6B] text-white text-[10px] tracking-[0.12em] uppercase font-semibold px-2.5 py-1 rounded-none" data-testid={`best-seller-badge-${p.id}`}>
             <Star className="w-3 h-3 fill-white" /> Best Seller
           </span>
         )}
-        <span className="absolute top-2 right-2 sm:top-3 sm:right-3 inline-flex items-center gap-1 bg-white/90 backdrop-blur text-[#2D6A4F] text-[10px] tracking-[0.1em] uppercase font-semibold px-2 py-1 sm:px-2.5 rounded-full border border-[#DDD7CF]" data-testid={`lab-certified-badge-${p.id}`}>
+        <span className="absolute top-2 right-2 sm:top-3 sm:right-3 inline-flex items-center gap-1 bg-white/90 backdrop-blur text-[#2D6A4F] text-[10px] tracking-[0.1em] uppercase font-semibold px-2 py-1 sm:px-2.5 rounded-none border border-[#DDD7CF]" data-testid={`lab-certified-badge-${p.id}`}>
           <BadgeCheck className="w-3 h-3" /> <span className="hidden sm:inline">Lab Certified</span>
         </span>
         {multi && (
-          <span className="absolute bottom-2 left-2 sm:bottom-3 sm:left-3 bg-[#1A1A1A]/80 backdrop-blur text-[#F7F5F2] text-[10px] tracking-[0.1em] uppercase font-semibold px-2.5 py-1 rounded-full" data-testid={`size-count-badge-${p.id}`}>
+          <span className="absolute bottom-2 left-2 sm:bottom-3 sm:left-3 bg-[#1A1A1A]/80 backdrop-blur text-[#F7F5F2] text-[10px] tracking-[0.1em] uppercase font-semibold px-2.5 py-1 rounded-none" data-testid={`size-count-badge-${p.id}`}>
             {p.variants.length} sizes
           </span>
         )}

@@ -249,7 +249,7 @@ export const AdminProducts = () => {
                       <img src={p.image_url} alt={p.name} className="w-10 h-10 rounded object-cover" />
                       <span className="font-medium">{p.name} <span className="text-[#6E675F] font-normal">{p.dosage}</span></span>
                       {sizeCounts[p.name] > 1 && (
-                        <span className="text-[10px] font-semibold tracking-wide uppercase text-[#8C7B6B] bg-[#F3EFE9] border border-[#DDD7CF] rounded-full px-2 py-0.5" data-testid={`admin-product-size-count-${p.id}`}>
+                        <span className="text-[10px] font-semibold tracking-wide uppercase text-[#8C7B6B] bg-[#F3EFE9] border border-[#DDD7CF] rounded-none px-2 py-0.5" data-testid={`admin-product-size-count-${p.id}`}>
                           {sizeCounts[p.name]} sizes
                         </span>
                       )}
@@ -273,7 +273,7 @@ export const AdminProducts = () => {
                   </div>
                 </TableCell>
                 <TableCell>
-                  <span className={`text-xs font-semibold px-2 py-1 rounded-full ${p.in_stock ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-800"}`} data-testid={`admin-stock-status-${p.id}`}>
+                  <span className={`text-xs font-semibold px-2 py-1 rounded-none ${p.in_stock ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-800"}`} data-testid={`admin-stock-status-${p.id}`}>
                     {p.in_stock ? "In Stock" : "Out of Stock"}
                   </span>
                 </TableCell>

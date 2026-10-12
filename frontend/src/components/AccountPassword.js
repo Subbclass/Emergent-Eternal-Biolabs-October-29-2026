@@ -47,7 +47,7 @@ export const AccountPassword = () => {
           </p>
         </div>
         {!open && (
-          <button type="button" data-testid="account-password-toggle" onClick={() => setOpen(true)} className="text-xs tracking-[0.1em] uppercase font-semibold text-white bg-[#8C7B6B] hover:bg-[#75665A] rounded-full px-4 py-2.5 transition-colors">
+          <button type="button" data-testid="account-password-toggle" onClick={() => setOpen(true)} className="text-xs tracking-[0.1em] uppercase font-semibold text-white bg-[#8C7B6B] hover:bg-[#75665A] rounded-none px-4 py-2.5 transition-colors">
             {hasPassword ? "Change password" : "Set password"}
           </button>
         )}
@@ -70,7 +70,7 @@ export const AccountPassword = () => {
           </div>
           {error && <p className="sm:col-span-3 text-xs text-red-600" data-testid="account-password-error">{error}</p>}
           <div className="sm:col-span-3 flex gap-2">
-            <button type="submit" disabled={busy} data-testid="account-password-submit" className="text-xs tracking-[0.1em] uppercase font-semibold text-white bg-[#1A1A1A] hover:bg-[#333] rounded-full px-5 py-2.5 transition-colors disabled:opacity-60">
+            <button type="submit" disabled={busy} data-testid="account-password-submit" className="text-xs tracking-[0.1em] uppercase font-semibold text-white bg-[#1A1A1A] hover:bg-[#333] rounded-none px-5 py-2.5 transition-colors disabled:opacity-60">
               {busy ? "Saving…" : "Save password"}
             </button>
             <button type="button" data-testid="account-password-cancel" onClick={() => { setOpen(false); setError(""); setForm(EMPTY); }} className="text-xs tracking-[0.1em] uppercase font-semibold text-[#6E675F] hover:text-[#1A1A1A] px-4 py-2.5 transition-colors">

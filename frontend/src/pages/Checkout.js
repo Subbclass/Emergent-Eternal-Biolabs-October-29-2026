@@ -255,7 +255,7 @@ export default function Checkout() {
         <button
           data-testid="checkout-signin-button"
           onClick={() => navigate("/login?next=/checkout")}
-          className="mt-8 bg-[#8C7B6B] text-[#1A1A1A] text-xs tracking-[0.15em] uppercase font-semibold px-10 py-4 rounded-full hover:bg-[#75665A] transition-colors"
+          className="mt-8 bg-[#8C7B6B] text-[#1A1A1A] text-xs tracking-[0.15em] uppercase font-semibold px-10 py-4 rounded-none hover:bg-[#75665A] transition-colors"
         >
           Sign In / Create Account
         </button>
@@ -506,7 +506,7 @@ export default function Checkout() {
               data-testid="place-order-button"
               onClick={placeOrder}
               disabled={placing || !researchAck || (TURNSTILE_SITE_KEY && !captchaToken)}
-              className="w-full mt-6 inline-flex items-center justify-center gap-2 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-8 py-4 rounded-full hover:bg-[#75665A] transition-colors disabled:opacity-60"
+              className="w-full mt-6 inline-flex items-center justify-center gap-2 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-8 py-4 rounded-none hover:bg-[#75665A] transition-colors disabled:opacity-60"
             >
               {placing ? "Placing Order…" : paymentMethod === "card" ? <>Place Order & Pay by Card <ArrowRight className="w-4 h-4" /></> : <>Place Order <ArrowRight className="w-4 h-4" /></>}
             </button>

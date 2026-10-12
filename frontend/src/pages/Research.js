@@ -82,12 +82,12 @@ export default function Research() {
             <article key={p.id} className="border border-[#DDD7CF] rounded-lg bg-white p-5 sm:p-6 flex flex-col hover:border-[#8C7B6B] transition-colors" data-testid={`research-card-${p.id}`}>
               <div className="flex items-center gap-2 flex-wrap">
                 {isNewStudy(p.published_at) && (
-                  <span className="inline-flex text-[10px] tracking-[0.1em] uppercase font-bold bg-[#EAF2EC] text-[#2D6A4F] border border-[#2D6A4F]/25 rounded-full px-2.5 py-1" data-testid={`research-new-tag-${p.id}`}>
+                  <span className="inline-flex text-[10px] tracking-[0.1em] uppercase font-bold bg-[#EAF2EC] text-[#2D6A4F] border border-[#2D6A4F]/25 rounded-none px-2.5 py-1" data-testid={`research-new-tag-${p.id}`}>
                     New this week
                   </span>
                 )}
                 {p.peptide && (
-                  <span className="inline-flex text-[10px] tracking-[0.1em] uppercase font-bold bg-[#EFEBE6] text-[#8C7B6B] rounded-full px-2.5 py-1">
+                  <span className="inline-flex text-[10px] tracking-[0.1em] uppercase font-bold bg-[#EFEBE6] text-[#8C7B6B] rounded-none px-2.5 py-1">
                     {p.peptide}
                   </span>
                 )}
@@ -111,7 +111,7 @@ export default function Research() {
                   <Link
                     to={`/product/${p.shop_product_id}`}
                     data-testid={`research-shop-link-${p.id}`}
-                    className="inline-flex items-center gap-1.5 bg-[#8C7B6B] text-white text-[11px] tracking-[0.12em] uppercase font-semibold px-4 py-2 rounded-full hover:bg-[#75665A] transition-colors"
+                    className="inline-flex items-center gap-1.5 bg-[#8C7B6B] text-white text-[11px] tracking-[0.12em] uppercase font-semibold px-4 py-2 rounded-none hover:bg-[#75665A] transition-colors"
                   >
                     Shop {p.shop_product_name} <ArrowRight className="w-3.5 h-3.5" />
                   </Link>

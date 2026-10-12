@@ -92,11 +92,11 @@ function PostCard({ p, onAction, onEdit }) {
   return (
     <div className="border border-[#DDD7CF] rounded-lg bg-white p-5" data-testid={`bulletin-post-${p.id}`}>
       <div className="flex items-start gap-3 flex-wrap">
-        <span className={`inline-flex text-[10px] font-bold uppercase tracking-wide border rounded-full px-2.5 py-1 ${STATUS_STYLES[p.status]}`} data-testid={`bulletin-status-${p.id}`}>
+        <span className={`inline-flex text-[10px] font-bold uppercase tracking-wide border rounded-none px-2.5 py-1 ${STATUS_STYLES[p.status]}`} data-testid={`bulletin-status-${p.id}`}>
           {p.status}
         </span>
         {p.peptide && (
-          <span className="inline-flex text-[10px] font-semibold uppercase tracking-wide bg-[#EFEBE6] text-[#6E675F] rounded-full px-2.5 py-1">
+          <span className="inline-flex text-[10px] font-semibold uppercase tracking-wide bg-[#EFEBE6] text-[#6E675F] rounded-none px-2.5 py-1">
             {p.peptide}
           </span>
         )}
@@ -261,7 +261,7 @@ export const AdminBulletin = () => {
             key={f.key}
             data-testid={`bulletin-filter-${f.key}`}
             onClick={() => setFilter(f.key)}
-            className={`text-xs tracking-[0.1em] uppercase font-semibold px-4 py-2 rounded-full border transition-colors ${
+            className={`text-xs tracking-[0.1em] uppercase font-semibold px-4 py-2 rounded-none border transition-colors ${
               filter === f.key ? "bg-[#1A1A1A] text-white border-[#1A1A1A]" : "text-[#6E675F] border-[#DDD7CF] hover:border-[#8C7B6B]"
             }`}
           >

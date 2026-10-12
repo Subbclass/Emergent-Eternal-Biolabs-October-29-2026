@@ -110,7 +110,7 @@ export default function AuthPage() {
                   value={signin.password} onChange={(e) => setSignin((f) => ({ ...f, password: e.target.value }))} className={inputClass} />
               </div>
               <button type="submit" disabled={busy} data-testid="signin-submit-button"
-                className="w-full bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-8 py-3.5 rounded-full hover:bg-[#75665A] transition-colors disabled:opacity-60">
+                className="w-full bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-8 py-3.5 rounded-none hover:bg-[#75665A] transition-colors disabled:opacity-60">
                 {busy ? "Signing In…" : "Sign In"}
               </button>
             </form>
@@ -142,7 +142,7 @@ export default function AuthPage() {
                 </p>
               </div>
               <button type="submit" disabled={busy} data-testid="signup-submit-button"
-                className="w-full bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-8 py-3.5 rounded-full hover:bg-[#75665A] transition-colors disabled:opacity-60">
+                className="w-full bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-8 py-3.5 rounded-none hover:bg-[#75665A] transition-colors disabled:opacity-60">
                 {busy ? "Creating Account…" : "Create Account"}
               </button>
             </form>
@@ -162,7 +162,7 @@ export default function AuthPage() {
         </div>
 
         <button type="button" onClick={login} data-testid="google-signin-button"
-          className="w-full inline-flex items-center justify-center gap-2.5 border border-[#DDD7CF] text-[#1A1A1A] text-xs tracking-[0.15em] uppercase font-semibold px-8 py-3.5 rounded-full hover:bg-[#EFEBE6] transition-colors">
+          className="w-full inline-flex items-center justify-center gap-2.5 border border-[#DDD7CF] text-[#1A1A1A] text-xs tracking-[0.15em] uppercase font-semibold px-8 py-3.5 rounded-none hover:bg-[#EFEBE6] transition-colors">
           <GoogleIcon /> Continue with Google
         </button>
         <p className="text-xs text-[#6E675F] mt-4 text-center">

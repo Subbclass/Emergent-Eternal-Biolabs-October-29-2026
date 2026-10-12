@@ -96,7 +96,7 @@ export const AccessGate = ({ onEnter }) => {
               <button
                 data-testid="access-gate-agree-button"
                 onClick={agree}
-                className="whitespace-nowrap bg-[#1A1A1A] text-[#F7F5F2] font-semibold text-sm tracking-[0.22em] uppercase rounded-full px-10 py-4 hover:bg-[#8C7B6B] hover:-translate-y-0.5 transition-[background-color,transform] duration-200"
+                className="whitespace-nowrap bg-[#1A1A1A] text-[#F7F5F2] font-semibold text-sm tracking-[0.22em] uppercase rounded-none px-10 py-4 hover:bg-[#8C7B6B] hover:-translate-y-0.5 transition-[background-color,transform] duration-200"
               >
                 Sounds Good — Enter
               </button>

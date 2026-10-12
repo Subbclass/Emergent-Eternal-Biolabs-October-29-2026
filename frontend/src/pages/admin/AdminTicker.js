@@ -109,7 +109,7 @@ export const AdminTicker = () => {
       <button
         data-testid="ticker-add-button"
         onClick={addRow}
-        className="mt-4 inline-flex items-center gap-2 text-xs tracking-[0.15em] uppercase font-semibold text-[#8C7B6B] border border-[#8C7B6B] rounded-full px-5 py-2.5 hover:bg-[#8C7B6B] hover:text-white transition-colors"
+        className="mt-4 inline-flex items-center gap-2 text-xs tracking-[0.15em] uppercase font-semibold text-[#8C7B6B] border border-[#8C7B6B] rounded-none px-5 py-2.5 hover:bg-[#8C7B6B] hover:text-white transition-colors"
       >
         <Plus className="w-4 h-4" /> Add Message
       </button>

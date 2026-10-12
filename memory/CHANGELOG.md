@@ -747,3 +747,7 @@ Accepted/low: CORS wildcard (documented same-origin trade-off), payments/status 
 
 ### 2026-06 fork (batch 66) — Mobile trust strip dividers (VERIFIED: screenshot 390 + 1920)
 - `TrustStrip`: `divide-x` was applied at every breakpoint, so on the 2×2 mobile grid the 3rd cell drew a stray left-edge line and only the 1st cell dropped its left padding (row 2 indented). Now `lg:divide-x` only; mobile cells use per-cell borders (`border-r` on the left column, `border-t` on the second row) with symmetric pr-3/pl-3 padding.
+
+### 2026-06 fork (batch 67) — Sharp corners site-wide (VERIFIED: screenshots / and /shop at 390 + 1920)
+- User dislikes pill ends → all 99 pill-shaped `rounded-full` buttons, CTAs, filter chips, tags, badges, inputs, sort triggers and progress bars across storefront + admin are now `rounded-none` (0px). 46 true circles kept round (avatars, icon buttons, radio dots, spinners, count dots, chat FAB, quick-add "+").
+- design_guidelines.json: badge token → rounded-none; new `corner_style` rule so future UI follows it.

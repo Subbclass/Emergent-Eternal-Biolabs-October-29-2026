@@ -87,7 +87,7 @@ export const ProductReviews = ({ productId, onRatingChange }) => {
             <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
               <p className="text-sm font-semibold text-[#1A1A1A]">{myReview ? "Update your review" : "Write a review"}</p>
               {!eligibility.points_awarded && (
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#8A6D2F] bg-[#F6F1E7] border border-[#D4B36A]/50 rounded-full px-3 py-1" data-testid="review-points-incentive">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#8A6D2F] bg-[#F6F1E7] border border-[#D4B36A]/50 rounded-none px-3 py-1" data-testid="review-points-incentive">
                   <Gift className="w-3 h-3" /> Earn {eligibility.points_value} reward points for your review
                 </span>
               )}
@@ -105,7 +105,7 @@ export const ProductReviews = ({ productId, onRatingChange }) => {
               data-testid="submit-review-button"
               onClick={submit}
               disabled={submitting}
-              className="mt-4 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-6 py-3 rounded-full hover:bg-[#75665A] transition-colors disabled:opacity-60"
+              className="mt-4 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-6 py-3 rounded-none hover:bg-[#75665A] transition-colors disabled:opacity-60"
             >
               {submitLabel}
             </button>

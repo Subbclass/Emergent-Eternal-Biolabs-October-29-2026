@@ -84,8 +84,9 @@
       "card_title": "text-base sm:text-lg font-product font-semibold text-[#1A1A1A] leading-snug",
       "subtitle": "text-sm sm:text-base font-body text-[#6E675F] max-w-2xl leading-relaxed",
       "micro_label": "text-xs font-body font-medium uppercase tracking-[0.15em] text-[#8C7B6B]",
-      "badge": "text-[11px] font-body font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-full"
-    }
+      "badge": "text-[11px] font-body font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-none"
+    },
+    "corner_style": "User decision (2026-06): sharp 0px corners on every button, filter chip, tag and badge — never rounded-full pills. Only true circles (avatars, icon buttons, radio dots, spinners, the chat FAB) stay rounded-full."
   },
   "layout_architecture": {
     "homepage_section_order": [
