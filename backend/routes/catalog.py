@@ -7,7 +7,7 @@ from typing import List, Optional
 from fastapi import APIRouter, HTTPException, Request, Response, Depends, UploadFile, File
 
 from core import db, logger, EMAIL_RE
-from storage import put_object, get_object, MIME_TYPES, APP_NAME, MAX_UPLOAD_BYTES
+from storage import put_object, cached_get_object, MIME_TYPES, APP_NAME, MAX_UPLOAD_BYTES
 from deps import get_current_user, get_optional_user, require_admin, require_super_admin, log_admin_action, base_url_from
 from models import (User, Product, ProductCreate, StockAdjust, Review, ReviewCreate, StockAlertCreate, LabResultLinkIn, Testimonial)
 from emails import send_stock_alert_email
@@ -350,17 +350,23 @@ async def upload_file(file: UploadFile = File(...), admin: User = Depends(requir
     return {"path": stored_path, "url_path": f"/api/files/{stored_path}"}
 
 @router.get("/files/{path:path}")
-async def serve_file(path: str, download: int = 0) -> Response:
+async def serve_file(path: str, request: Request, download: int = 0) -> Response:
     record = await db.files.find_one({"storage_path": path, "is_deleted": False}, {"_id": 0})
     if not record:
         raise HTTPException(status_code=404, detail="File not found")
-    data, content_type = b"", "application/octet-stream"
     try:
-        data, content_type = await asyncio.to_thread(get_object, path)
+        data, content_type, etag = await asyncio.to_thread(cached_get_object, path)
     except Exception as e:
-        raise HTTPException(status_code=404, detail="File not found") from e
+        status = getattr(getattr(e, "response", None), "status_code", None)
+        if status == 404:
+            raise HTTPException(status_code=404, detail="File not found") from e
+        logger.warning(f"Object store read failed for {path}: {e}")
+        raise HTTPException(status_code=502, detail="File temporarily unavailable") from e
     media_type = record.get("content_type") or content_type or "application/octet-stream"
-    headers = {"Cache-Control": "public, max-age=86400"}
+    quoted = f'"{etag}"'
+    headers = {"Cache-Control": "public, max-age=86400, stale-while-revalidate=604800", "ETag": quoted}
+    if request.headers.get("If-None-Match") == quoted:
+        return Response(status_code=304, headers=headers)
     if download:
         filename = (record.get("original_filename") or path.split("/")[-1]).replace('"', "")
         headers["Content-Disposition"] = f'attachment; filename="{filename}"'

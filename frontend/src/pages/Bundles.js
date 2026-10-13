@@ -6,20 +6,28 @@ import api from "../lib/api";
 import { useCart } from "../context/CartContext";
 import { Seo } from "../components/Seo";
 
+function BundleHero({ bundle }) {
+  const fallback = bundle.components_detail?.[0]?.image_url || "";
+  const [src, setSrc] = useState(bundle.image_url || fallback);
+  if (!src) return null;
+  // If the hero fails to load, fall back to the first vial image; if that fails too, drop the image area entirely
+  const onError = () => setSrc(src !== fallback ? fallback : "");
+  return (
+    <div className="aspect-[16/9] bg-[#EFEBE6] overflow-hidden relative">
+      <img src={src} alt={bundle.name} loading="lazy" decoding="async" onError={onError} className="w-full h-full object-cover" data-testid={`bundle-image-${bundle.id}`} />
+      {bundle.savings > 0 && (
+        <span className="absolute top-3 right-3 inline-flex items-center gap-1 bg-[#2D6A4F] text-white text-[11px] tracking-[0.12em] uppercase font-bold px-3 py-1.5 rounded-none" data-testid={`bundle-savings-${bundle.id}`}>
+          <Tag className="w-3 h-3" /> Save ${bundle.savings.toFixed(2)}
+        </span>
+      )}
+    </div>
+  );
+}
+
 function BundleCard({ bundle, onAdd }) {
-  const img = bundle.image_url || bundle.components_detail?.[0]?.image_url;
   return (
     <div className="border border-[#DDD7CF] rounded-lg bg-white overflow-hidden flex flex-col" data-testid={`bundle-card-${bundle.id}`}>
-      {img && (
-        <div className="aspect-[16/9] bg-[#EFEBE6] overflow-hidden relative">
-          <img src={img} alt={bundle.name} className="w-full h-full object-cover" />
-          {bundle.savings > 0 && (
-            <span className="absolute top-3 right-3 inline-flex items-center gap-1 bg-[#2D6A4F] text-white text-[11px] tracking-[0.12em] uppercase font-bold px-3 py-1.5 rounded-none" data-testid={`bundle-savings-${bundle.id}`}>
-              <Tag className="w-3 h-3" /> Save ${bundle.savings.toFixed(2)}
-            </span>
-          )}
-        </div>
-      )}
+      <BundleHero bundle={bundle} />
       <div className="p-6 flex flex-col flex-1">
         <h2 className="font-product text-base uppercase tracking-wide text-[#1A1A1A]" data-testid={`bundle-name-${bundle.id}`}>{bundle.name}</h2>
         {bundle.description && <p className="text-sm text-[#6E675F] mt-2 leading-relaxed whitespace-pre-line">{bundle.description}</p>}
@@ -27,7 +35,7 @@ function BundleCard({ bundle, onAdd }) {
         <div className="mt-4 space-y-2" data-testid={`bundle-components-${bundle.id}`}>
           {bundle.components_detail.map((c) => (
             <Link key={c.id} to={`/product/${c.id}`} className="flex items-center gap-3 group">
-              <img src={c.image_url} alt={c.name} className="w-9 h-9 rounded object-cover border border-[#EFEBE6]" />
+              <img src={c.image_url} alt={c.name} loading="lazy" decoding="async" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} className="w-9 h-9 rounded object-cover border border-[#EFEBE6]" />
               <span className="text-sm text-[#1A1A1A] group-hover:text-[#8C7B6B] transition-colors">
                 {c.quantity > 1 ? `${c.quantity} × ` : ""}{c.name} <span className="text-[#6E675F]">{c.dosage}</span>
               </span>
