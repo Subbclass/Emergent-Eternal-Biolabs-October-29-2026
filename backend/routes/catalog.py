@@ -101,11 +101,24 @@ async def recompute_rating(product_id: str) -> None:
     avg = round(sum(r["rating"] for r in reviews) / count, 1) if count else 0.0
     await db.products.update_one({"id": product_id}, {"$set": {"rating_avg": avg, "rating_count": count}})
 
+def _initials(name: str) -> str:
+    """Public display name for reviewers: 'John Smith' → 'J.S.', 'Dan' → 'D.' (full name stays in the DB only)."""
+    parts = [p for p in re.split(r"[\s\-]+", (name or "").strip()) if p and p[0].isalpha()]
+    if not parts:
+        return "Verified Buyer"
+    picks = [parts[0]] if len(parts) == 1 else [parts[0], parts[-1]]
+    return "".join(f"{p[0].upper()}." for p in picks)
+
+
+def _public_review(doc: dict) -> Review:
+    return Review(**{**doc, "user_name": _initials(doc.get("user_name", ""))})
+
+
 @router.get("/products/{product_id}/reviews", response_model=List[Review])
 async def list_reviews(product_id: str) -> list[Review]:
     ids = [p["id"] for p in await _family(product_id)]
     docs = await db.reviews.find({"product_id": {"$in": ids}}, {"_id": 0}).sort("created_at", -1).to_list(500)
-    return [Review(**d) for d in docs]
+    return [_public_review(d) for d in docs]
 
 async def _has_completed_purchase(user_id: str, product_ids: list[str]) -> bool:
     return bool(await db.orders.find_one({
@@ -152,7 +165,7 @@ async def create_review(product_id: str, body: ReviewCreate, user: User = Depend
             "points": REVIEW_POINTS, "awarded_at": datetime.now(timezone.utc).isoformat()})
         await db.users.update_one({"user_id": user.user_id}, {"$inc": {"points": REVIEW_POINTS}})
         points_awarded = REVIEW_POINTS
-    return {**review.model_dump(), "points_awarded": points_awarded}
+    return {**_public_review(review.model_dump()).model_dump(), "points_awarded": points_awarded}
 
 async def _tombstone_import(doc: dict | None) -> None:
     """Remember that an admin removed a curated import so the startup seed never re-adds it."""

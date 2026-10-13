@@ -92,11 +92,23 @@ class TestImportedFeedback:
         r = requests.get(f"{API}/products/{pt['id']}/reviews", timeout=15)
         assert r.status_code == 200
         names = {x["user_name"] for x in r.json()}
-        assert {"Dan", "Ray"} <= names
+        assert {"D.", "R."} <= names, names  # public API shows initials only, never the stored first name
         for x in r.json():
-            if x["user_name"] in ("Dan", "Ray"):
+            if x["user_name"] in ("D.", "R."):
                 assert x["verified_purchase"] is True and x["location"]
                 assert "source" not in x and "import_key" not in x
+
+    def test_reviewer_names_are_initials_only(self, db: pymongo.database.Database) -> None:
+        from routes.catalog import _initials
+        assert _initials("John Smith") == "J.S."
+        assert _initials("Dan") == "D."
+        assert _initials("mary anne o'neil") == "M.O."
+        assert _initials("Jean-Luc Picard") == "J.P."
+        assert _initials("  ") == "Verified Buyer"
+        pid = db.reviews.find_one({"import_key": "pt141-dan"})["product_id"]
+        body = requests.get(f"{API}/products/{pid}/reviews", timeout=15).text
+        assert "Dan" not in body and "Ray" not in body
+        assert db.reviews.find_one({"import_key": "pt141-dan"})["user_name"] == "Dan"  # DB keeps the real name
 
     def test_public_products_endpoint_shows_counts(self) -> None:
         r = requests.get(f"{API}/products", timeout=15)
