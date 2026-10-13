@@ -1,0 +1,25 @@
+{
+  "summary": "Iteration 56 — Bundles page + /api/files resilience fix verified end-to-end. Backend pytest tests/test_iteration56_files_cache.py: 7/7 passed in ~6s (ETag/304, warm-reads concurrency-safe, 37 catalog images burst both passes 200, unknown→404, LRU cache + eviction + invalidation + retry only on transient errors, bundles API shape). FRONTEND /bundles @ 1920x1080 AND 390x844: all 3 cards render (Recovery/Healing/Cognitive) with correct testids. EVERY <img> inside bundle-card-* ends up loaded (complete && naturalWidth=1000) — zero broken images. Cognitive Stack hero gracefully falls back from the intentional dead URL (/api/files/eternal-biolabs/uploads/this-image-does-not-exist.png → 404) to /api/files/eternal-biolabs/products/semax-10mg.png (loaded, nw=1000). Healing Stack hero = bpc-157-10mg.png, Recovery Stack hero = retatrutide-10mg.png. Captured 4xx: 2× /api/auth/me 401 (anon, expected), 1× intentional 404 on this-image-does-not-exist.png — no other image 4xx. Pricing/labels verified: Healing strike-$150.00 → $135.00 CAD Save $15.00; Cognitive $105.00 → $95.00 Save $10.00; Recovery $220.00 → $193.60 Save $26.40. Component rows list product dosage and line price (BPC-157 10mg $70, TB-500 10mg $80, Semax 10mg $50, Selank 10mg $55, Retatrutide 10mg $100, Retatrutide 20mg $120) and clicking one navigates to /product/<id>. ADD BUNDLE: clicked bundle-add-to-cart-ef769c1e (Healing) → toast 'Healing Stack added to cart', nav-cart-count=1; /cart shows HEALING STACK Bundle line @ $135.00 CAD each, subtotal $135.00. With buyer_test_session_token_001 cookie, /checkout order summary shows 'Healing Stack Bundle × 1', checkout-subtotal=$135.00, checkout-total=$155.00 CAD (ships at $20) — did NOT place order (Turnstile armed). Bundle removed via cart-remove-* afterward. UNAVAILABLE STATE: set TB-500 10mg (9c9ae490) stock 25→0 via PUT /api/admin/products/{id}/stock {set_to:0} (admin Bearer) → /bundles Healing card now renders bundle-unavailable-ef769c1e 'Currently unavailable' and the Add Stack button is gone; stock restored to 25. REGRESSION: Home and /shop @ 1920x1080 scrolled to bottom — document.images with !complete||naturalWidth===0 = 0 (zero broken). Mobile 390: documentElement.scrollWidth=390 (no horizontal overflow).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration56_files_cache.py",
+    "/app/test_reports/pytest/iter56_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Pre-existing (NOT iter56): /api/guides/for-product/<id> returns 404 when a product has no guide — the product-detail page swallows it fine but it shows as a console 404. Consider changing to 200 with {guide:null} to silence the dev-console noise; low priority."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "test_credentials": "admin_test_session_token_001 (Bearer) for stock adjust; buyer_test_session_token_001 (session_token cookie) for /checkout order summary verification.",
+  "seed_data_creation": "Temporarily zeroed TB-500 10mg stock for the unavailable-state check and restored it to the pre-test value (25) immediately after. No persistent seed added.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Iter56 fix is holding: server-side LRU + ETag/304 + one retry in backend/storage.py and the Bundles.js hero fallback chain (bundle.image_url → first component image → hide) both work. Preview bundle ids: Recovery 2eecd4b8-4d74-4807-aaf5-aca4906688a4, Healing ef769c1e-2e32-432a-af35-9b119aefafe0, Cognitive 04e6edcf-422c-482c-81f2-e7cfad12244b. Cognitive hero URL is intentionally dead — do not 'fix' it. /checkout requires sign-in; use buyer_test_session_token_001 cookie to inspect the order summary; checkout-subtotal/checkout-total/checkout-summary-item-<pid> are the summary testids. Turnstile is armed on checkout — never submit.",
+  "rca of the issue": "N/A — iter56 fix validated, no new bugs."
+}
