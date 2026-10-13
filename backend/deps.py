@@ -1,4 +1,5 @@
 import os
+import secrets
 import uuid
 from datetime import datetime, timezone
 from typing import Optional
@@ -6,6 +7,15 @@ from fastapi import HTTPException, Request, Depends
 
 from core import db, logger
 from models import User
+
+
+def require_cron_secret(request: Request) -> None:
+    """Platform cron dispatcher auth: `Authorization: Bearer $WEBHOOK_CRON_SECRET`, compared in constant time."""
+    expected = os.environ.get("WEBHOOK_CRON_SECRET", "").strip()
+    header = request.headers.get("Authorization", "")
+    token = header[7:].strip() if header.startswith("Bearer ") else ""
+    if not expected or not token or not secrets.compare_digest(token, expected):
+        raise HTTPException(status_code=401, detail="Unauthorized")
 
 
 def _request_host(request: Request) -> str:

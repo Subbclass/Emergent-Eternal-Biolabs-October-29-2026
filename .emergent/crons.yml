@@ -1,0 +1,9 @@
+crons:
+  - name: review-requests
+    description: "Emails customers a review invite (+20 points) 10 days after their order is marked delivered"
+    cron: "0 10 * * *"
+    timezone: "America/Toronto"
+    endpoint: "{{BASE_URL}}/api/cron/review-requests"
+    method: POST
+    # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
+    enabled: true

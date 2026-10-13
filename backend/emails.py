@@ -318,7 +318,7 @@ def _review_items_table(order: dict, base_url: str) -> str:
     return f"<table role='presentation' width='100%' cellpadding='0' cellspacing='0' style='margin:16px 0;'>{rows}</table>" if rows else ""
 
 
-def send_review_reminder_email(order: dict, base_url: str = "") -> None:
+def send_review_reminder_email(order: dict, base_url: str = "", delay_days: int = 10) -> None:
     """Post-delivery review invitation. No-op when RESEND_API_KEY is not configured."""
     api_key = os.environ.get("RESEND_API_KEY", "").strip()
     if not api_key:
@@ -332,7 +332,7 @@ def send_review_reminder_email(order: dict, base_url: str = "") -> None:
     num = order.get("order_number", "")
     subject = f"How's your research going? Review your order {num}"
     inner = (
-        "<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'>It's been about a week since your order was delivered — "
+        f"<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'>It's been about {delay_days} days since your order was delivered — "
         "we'd love to hear how it's working out. A quick rating helps other researchers choose with confidence.</p>"
         "<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;background:#F6F1E7;border:1px solid #D4B36A;"
         "border-radius:8px;padding:10px 14px;'><strong>Bonus:</strong> every product you review earns "

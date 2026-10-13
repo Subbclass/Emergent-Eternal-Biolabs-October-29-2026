@@ -1,5 +1,6 @@
 import os
 import re
+import json
 import uuid
 import base64
 import asyncio
@@ -7,13 +8,14 @@ import time as _time
 from collections import defaultdict, deque
 from datetime import datetime, timezone, timedelta
 from typing import List, Optional
-from fastapi import APIRouter, HTTPException, Request, Depends, UploadFile, File
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Depends, UploadFile, File
 import httpx
 import stripe
+from pymongo.errors import DuplicateKeyError
 
 from core import db, logger
 from storage import MAX_UPLOAD_BYTES
-from deps import get_current_user, require_admin, require_super_admin, log_admin_action, base_url_from, rewards_config, public_base_url, notification_recipients, client_ip
+from deps import get_current_user, require_admin, require_super_admin, log_admin_action, base_url_from, rewards_config, public_base_url, notification_recipients, client_ip, require_cron_secret
 from models import (User, Order, OrderCreate, OrderItem, OrderItemIn, ShippingAddress,
                     StatusUpdate, TrackingUpdate, BulkDeleteOrders, PaymentCheckoutIn,
                     CartSyncIn, OrderNoteIn, CouponApplied)
@@ -906,12 +908,12 @@ async def delete_order_note(order_id: str, note_id: str, admin: User = Depends(r
     return {"deleted": True}
 
 
-# ---------- Review reminders ----------
-REVIEW_REMINDER_DELAY_DAYS = 7
+# ---------- Review requests (platform cron: .emergent/crons.yml → POST /api/cron/review-requests) ----------
+REVIEW_REMINDER_DELAY_DAYS = 10
 
 
 async def _review_reminder_pass(base_url: str) -> int:
-    """Send one-time review invites for orders completed (delivered) 7+ days ago."""
+    """Send one-time review invites for orders completed (delivered) 10+ days ago."""
     cutoff = (datetime.now(timezone.utc) - timedelta(days=REVIEW_REMINDER_DELAY_DAYS)).isoformat()
     docs = await db.orders.find(
         {"status": "completed", "completed_at": {"$lte": cutoff}, "review_reminder_sent_at": None},
@@ -922,18 +924,35 @@ async def _review_reminder_pass(base_url: str) -> int:
             {"id": doc["id"], "review_reminder_sent_at": None},
             {"$set": {"review_reminder_sent_at": datetime.now(timezone.utc).isoformat()}})
         if res.modified_count:
-            send_review_reminder_email(doc, base_url)
+            send_review_reminder_email(doc, base_url, REVIEW_REMINDER_DELAY_DAYS)
             sent += 1
+    if sent:
+        logger.info(f"Sent {sent} review request(s)")
     return sent
 
 
-async def review_reminder_loop() -> None:
-    base_url = public_base_url()
-    while True:
+async def _cron_run_id(request: Request) -> str:
+    raw = await request.body()
+    body: dict = {}
+    if raw.strip():
         try:
-            n = await _review_reminder_pass(base_url)
-            if n:
-                logger.info(f"Sent {n} review reminder(s)")
-        except Exception as e:
-            logger.error(f"Review reminder loop error: {e}")
-        await asyncio.sleep(3600)
+            body = json.loads(raw)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail="Invalid JSON body") from e
+        if not isinstance(body, dict):
+            raise HTTPException(status_code=400, detail="Invalid webhook envelope")
+    return request.headers.get("X-Webhook-Id") or str(body.get("run_id") or "")
+
+
+@router.post("/cron/review-requests", status_code=202)
+async def cron_review_requests(request: Request, background: BackgroundTasks) -> dict:
+    # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
+    require_cron_secret(request)
+    run_id = await _cron_run_id(request)
+    if run_id:
+        try:
+            await db.cron_runs.insert_one({"run_id": run_id, "schedule": "review-requests", "ts": datetime.now(timezone.utc)})
+        except DuplicateKeyError:
+            return {"status": "duplicate", "run_id": run_id}
+    background.add_task(_review_reminder_pass, public_base_url())
+    return {"status": "accepted", "run_id": run_id}

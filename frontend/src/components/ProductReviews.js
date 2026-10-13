@@ -4,6 +4,7 @@ import { CheckCircle2, Trash2, Gift } from "lucide-react";
 import api from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { StarRating, StarInput } from "./StarRating";
+import { ProductTestimonials } from "./ProductTestimonials";
 import { Textarea } from "./ui/textarea";
 import { Button } from "./ui/button";
 import {
@@ -131,7 +132,10 @@ export const ProductReviews = ({ productId, onRatingChange }) => {
       )}
 
       {reviews.length === 0 ? (
-        <p className="text-sm text-[#6E675F]" data-testid="no-reviews-message">No reviews yet — be the first to review this product.</p>
+        <>
+          <p className="text-sm text-[#6E675F]" data-testid="no-reviews-message">No reviews yet — be the first to review this product.</p>
+          <ProductTestimonials productId={productId} />
+        </>
       ) : (
         <div className="space-y-5" data-testid="reviews-list">
           {reviews.map((r) => (

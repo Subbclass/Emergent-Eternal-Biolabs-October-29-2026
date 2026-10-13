@@ -10,7 +10,7 @@ from seed import seed_initial_data
 from routes.auth import router as auth_router
 from routes.catalog import router as catalog_router
 from routes.store import router as store_router
-from routes.orders import router as orders_router, review_reminder_loop, REJECTION_LOG_TTL_DAYS
+from routes.orders import router as orders_router, REJECTION_LOG_TTL_DAYS
 from routes.users import router as users_router
 from routes.support import router as support_router
 from routes.bulletin import router as bulletin_router, bulletin_autogen_loop
@@ -48,9 +48,10 @@ async def startup() -> None:
         await db.guides.create_index("slug", unique=True)
         await db.affiliate_payouts.create_index([("coupon_id", 1), ("seq", 1)], unique=True,
                                                 partialFilterExpression={"seq": {"$exists": True}})
+        await db.cron_runs.create_index("run_id", unique=True)
+        await db.cron_runs.create_index("ts", expireAfterSeconds=7 * 86400)
     except Exception as e:
         logger.error(f"Index creation failed: {e}")
-    _background_tasks.add(asyncio.create_task(review_reminder_loop()))
     _background_tasks.add(asyncio.create_task(bulletin_autogen_loop()))
     await seed_initial_data()
 
