@@ -369,6 +369,7 @@ async def serve_file(path: str, request: Request, download: int = 0) -> Response
     if request.headers.get("If-None-Match") == quoted:
         return Response(status_code=304, headers=headers)
     if download:
-        filename = (record.get("original_filename") or path.split("/")[-1]).replace('"', "")
+        raw = record.get("original_filename") or path.split("/")[-1]
+        filename = re.sub(r"[^A-Za-z0-9._ -]", "_", raw)[:120] or "download"
         headers["Content-Disposition"] = f'attachment; filename="{filename}"'
     return Response(content=data, media_type=media_type, headers=headers)

@@ -50,6 +50,8 @@ async def startup() -> None:
                                                 partialFilterExpression={"seq": {"$exists": True}})
         await db.cron_runs.create_index("run_id", unique=True)
         await db.cron_runs.create_index("ts", expireAfterSeconds=7 * 86400)
+        await db.coupon_user_claims.create_index([("coupon_id", 1), ("user_id", 1)], unique=True)
+        await db.coupon_user_claims.create_index("order_id")
     except Exception as e:
         logger.error(f"Index creation failed: {e}")
     _background_tasks.add(asyncio.create_task(bulletin_autogen_loop()))

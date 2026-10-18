@@ -400,12 +400,47 @@ def _build_order(body: OrderCreate, user: User, p: dict, shipping_address: Shipp
     )
 
 
-async def _persist_order(order: Order, p: dict, user: User) -> None:
-    for a in p["coupons"]:
-        await claim_coupon_use(a["coupon"])
-    await db.orders.insert_one(order.model_dump())
+async def _reserve_points(user_id: str, points_used: int) -> None:
+    """Atomic, balance-guarded deduction — two simultaneous checkouts can never spend the same points twice."""
+    if not points_used:
+        return
+    res = await db.users.update_one({"user_id": user_id, "points": {"$gte": points_used}},
+                                    {"$inc": {"points": -points_used}})
+    if res.matched_count == 0:
+        raise HTTPException(status_code=400, detail="Not enough reward points — please refresh and try again.")
+
+
+async def _reserve_once_per_user(coupon: dict, user_id: str, order_id: str) -> None:
+    """Unique (coupon_id, user_id) claim so a once-per-customer coupon can't be raced onto two orders."""
+    if not coupon.get("once_per_user"):
+        return
+    try:
+        await db.coupon_user_claims.insert_one({"coupon_id": coupon["id"], "code": coupon["code"], "user_id": user_id,
+                                                "order_id": order_id, "created_at": datetime.now(timezone.utc).isoformat()})
+    except DuplicateKeyError as e:
+        raise HTTPException(status_code=400, detail="You have already used this coupon") from e
+
+
+async def _rollback_reservations(order: Order, p: dict, user: User, claimed: list[dict]) -> None:
     if p["points_used"]:
-        await db.users.update_one({"user_id": user.user_id}, {"$inc": {"points": -p["points_used"]}})
+        await db.users.update_one({"user_id": user.user_id}, {"$inc": {"points": p["points_used"]}})
+    for c in claimed:
+        await release_coupon_use(c["code"])
+    await db.coupon_user_claims.delete_many({"order_id": order.id})
+
+
+async def _persist_order(order: Order, p: dict, user: User) -> None:
+    await _reserve_points(user.user_id, p["points_used"])
+    claimed: list[dict] = []
+    try:
+        for a in p["coupons"]:
+            await _reserve_once_per_user(a["coupon"], user.user_id, order.id)
+            await claim_coupon_use(a["coupon"])
+            claimed.append(a["coupon"])
+        await db.orders.insert_one(order.model_dump())
+    except Exception:
+        await _rollback_reservations(order, p, user, claimed)
+        raise
     _last_order_at[user.user_id] = _time.time()
 
 
@@ -580,6 +615,20 @@ async def _apply_cancellation(existing: dict, update: dict, prev: str) -> None:
                                   {"$inc": {"points": int(existing["rewards_points_used"])}})
     for code in _applied_coupon_codes(existing):
         await release_coupon_use(code)
+    await db.coupon_user_claims.delete_many({"order_id": existing["id"]})  # once-per-customer coupon usable again
+
+
+async def _reclaim_once_per_user(existing: dict) -> None:
+    """Reinstating a cancelled order re-takes its once-per-customer coupon claims (ignore if already held)."""
+    for code in _applied_coupon_codes(existing):
+        coupon = await db.coupons.find_one({"code": code, "once_per_user": True}, {"_id": 0, "id": 1})
+        if not coupon:
+            continue
+        try:
+            await db.coupon_user_claims.insert_one({"coupon_id": coupon["id"], "code": code, "user_id": existing["user_id"],
+                                                    "order_id": existing["id"], "created_at": datetime.now(timezone.utc).isoformat()})
+        except DuplicateKeyError:
+            pass
 
 
 VALID_ORDER_STATUSES = ("pending", "awaiting_payment", "verified", "shipped", "completed", "cancelled")
@@ -602,6 +651,7 @@ async def _apply_status_transition(existing: dict, update: dict, new_status: str
     if prev == "cancelled" and new_status != "cancelled":
         for code in _applied_coupon_codes(existing):
             await reclaim_coupon_use(code)
+        await _reclaim_once_per_user(existing)
     if new_status in PAID_STATUSES and prev not in PAID_STATUSES:
         await _apply_verification(existing, update)
     elif new_status in ("pending", "awaiting_payment") and prev in PAID_STATUSES:

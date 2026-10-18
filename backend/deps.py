@@ -136,6 +136,10 @@ async def log_admin_action(admin: User, action: str, target: str = "", details: 
 
 
 def base_url_from(request: Request) -> str:
+    """Links in emails: prefer the configured canonical URL; only fall back to the request host when none is set."""
+    canonical = public_base_url()
+    if canonical:
+        return canonical
     host = request.headers.get("x-forwarded-host") or request.headers.get("host", "")
     return f"https://{host}" if host else ""
 
