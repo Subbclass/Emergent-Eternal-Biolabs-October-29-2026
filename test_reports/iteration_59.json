@@ -1,0 +1,22 @@
+{
+  "summary": "Iteration 59 security-fix regression. Ran test_iteration59_security_fixes.py + test_iteration53_code_review_fixes.py with Turnstile blanked → 22 passed in 9.34s (test_iteration59: 9/9 incl. 3 race tests; test_iteration53: 13/13). All targeted SEC-001 behaviours verified: atomic point reservation (no double-spend), once-per-user coupon unique claim index + rollback on cancel/reinstate, points rollback when coupon claim fails, unique index on coupon_user_claims (coupon_id,user_id), register/set-password throttles (5→429), other-session revocation on password change, canonical SITE_BASE_URL via base_url_from ignoring Host, sanitised download filename. Turnstile key was restored and verified. Frontend regression on preview: /my-orders Add-a-password flow passes end-to-end (toast 'Password added — you can now sign in with email + password', card flips to 'Password sign-in enabled' + CHANGE PASSWORD); /shop renders 29 product links; /bundles renders 3 bundle cards (Cognitive, Healing, Recovery) with intact imagery; /checkout returns 200 and stays on URL. Buyer password cleanup performed (users.password_hash unset, login_attempts setpw:test-buyer-001 deleted — 0 docs).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_iteration59_security_fixes.py",
+    "/app/backend/tests/test_iteration53_code_review_fixes.py",
+    "/app/test_reports/pytest/iter59.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "test_iteration59_security_fixes.py + test_iteration53_code_review_fixes.py total 22 tests (not 21). Problem statement said 'expected 9 + 12 = 21'. test_iteration53 collects 13 tests (not 12). Count mismatch only — all green."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (22/22)", "frontend": "100%"},
+  "test_credentials": "Shared seeded test accounts (/app/memory/test_credentials.md). Ad-hoc test users created and torn down inside each test.",
+  "seed_data_creation": "Each race/throttle test creates its own ephemeral user+session (prefix test_sec_*) and tears it down. Buyer test-buyer-001 password_hash was set during the frontend add-password flow and then unset in cleanup.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "To re-run the order-race cases: cp /app/backend/.env /app/memory/.env.turnstile.bak && sed -i 's/^TURNSTILE_SECRET_KEY=.*/TURNSTILE_SECRET_KEY=/' /app/backend/.env && sudo supervisorctl restart backend && sleep 6; run pytest; cp /app/memory/.env.turnstile.bak /app/backend/.env && rm /app/memory/.env.turnstile.bak && sudo supervisorctl restart backend; verify grep -c '^TURNSTILE_SECRET_KEY=.\\+' /app/backend/.env prints 1. With Turnstile armed, TestCheckoutRaces::* skip (3 skipped) and remainder passes. coupon_user_claims unique index must exist (coupon_id,user_id). _apply_cancellation deletes claims by order_id, reinstate re-adds them. Buyer add-password flow uses two-field confirm modal with 'SAVE PASSWORD' button and shows a toast on success.",
+  "rca of the issue": "n/a — no bugs found."
+}
