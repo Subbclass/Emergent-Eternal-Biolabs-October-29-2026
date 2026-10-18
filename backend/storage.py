@@ -51,7 +51,7 @@ def put_object(path: str, data: bytes, content_type: str) -> dict:
 
 def _retryable(e: Exception) -> bool:
     status = getattr(getattr(e, "response", None), "status_code", None)
-    return status is None or status >= 500
+    return not isinstance(status, int) or status >= 500
 
 
 def get_object(path: str) -> tuple[bytes, str]:

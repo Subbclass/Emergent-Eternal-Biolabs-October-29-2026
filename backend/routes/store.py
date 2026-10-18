@@ -19,6 +19,37 @@ GOAL_SLUGS = ("weight-management", "repair-recovery", "performance-growth", "ant
               "focus-sleep-energy", "libido-vitality", "research-supplies")
 
 
+STATIC_SITEMAP_PATHS = (("/shop", "daily", "0.9"), ("/bundles", "weekly", "0.7"), ("/research", "weekly", "0.6"),
+                        ("/lab-results", "monthly", "0.6"), ("/calculator", "monthly", "0.5"),
+                        ("/api/g/about", "weekly", "0.8"), ("/api/g/lab-results", "weekly", "0.6"))
+
+
+def _url(base: str, path: str, freq: str, prio: str, lastmod: str = "") -> str:
+    mod = f"<lastmod>{lastmod[:10]}</lastmod>" if lastmod else ""
+    return f"<url><loc>{base}{path}</loc>{mod}<changefreq>{freq}</changefreq><priority>{prio}</priority></url>"
+
+
+def _sitemap_static(base: str) -> list[str]:
+    urls = [_url(base, "/", "daily", "1.0")]
+    urls += [_url(base, path, freq, prio) for path, freq, prio in STATIC_SITEMAP_PATHS]
+    urls += [_url(base, f"/shop/{slug}", "weekly", "0.8") for slug in GOAL_SLUGS]
+    urls += [_url(base, "/api/g/bulletin", "weekly", "0.6"), _url(base, "/api/g/store-faq", "monthly", "0.4")]
+    return urls
+
+
+def _sitemap_catalog(base: str, products: list[dict]) -> list[str]:
+    # SPA product pages plus their plain-HTML twins (readable by crawlers that do not execute JavaScript)
+    urls = [_url(base, f"/product/{p['id']}", "weekly", "0.8") for p in products]
+    urls += [_url(base, f"/api/g/product/{p['id']}", "weekly", "0.7") for p in products]
+    return urls
+
+
+def _sitemap_content(base: str, guides: list[dict], studies: list[dict]) -> list[str]:
+    urls = [_url(base, f"/api/g/{g['slug']}", "monthly", "0.7", g.get("updated_at") or "") for g in guides]
+    urls += [_url(base, f"/api/g/study/{s['id']}", "monthly", "0.5", s.get("published_at") or "") for s in studies]
+    return urls
+
+
 @router.get("/sitemap.xml")
 async def sitemap(request: Request) -> Response:
     host = request.headers.get("x-forwarded-host") or request.headers.get("host", "")
@@ -26,21 +57,7 @@ async def sitemap(request: Request) -> Response:
     products = await db.products.find({}, {"_id": 0, "id": 1}).to_list(500)
     guides = await db.guides.find({"status": "published"}, {"_id": 0, "slug": 1, "updated_at": 1}).to_list(300)
     studies = await db.bulletin_posts.find({"status": "published"}, {"_id": 0, "id": 1, "published_at": 1}).to_list(300)
-    urls = [f"<url><loc>{base}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>"]
-    for path, freq, prio in (("/shop", "daily", "0.9"), ("/bundles", "weekly", "0.7"), ("/research", "weekly", "0.6"),
-                             ("/lab-results", "monthly", "0.6"), ("/calculator", "monthly", "0.5"),
-                             ("/api/g/about", "weekly", "0.8"), ("/api/g/lab-results", "weekly", "0.6")):
-        urls.append(f"<url><loc>{base}{path}</loc><changefreq>{freq}</changefreq><priority>{prio}</priority></url>")
-    urls += [f"<url><loc>{base}/shop/{slug}</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>" for slug in GOAL_SLUGS]
-    urls += [f"<url><loc>{base}/product/{p['id']}</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>" for p in products]
-    # Plain-HTML twins (readable by crawlers that do not execute JavaScript)
-    urls += [f"<url><loc>{base}/api/g/product/{p['id']}</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>" for p in products]
-    urls += [f"<url><loc>{base}/api/g/{g['slug']}</loc><lastmod>{(g.get('updated_at') or '')[:10]}</lastmod>"
-             f"<changefreq>monthly</changefreq><priority>0.7</priority></url>" for g in guides]
-    urls += [f"<url><loc>{base}/api/g/study/{s['id']}</loc><lastmod>{(s.get('published_at') or '')[:10]}</lastmod>"
-             f"<changefreq>monthly</changefreq><priority>0.5</priority></url>" for s in studies]
-    urls += [f"<url><loc>{base}/api/g/bulletin</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>",
-             f"<url><loc>{base}/api/g/store-faq</loc><changefreq>monthly</changefreq><priority>0.4</priority></url>"]
+    urls = _sitemap_static(base) + _sitemap_catalog(base, products) + _sitemap_content(base, guides, studies)
     xml = ('<?xml version="1.0" encoding="UTF-8"?>'
            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(urls) + "</urlset>")
     return Response(content=xml, media_type="application/xml",

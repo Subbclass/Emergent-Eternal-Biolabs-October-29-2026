@@ -63,7 +63,8 @@ class TestSetPassword:
     def test_me_reports_has_password_false_for_google_account(self, google_user: tuple[str, str, str]) -> None:
         _, _, token = google_user
         me = requests.get(f"{API}/auth/me", headers={"Authorization": f"Bearer {token}"}, timeout=15)
-        assert me.status_code == 200 and me.json()["has_password"] is False
+        assert me.status_code == 200
+        assert not me.json()["has_password"]
 
     def test_short_password_rejected(self, google_user: tuple[str, str, str]) -> None:
         _, _, token = google_user
@@ -71,20 +72,27 @@ class TestSetPassword:
                           headers={"Authorization": f"Bearer {token}"}, timeout=15)
         assert r.status_code == 400 and "8" in r.json()["detail"]
 
-    def test_google_user_adds_then_changes_password(self, db: pymongo.database.Database,
-                                                    google_user: tuple[str, str, str]) -> None:
+    def test_google_user_adds_password_and_can_log_in_with_it(self, db: pymongo.database.Database,
+                                                             google_user: tuple[str, str, str]) -> None:
         uid, email, token = google_user
         h = {"Authorization": f"Bearer {token}"}
         r = requests.post(f"{API}/auth/set-password", json={"password": "FirstPass123!"}, headers=h, timeout=15)
-        assert r.status_code == 200 and r.json()["has_password"] is True
+        assert r.status_code == 200
+        assert r.json()["has_password"]
         assert db.users.find_one({"user_id": uid})["password_hash"].startswith("$2b$")
-        assert requests.get(f"{API}/auth/me", headers=h, timeout=15).json()["has_password"] is True
+        assert requests.get(f"{API}/auth/me", headers=h, timeout=15).json()["has_password"]
         login = requests.post(f"{API}/auth/login", json={"email": email, "password": "FirstPass123!"}, timeout=15)
-        assert login.status_code == 200 and login.json()["user_id"] == uid
-        # Changing now requires the current password
+        assert login.status_code == 200
+        assert login.json()["user_id"] == uid
+
+    def test_changing_password_requires_the_current_one(self, google_user: tuple[str, str, str]) -> None:
+        _, email, token = google_user
+        h = {"Authorization": f"Bearer {token}"}
+        assert requests.post(f"{API}/auth/set-password", json={"password": "FirstPass123!"}, headers=h, timeout=15).status_code == 200
         bad = requests.post(f"{API}/auth/set-password",
                             json={"password": "SecondPass123!", "current_password": "nope"}, headers=h, timeout=15)
-        assert bad.status_code == 400 and "current password" in bad.json()["detail"].lower()
+        assert bad.status_code == 400
+        assert "current password" in bad.json()["detail"].lower()
         missing = requests.post(f"{API}/auth/set-password", json={"password": "SecondPass123!"}, headers=h, timeout=15)
         assert missing.status_code == 400
         ok = requests.post(f"{API}/auth/set-password",
@@ -98,8 +106,8 @@ class TestSetPassword:
         r = s.post(f"{API}/auth/login", json={"email": "password.tester@example.com", "password": "TestPass123!"}, timeout=15)
         if r.status_code != 200:
             pytest.skip("password.tester account not seeded")
-        assert r.json()["has_password"] is True
-        assert s.get(f"{API}/auth/me", timeout=15).json()["has_password"] is True
+        assert r.json()["has_password"]
+        assert s.get(f"{API}/auth/me", timeout=15).json()["has_password"]
 
 
 # ---------------------------------------------------------------- coupon slot rollback
@@ -183,7 +191,7 @@ class TestCouponSlotRollback:
         r = requests.delete(f"{API}/admin/orders/{oid}", headers=SUPER_H, timeout=15)
         assert r.status_code == 200, r.text
         assert _uses(db, code) == 0
-        assert db.orders.find_one({"id": oid}) is None
+        assert not db.orders.find_one({"id": oid})
 
     def test_delete_of_already_cancelled_order_does_not_double_release(self, db: pymongo.database.Database, limited_coupon: dict) -> None:
         code = limited_coupon["code"]

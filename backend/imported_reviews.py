@@ -66,10 +66,8 @@ def _stamp(days_ago: int) -> str:
     return (datetime.now(timezone.utc) - timedelta(days=days_ago, hours=days_ago % 11)).isoformat()
 
 
-async def seed_imported_reviews() -> None:
-    from routes.catalog import recompute_rating
-
-    skip = {t["key"] for t in await db.import_tombstones.find({}, {"_id": 0, "key": 1}).to_list(500)}
+async def _seed_product_reviews(skip: set[str]) -> set[str]:
+    """Insert missing curated reviews; returns the product ids whose ratings need recomputing."""
     touched: set[str] = set()
     for r in PRODUCT_REVIEWS:
         if r["key"] in skip or await db.reviews.find_one({"import_key": r["key"]}, {"_id": 1}):
@@ -84,12 +82,19 @@ async def seed_imported_reviews() -> None:
             "verified_purchase": True, "created_at": _stamp(r["days_ago"]),
             "import_key": r["key"], "source": "imported"})
         touched.add(product["id"])
-    for pid in touched:
-        await recompute_rating(pid)
-    # Heal any drift (e.g. counts left behind by reviews removed directly in the DB)
+    return touched
+
+
+async def _heal_rating_drift() -> set[str]:
+    """Products still carrying a rating_count although every review is gone (e.g. removed directly in the DB)."""
+    stale: set[str] = set()
     async for p in db.products.find({"rating_count": {"$gt": 0}}, {"_id": 0, "id": 1}):
         if not await db.reviews.find_one({"product_id": p["id"]}, {"_id": 1}):
-            await recompute_rating(p["id"])
+            stale.add(p["id"])
+    return stale
+
+
+async def _seed_testimonials(skip: set[str]) -> None:
     for t in TESTIMONIALS:
         if t["key"] in skip or await db.testimonials.find_one({"import_key": t["key"]}, {"_id": 1}):
             continue
@@ -97,3 +102,12 @@ async def seed_imported_reviews() -> None:
             "id": str(uuid.uuid4()), "name": t["name"], "location": t["location"], "rating": 5,
             "quote": t["quote"], "created_at": _stamp(t["days_ago"]),
             "import_key": t["key"], "source": "imported"})
+
+
+async def seed_imported_reviews() -> None:
+    from routes.catalog import recompute_rating
+
+    skip = {t["key"] for t in await db.import_tombstones.find({}, {"_id": 0, "key": 1}).to_list(500)}
+    for pid in await _seed_product_reviews(skip) | await _heal_rating_drift():
+        await recompute_rating(pid)
+    await _seed_testimonials(skip)

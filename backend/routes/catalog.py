@@ -354,6 +354,7 @@ async def serve_file(path: str, request: Request, download: int = 0) -> Response
     record = await db.files.find_one({"storage_path": path, "is_deleted": False}, {"_id": 0})
     if not record:
         raise HTTPException(status_code=404, detail="File not found")
+    data, content_type, etag = b"", "application/octet-stream", ""
     try:
         data, content_type, etag = await asyncio.to_thread(cached_get_object, path)
     except Exception as e:

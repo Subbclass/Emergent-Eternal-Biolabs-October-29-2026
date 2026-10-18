@@ -82,21 +82,28 @@ class TestImportedFeedback:
 
     def test_imported_review_shape(self, db: pymongo.database.Database) -> None:
         for doc in db.reviews.find({"source": "imported"}):
-            assert doc["rating"] == 5 and doc["verified_purchase"] is True
-            assert doc["user_id"].startswith("user_") and doc["location"] and doc["comment"]
+            assert doc["rating"] == 5
+            assert doc["verified_purchase"]
+            assert doc["user_id"].startswith("user_")
+            assert doc["location"] and doc["comment"]
             assert doc["created_at"] < "2099" and len(doc["created_at"]) > 19
 
-    def test_pt141_has_two_reviews_and_rating_recomputed(self, db: pymongo.database.Database) -> None:
+    def test_pt141_rating_recomputed_from_two_reviews(self, db: pymongo.database.Database) -> None:
         pt = db.products.find_one({"name": "PT-141 (Bremelanotide)", "dosage": "10mg"})
-        assert pt["rating_count"] >= 2 and pt["rating_avg"] == 5.0
+        assert pt["rating_count"] >= 2
+        assert pt["rating_avg"] == 5.0
+
+    def test_pt141_public_reviews_show_initials_verified_and_no_source(self, db: pymongo.database.Database) -> None:
+        pt = db.products.find_one({"name": "PT-141 (Bremelanotide)", "dosage": "10mg"})
         r = requests.get(f"{API}/products/{pt['id']}/reviews", timeout=15)
         assert r.status_code == 200
-        names = {x["user_name"] for x in r.json()}
-        assert {"D.", "R."} <= names, names  # public API shows initials only, never the stored first name
-        for x in r.json():
-            if x["user_name"] in ("D.", "R."):
-                assert x["verified_purchase"] is True and x["location"]
-                assert "source" not in x and "import_key" not in x
+        imported = [x for x in r.json() if x["user_name"] in ("D.", "R.")]
+        assert {x["user_name"] for x in imported} == {"D.", "R."}  # initials only, never the stored first name
+        for x in imported:
+            assert x["verified_purchase"]
+            assert x["location"]
+            assert "source" not in x
+            assert "import_key" not in x
 
     def test_reviewer_names_are_initials_only(self, db: pymongo.database.Database) -> None:
         from routes.catalog import _initials
@@ -126,16 +133,23 @@ class TestImportedFeedback:
         assert not re.search(r"red ?fox|import|\"source\"", body, re.IGNORECASE)
 
     # ---- testimonials ----
-    def test_public_list(self) -> None:
+    def test_public_list_shape(self) -> None:
         r = requests.get(f"{API}/testimonials", timeout=15)
         assert r.status_code == 200
         items = r.json()
         assert len(items) >= 19
         for t in items:
             assert set(t) == {"id", "name", "location", "rating", "quote", "created_at"}
-            assert t["rating"] == 5 and t["quote"] and t["name"]
-            assert not LEAKS.search(t["quote"]) and not LEAKS.search(t["name"])
-        dates = [t["created_at"] for t in items]
+            assert t["rating"] == 5
+            assert t["quote"] and t["name"]
+
+    def test_public_list_has_no_brand_or_handle_leaks(self) -> None:
+        for t in requests.get(f"{API}/testimonials", timeout=15).json():
+            assert not LEAKS.search(t["quote"]), t["quote"]
+            assert not LEAKS.search(t["name"]), t["name"]
+
+    def test_public_list_is_newest_first_and_dates_are_spread(self) -> None:
+        dates = [t["created_at"] for t in requests.get(f"{API}/testimonials", timeout=15).json()]
         assert dates == sorted(dates, reverse=True)
         assert len({d[:10] for d in dates}) >= 15, "dates should be spread out, not clustered"
 
@@ -149,7 +163,7 @@ class TestImportedFeedback:
         doc = db.testimonials.find_one({"import_key": "jayden-h"})
         r = requests.delete(f"{API}/admin/testimonials/{doc['id']}", headers=SUPER_H, timeout=15)
         assert r.status_code == 200 and r.json() == {"deleted": 1}
-        assert db.testimonials.find_one({"import_key": "jayden-h"}) is None
+        assert not db.testimonials.find_one({"import_key": "jayden-h"})
         assert requests.delete(f"{API}/admin/testimonials/{doc['id']}", headers=SUPER_H, timeout=15).status_code == 404
         assert db.import_tombstones.find_one({"key": "jayden-h"})
         try:
