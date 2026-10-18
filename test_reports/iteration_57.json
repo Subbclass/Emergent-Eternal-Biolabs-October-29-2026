@@ -1,0 +1,35 @@
+{
+  "summary": "Verified live production (eternalbiolabs.ca) read-only health and preview axios retry hardening per iteration 57 request. Production is healthy: /api/products stable (10/10 x 200, len=45), /api/bundles 200, /api/testimonials 200 len=19, no 'Failed to load products' toast at 390x844 or 1920x800, Shop grid shows 33 cards (>20 ✓), Bundles has 0 broken images, product detail renders with image and price, testimonial-strip renders. Preview retry logic (frontend/src/lib/api.js) works: GET /products retried up to 2x on 503 (scenario 1 silently recovers, no toast, 29 cards render); scenario 2 (all 503) shows the error toast and page remains functional; POST /api/auth/login is NOT retried (exactly 1 request).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET https://eternalbiolabs.ca/api/settings/public", "issue": "Returns 404 (body {\"detail\":\"Not Found\"}). Spec expected 200. Note: /api/settings returns 200. Verify whether 'public' sub-path is intentional or route is missing on prod."},
+      {"endpoint": "GET https://eternalbiolabs.ca/api/files/eternal-biolabs/products/aod-5mg.png", "issue": "No ETag header on the response at the CDN edge (cf-cache-status: HIT). Backend code sets ETag (routes/catalog.py line 367), but Cloudflare appears to strip it on cached responses, so If-None-Match 304 behavior cannot be verified via the public URL. If-Modified-Since works and returns 304. Consider configuring Cloudflare to pass ETag or using cache rule that preserves it."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "Preview /shop when ALL /api/products return 503", "issue": "The 'Failed to load products' toast fires MORE THAN ONCE (observed twice in DOM concurrently). Spec expected exactly one. Root cause: more than one component on the shop view independently calls api.get('/products') and each attaches its own .catch(() => toast.error(...)). Page still renders empty state without crashing. Minor UX polish.", "affected_selectors": ["sonner toast"]}
+    ],
+    "design_issues": []
+  },
+  "test_report_links": [],
+  "action_items": [
+    "Investigate why https://eternalbiolabs.ca/api/settings/public returns 404 on production (route may be unmounted or path differs — /api/settings itself returns 200).",
+    "Preserve ETag header through Cloudflare for /api/files/* so If-None-Match 304 flow works end-to-end (currently only Last-Modified / If-Modified-Since works at the edge).",
+    "De-duplicate 'Failed to load products' toasts — guard with a module-level 'already shown' flag or centralize the toast in the axios interceptor on terminal GET failure, so multiple concurrent /products requests don't stack toasts."
+  ],
+  "critical_code_review_comments": [
+    "frontend/src/lib/api.js retry interceptor is clean and correctly scoped to idempotent GETs on no-response/502/503/504. Verified behavior matches spec.",
+    "Multiple pages/components call api.get('/products') with their own .catch toast — leads to toast duplication under outage. Consider lifting failure toast into the interceptor after retries are exhausted, or using a shared SWR/React-Query layer."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "95% (prod GETs all 200 except /settings/public; ETag stripped at edge)", "frontend": "95% (all live checks pass; preview retry works; only minor duplicate-toast nit)"},
+  "test_credentials": "None used (anonymous read-only).",
+  "seed_data_creation": "None.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Production (eternalbiolabs.ca) is healthy post-redeploy; no 502/503 flapping observed across 10 sequential /api/products calls. Preview axios interceptor at frontend/src/lib/api.js is correctly implemented. Open items are (a) /api/settings/public → 404 on prod, (b) ETag stripped at CDN, (c) 'Failed to load products' toast fires per-component so can appear multiple times. All non-blocking.",
+  "rca of the issue": "Original user report ('failed to load products') was caused by production ingress 502/503 on /api/* after cluster migration. Fresh redeploy restored routing; verified by 10 consecutive 200s on /api/products from CDN edge. Frontend hardening (2-step retry with 600/1800ms backoff on idempotent GETs for 502/503/504/no-response) now masks short ingress blips so users would not see the toast for transient failures."
+}
