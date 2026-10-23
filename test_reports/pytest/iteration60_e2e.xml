@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="5" time="3.566" timestamp="2026-10-23T23:41:10.952095+00:00" hostname="agent-env-8fff4588-2512-4273-a7c7-5e3704f3fe84"><testcase classname="tests.test_iteration60_email_e2e.TestOrderEmails" name="test_order_placed_and_verified_emails" time="2.666" /><testcase classname="tests.test_iteration60_email_e2e.TestEmailTestEndpoint" name="test_anonymous_401" time="0.224" /><testcase classname="tests.test_iteration60_email_e2e.TestEmailTestEndpoint" name="test_buyer_403" time="0.201" /><testcase classname="tests.test_iteration60_email_e2e.TestEmailTestEndpoint" name="test_admin_example_com_424" time="0.222" /><testcase classname="tests.test_iteration60_email_e2e.TestEmailTestEndpoint" name="test_admin_sink_200" time="0.008"><failure message="pymongo.errors.DuplicateKeyError: E11000 duplicate key error collection: test_database.users index: email_1 dup key: { email: &quot;delivered@resend.dev&quot; }, full error: {'index': 0, 'code': 11000, 'errmsg': 'E11000 duplicate key error collection: test_database.users index: email_1 dup key: { email: &quot;delivered@resend.dev&quot; }', 'keyPattern': {'email': 1}, 'keyValue': {'email': 'delivered@resend.dev'}}">self = &lt;test_iteration60_email_e2e.TestEmailTestEndpoint object at 0xf8c8a6adbe90&gt;
+
+    def test_admin_sink_200(self):
+        orig = db.users.find_one({"user_id": "test-admin-001"})["email"]
+&gt;       db.users.update_one({"user_id": "test-admin-001"}, {"$set": {"email": SINK}})
+
+tests/test_iteration60_email_e2e.py:68: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/root/.venv/lib/python3.11/site-packages/pymongo/collection.py:1086: in update_one
+    self._update_retryable(
+/root/.venv/lib/python3.11/site-packages/pymongo/collection.py:881: in _update_retryable
+    return self.__database.client._retryable_write(
+/root/.venv/lib/python3.11/site-packages/pymongo/mongo_client.py:1523: in _retryable_write
+    return self._retry_with_session(retryable, func, s, bulk)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/pymongo/mongo_client.py:1421: in _retry_with_session
+    return self._retry_internal(
+/root/.venv/lib/python3.11/site-packages/pymongo/_csot.py:107: in csot_wrapper
+    return func(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/pymongo/mongo_client.py:1462: in _retry_internal
+    ).run()
+      ^^^^^
+/root/.venv/lib/python3.11/site-packages/pymongo/mongo_client.py:2315: in run
+    return self._read() if self._is_read else self._write()
+                                              ^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/pymongo/mongo_client.py:2423: in _write
+    return self._func(self._session, conn, self._retryable)  # type: ignore
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/root/.venv/lib/python3.11/site-packages/pymongo/collection.py:862: in _update
+    return self._update(
+/root/.venv/lib/python3.11/site-packages/pymongo/collection.py:825: in _update
+    _check_write_command_response(result)
+/root/.venv/lib/python3.11/site-packages/pymongo/helpers.py:266: in _check_write_command_response
+    _raise_last_write_error(write_errors)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+write_errors = [{'index': 0, 'code': 11000, 'errmsg': 'E11000 duplicate key error collection: test_database.users index: email_1 dup key: { email: "delivered@resend.dev" }', 'keyPattern': {'email': 1}, ...}]
+
+    def _raise_last_write_error(write_errors: list[Any]) -&gt; NoReturn:
+        # If the last batch had multiple errors only report
+        # the last error to emulate continue_on_error.
+        error = write_errors[-1]
+        if error.get("code") == 11000:
+&gt;           raise DuplicateKeyError(error.get("errmsg"), 11000, error)
+E           pymongo.errors.DuplicateKeyError: E11000 duplicate key error collection: test_database.users index: email_1 dup key: { email: "delivered@resend.dev" }, full error: {'index': 0, 'code': 11000, 'errmsg': 'E11000 duplicate key error collection: test_database.users index: email_1 dup key: { email: "delivered@resend.dev" }', 'keyPattern': {'email': 1}, 'keyValue': {'email': 'delivered@resend.dev'}}
+
+/root/.venv/lib/python3.11/site-packages/pymongo/helpers.py:238: DuplicateKeyError</failure></testcase></testsuite></testsuites>

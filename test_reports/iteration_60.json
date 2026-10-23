@@ -1,0 +1,32 @@
+{
+  "summary": "Verified the Resend email fix end-to-end on preview. BACKEND: with Turnstile temporarily blanked, created a temporary user with email delivered@resend.dev and placed an etransfer order (SP-124C6A) → 200; log showed \"Sent 'placed' email for SP-124C6A to delivered@resend.dev (id=01a16b23-d0ee-...)\", and there were no 'Email placed failed' lines. Admin PUT status=verified → \"Sent 'verified' email for SP-124C6A to delivered@resend.dev (id=01a16b23-d52e-...)\". New-order alerts were delivered to 3 of 6 recipients: bobridley333, ebiolabsltd and another real inbox. The 3 failures were all seeded *@example.com test admins, which Resend rejects, so this is expected. POST /api/admin/email/test: 401 anonymous, 403 buyer, 424 for the example.com admin (detail 'Email could not be sent: Invalid `to` field...', no 'API key is invalid'), 200 {ok:true,id,to:'delivered@resend.dev',sender:'orders@eternalbiolabs.ca'} when the admin email was set to the sink address. Cleanup is done: order deleted, temporary user and sessions removed, admin email restored, Turnstile .env restored and grep count = 1, backend restarted. FRONTEND: Admin → Settings tab → Notification Emails shows email-test-row with the admin's email. Clicking the button shows 'Sending…' (disabled) and then a red error plus the 'Test email failed' toast. With the sink email it shows green 'Delivered to delivered@resend.dev from orders@eternalbiolabs.ca.' plus the 'Test email sent to delivered@resend.dev' toast. At 390x844 there is no horizontal overflow (scrollWidth 390 = viewport) and the row wraps cleanly. Settings save regression: toggle + save → 'Settings saved' toast. Regression pytest test_iteration60_email_health.py: 5/5 passed.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "new-order alert fan-out", "issue": "Seeded test admins (general.tester@/superadmin.tester@/admin.tester@example.com) are included in the notification recipients when no designated emails are set. Every preview order logs 3 Resend 'Invalid to field' errors. This is noise only and is expected in preview; production has no example.com admins."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Routing", "issue": "/admin/settings (mentioned in the review request) is not a route. It renders a blank page with header/footer and no 404 message. Settings is only reachable via /admin → Settings tab.", "selector": "N/A", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iteration60_email_e2e.py", "/app/backend/tests/test_iteration60_email_health.py", "/app/test_reports/pytest/iteration60_e2e.xml"],
+  "action_items": [
+    "Optional: add a NotFound catch-all route (or /admin/:tab deep-link support) so /admin/settings doesn't render blank.",
+    "Optional: exclude is_test / @example.com admin accounts from notification fan-out to cut preview log noise."
+  ],
+  "critical_code_review_comments": [
+    "emails.py: send_test_email calls resend.Emails.send synchronously in a thread with no explicit timeout. A hung Resend call would hold the request until the ingress timeout. Acceptable, but consider a timeout.",
+    "emails.py: the api_key/sender boilerplate is repeated in about 6 send_* functions, and the 2-attempt retry loop is duplicated 4 times (DRY). _hint() is only applied in send_order_email/send_test_email, not in the _send_to_many alerts or the stock/referral/review emails, so a revoked key there gives no hint.",
+    "emails.py is 506 lines and getting close to the 700-line split threshold."
+  ],
+  "updated_files": ["/app/backend/tests/test_iteration60_email_e2e.py (new)"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Temporary user TEST_email_<hex> (delivered@resend.dev) + session + order SP-124C6A were created and then fully deleted. The admin email was temporarily changed and restored. The 'Under Construction' switch (first switch on Settings) was accidentally toggled on and saved during the save regression, then immediately toggled back and saved; verified that /api/site-mode returns under_construction:false.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "test_iteration60_email_e2e.py MUST be run serially (-n 0 or -p no:xdist): pytest uses xdist by default here, and the order test and sink test both use the unique email delivered@resend.dev, which causes a DuplicateKeyError (users.email unique index) when run in parallel. The order test needs TURNSTILE_SECRET_KEY blanked (it skips otherwise). Always restore .env afterwards. The settings page's first role=switch is 'Under Construction' — don't toggle it blindly. Age gate button: 'Sounds Good — Enter'."
+}
