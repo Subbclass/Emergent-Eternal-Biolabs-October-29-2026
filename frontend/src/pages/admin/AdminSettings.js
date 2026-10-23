@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
-import { Plus, Trash2, Lock } from "lucide-react";
+import { Plus, Trash2, Lock, Send } from "lucide-react";
 import api from "../../lib/api";
 import { Input } from "../../components/ui/input";
 import { Textarea } from "../../components/ui/textarea";
@@ -15,6 +15,8 @@ export const AdminSettings = () => {
   const [form, setForm] = useState({ etransfer_email: "", etransfer_name: "", instructions: "", volume_discounts: [], free_shipping_threshold: 300, shipping_fee: 20 });
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [testingEmail, setTestingEmail] = useState(false);
+  const [emailTest, setEmailTest] = useState(null);
 
   useEffect(() => {
     api.get("/admin/settings")
@@ -99,6 +101,22 @@ export const AdminSettings = () => {
   }));
   const addNotifyEmail = () => setForm((f) => ({ ...f, notification_emails: [...(f.notification_emails || []), { email: "", _key: crypto.randomUUID() }] }));
   const removeNotifyEmail = (idx) => setForm((f) => ({ ...f, notification_emails: f.notification_emails.filter((_, i) => i !== idx) }));
+
+  const sendTestEmail = async () => {
+    setTestingEmail(true);
+    setEmailTest(null);
+    try {
+      const { data } = await api.post("/admin/email/test");
+      setEmailTest({ ok: true, to: data.to, sender: data.sender });
+      toast.success(`Test email sent to ${data.to}`);
+    } catch (err) {
+      const error = err.response?.data?.detail || "Email could not be sent.";
+      setEmailTest({ ok: false, error });
+      toast.error("Test email failed");
+    } finally {
+      setTestingEmail(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -232,6 +250,19 @@ export const AdminSettings = () => {
           <Button variant="outline" onClick={addNotifyEmail} data-testid="add-notification-email-button" className="mt-1">
             <Plus className="w-4 h-4 mr-1" /> Add Email
           </Button>
+        </div>
+        <div className="mt-6 pt-5 border-t border-[#EFEBE6] flex flex-wrap items-center gap-3" data-testid="email-test-row">
+          <Button variant="outline" onClick={sendTestEmail} disabled={testingEmail} data-testid="send-test-email-button">
+            <Send className="w-4 h-4 mr-1" /> {testingEmail ? "Sending…" : "Send test email"}
+          </Button>
+          <p className="text-xs text-[#6E675F]">
+            Sends a real message to <strong>{user?.email}</strong> so you can confirm order and alert emails are being delivered.
+          </p>
+          {emailTest && (
+            <p className={`basis-full text-xs ${emailTest.ok ? "text-[#2D6A4F]" : "text-red-700"}`} data-testid="send-test-email-result">
+              {emailTest.ok ? `Delivered to ${emailTest.to} from ${emailTest.sender}.` : emailTest.error}
+            </p>
+          )}
         </div>
       </div>
 

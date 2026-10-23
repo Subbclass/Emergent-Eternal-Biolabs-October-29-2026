@@ -1,12 +1,14 @@
 import re
 import uuid
+import asyncio
 import secrets
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Request, Response, Depends
 from pymongo.errors import DuplicateKeyError
 
 from core import db
-from deps import get_current_user, require_admin, require_super_admin, log_admin_action, rewards_config
+from deps import get_current_user, require_admin, require_super_admin, log_admin_action, rewards_config, base_url_from
+from emails import send_test_email
 from models import (User, StoreSettings, SiteModeUpdate, DEFAULT_ETRANSFER_STEPS,
                     CouponCreate, Coupon, CouponValidateIn, BundleCreate, Bundle, TickerUpdate,
                     AffiliatePayoutIn, AffiliateAccountIn)
@@ -175,6 +177,20 @@ async def update_settings(body: StoreSettings, admin: User = Depends(require_adm
     if changed:
         await log_admin_action(admin, "Updated store settings", details=", ".join(changed[:12]))
     return body
+
+
+@router.post("/admin/email/test")
+async def send_test_notification(request: Request, admin: User = Depends(require_admin)) -> dict:
+    """Admin 'Send test email' button: a real synchronous send to the signed-in admin's own address."""
+    if not admin.email:
+        raise HTTPException(status_code=400, detail="Your admin account has no email address.")
+    try:
+        result = await asyncio.to_thread(send_test_email, admin.email, base_url_from(request))
+    except RuntimeError as e:
+        # 424 (not 502/504): Cloudflare swaps 5xx bodies for its own error page, hiding the Resend reason from the admin
+        raise HTTPException(status_code=424, detail=f"Email could not be sent: {e}") from e
+    await log_admin_action(admin, "Sent test email", admin.email)
+    return result
 
 
 # ---------- Coupons ----------

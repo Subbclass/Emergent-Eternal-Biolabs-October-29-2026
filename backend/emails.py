@@ -377,11 +377,40 @@ def send_order_email(kind: str, order: dict, settings: dict, base_url: str = "")
                 logger.info(f"Sent '{kind}' email for {order.get('order_number')} to {to} (id={result.get('id')})")
                 return
             except Exception as e:
-                logger.error(f"Email '{kind}' failed for {order.get('order_number')} (attempt {attempt}): {e}")
+                logger.error(f"Email '{kind}' failed for {order.get('order_number')} (attempt {attempt}): {e}{_hint(e)}")
                 if attempt == 1:
                     await asyncio.sleep(5)
 
     asyncio.create_task(_send())
+
+
+def _hint(e: Exception) -> str:
+    msg = str(e).lower()
+    if "api key is invalid" in msg or "restricted_api_key" in msg:
+        return " — RESEND_API_KEY was rejected by Resend: the key was revoked or rotated. Save a new key to restore all email."
+    if "domain is not verified" in msg or "not verified" in msg:
+        return " — the SENDER_EMAIL domain is not verified in Resend."
+    return ""
+
+
+def send_test_email(to: str, base_url: str = "") -> dict:
+    """Synchronous diagnostic send used by the admin 'Send test email' button; raises on failure."""
+    api_key = os.environ.get("RESEND_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("RESEND_API_KEY is not configured — no email can be sent until a Resend key is saved.")
+    sender = os.environ.get("SENDER_EMAIL", "").strip() or "onboarding@resend.dev"
+    resend.api_key = api_key
+    inner = ("<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'>This is a test message from your store's admin settings. "
+             "If you're reading it, order confirmations, status updates and admin alerts are being delivered.</p>"
+             f"<p style='font-size:12px;color:#6E675F;margin:0;'>Sender: {sender}" + (f" · Site: {base_url}" if base_url else "") + "</p>")
+    try:
+        result = resend.Emails.send({"from": f"Eternal Biolabs <{sender}>", "to": [to],
+                                     "subject": "Test email — Eternal Biolabs notifications", "html": _wrap("Email delivery test", inner)})
+    except Exception as e:
+        logger.error(f"Test email to {to} failed: {e}{_hint(e)}")
+        raise RuntimeError(f"{e}{_hint(e)}") from e
+    logger.info(f"Sent test email to {to} (id={result.get('id')})")
+    return {"ok": True, "id": result.get("id"), "to": to, "sender": sender}
 
 
 
