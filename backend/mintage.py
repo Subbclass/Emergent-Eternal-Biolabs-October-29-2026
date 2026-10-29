@@ -47,13 +47,14 @@ async def create_invoice(order: dict, idempotency_key: str, return_url: str, can
         "currency": "CAD",
         "order_id": order["order_number"],
         "description": f"Order {order['order_number']}",
-        "buyer_email": order.get("email") or None,
+        "buyer_email": order.get("email") or None,   # dropped below when empty
         "redirect_url": return_url,   # its origin is the one site allowed to frame the payment pop-up
         "cancel_url": cancel_url,
         "metadata": {"order_id": order["id"]},
         "expires_in_minutes": INVOICE_EXPIRY_MINUTES,
         "send_receipt": False,        # the store sends its own "payment received" email
     }
+    body = {k: v for k, v in body.items() if v is not None}   # Mintage refuses nulls (e.g. buyer_email)
     async with httpx.AsyncClient(timeout=20) as client:
         r = await client.post(f"{MINTAGE_BASE}/v1/invoices", json=body, headers=_headers(idempotency_key))
     if r.status_code not in (200, 201):
