@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useParams, useSearchParams, Link, useNavigate } from "react-router-dom";
-import { CheckCircle2, Mail, Clock, Truck, MapPin, CreditCard, AlertTriangle } from "lucide-react";
+import { CheckCircle2, Mail, Clock, Truck, MapPin, CreditCard, Coins, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import api from "../lib/api";
 import { useAuth } from "../context/AuthContext";
@@ -8,6 +8,7 @@ import { StatusBadge } from "../components/StatusBadge";
 import { Seo } from "../components/Seo";
 import { EtransferSteps } from "../components/EtransferSteps";
 import { SHIPPING_METHODS, shippingMethodLabel } from "../components/ShippingMethodPicker";
+import { openMintagePayPopup, buyerFromOrder } from "../lib/mintagePay";
 
 export default function OrderConfirmation() {
   const { id } = useParams();
@@ -30,7 +31,7 @@ export default function OrderConfirmation() {
       .finally(() => setLoading(false));
   }, [id, user]);
 
-  // Poll Stripe payment status when returning from the hosted checkout
+  // Poll the payment status when returning from the payment window
   useEffect(() => {
     if (!sessionId || !user) return;
     let stopped = false;
@@ -61,12 +62,13 @@ export default function OrderConfirmation() {
     setPayingNow(true);
     try {
       const { data } = await api.post("/payments/checkout", { order_id: id, origin_url: window.location.origin });
-      window.location.href = data.checkout_url;
+      openMintagePayPopup(data.checkout_url, data.return_path, buyerFromOrder(order, user?.email));
     } catch (e) {
-      toast.error(e.response?.data?.detail || "Could not start the card payment. Please try again.");
+      toast.error(e.response?.data?.detail || "Could not start the payment. Please try again.");
+    } finally {
       setPayingNow(false);
     }
-  }, [id]);
+  }, [id, order, user]);
 
   if (authLoading || (user && loading)) {
     return (
@@ -90,7 +92,9 @@ export default function OrderConfirmation() {
     return <p className="relative z-10 text-center text-[#6E675F] py-40">Order not found.</p>;
   }
 
-  const isCard = order.payment_method === "card";
+  const isCard = order.payment_method === "card" || order.payment_method === "crypto";
+  const isCrypto = order.payment_method === "crypto";
+  const PayIcon = isCrypto ? Coins : CreditCard;
   const awaitingCard = order.status === "awaiting_payment";
 
   return (
@@ -118,15 +122,17 @@ export default function OrderConfirmation() {
       {awaitingCard && !confirming && (
         <div className="border-2 border-amber-400 rounded-lg p-8 bg-white mb-10" data-testid="awaiting-payment-box">
           <div className="flex items-center gap-3 mb-4">
-            {canceled ? <AlertTriangle className="w-6 h-6 text-amber-600" /> : <CreditCard className="w-6 h-6 text-[#8C7B6B]" />}
+            {canceled ? <AlertTriangle className="w-6 h-6 text-amber-600" /> : <PayIcon className="w-6 h-6 text-[#8C7B6B]" />}
             <h2 className="font-display text-lg uppercase tracking-wide text-[#1A1A1A]">
-              {canceled ? "Payment Not Completed" : "Complete Your Card Payment"}
+              {canceled ? "Payment Not Completed" : isCrypto ? "Complete Your Crypto Payment" : "Complete Your Card Payment"}
             </h2>
           </div>
           <p className="text-sm text-[#6E675F] leading-relaxed">
             {canceled
-              ? "Your card payment was cancelled — no charge was made. Your order is saved, and you can pay whenever you're ready."
-              : "Your order is saved but not paid yet. Complete the card payment to confirm it."}
+              ? "Your payment was cancelled — no charge was made. Your order is saved, and you can pay whenever you're ready."
+              : isCrypto
+                ? "Your order is saved but not paid yet. Complete the crypto payment to confirm it."
+                : "Your order is saved but not paid yet. Complete the debit card payment to confirm it. Credit cards will not work."}
           </p>
           <button
             data-testid="pay-now-button"
@@ -134,7 +140,7 @@ export default function OrderConfirmation() {
             disabled={payingNow}
             className="mt-6 inline-flex items-center gap-2 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-8 py-3.5 rounded-none hover:bg-[#75665A] transition-colors disabled:opacity-60"
           >
-            <CreditCard className="w-4 h-4" /> {payingNow ? "Redirecting…" : `Pay $${order.total.toFixed(2)} by Card`}
+            <PayIcon className="w-4 h-4" /> {payingNow ? "Opening…" : isCrypto ? `Pay $${order.total.toFixed(2)} with Crypto` : `Pay $${order.total.toFixed(2)} by Card`}
           </button>
         </div>
       )}
@@ -143,7 +149,7 @@ export default function OrderConfirmation() {
         <div className="border-2 border-emerald-300 rounded-lg p-6 bg-emerald-50/50 mb-10 flex items-start gap-3" data-testid="card-paid-box">
           <CheckCircle2 className="w-6 h-6 text-emerald-700 shrink-0 mt-0.5" />
           <p className="text-sm text-[#1A1A1A] leading-relaxed">
-            Your card payment of <strong>${order.total.toFixed(2)} CAD</strong> was received and your order is confirmed.
+            Your {isCrypto ? "crypto" : "card"} payment of <strong>${order.total.toFixed(2)} CAD</strong> was received and your order is confirmed.
             We're preparing it for shipment — you'll get an email with tracking once it ships.
           </p>
         </div>

@@ -288,6 +288,7 @@ class Order(BaseModel):
     payment_method: str = "etransfer"
     card_fee: float = 0.0
     stripe_session_id: Optional[str] = None
+    mintage_invoice_id: Optional[str] = None
     total: float
     status: str = "pending"
     created_at: str

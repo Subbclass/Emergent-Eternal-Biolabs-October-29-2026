@@ -159,8 +159,9 @@ def _build(kind: str, order: dict, settings: dict, base_url: str = "") -> tuple[
         pts_html = (f"<p style='font-size:14px;line-height:1.6;margin:12px 0;background:#F6F1E7;border:1px solid #D4B36A;"
                     f"border-radius:8px;padding:10px 14px;color:#1A1A1A;'>🎁 You earned <strong style='color:#8A6D2F;'>{pts} reward points</strong> "
                     f"on this order — apply them for a discount on your next checkout.</p>") if pts else ""
-        if order.get("payment_method") == "card":
-            intro = "<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'>Your card payment was received and your order is <strong>confirmed</strong>. We're preparing it for shipment.</p>"
+        if order.get("payment_method") in ("card", "crypto"):
+            paid_by = "card" if order.get("payment_method") == "card" else "crypto"
+            intro = f"<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'>Your {paid_by} payment was received and your order is <strong>confirmed</strong>. We're preparing it for shipment.</p>"
         else:
             intro = "<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'>We've matched your e-Transfer and your order is <strong>confirmed</strong>. We're preparing it for shipment.</p>"
         inner = intro + _items_table(order) + pts_html + _order_link(base_url, order) + _address_block(order)
@@ -452,7 +453,7 @@ def send_chat_activity_email(who: str, preview: str, recipients: list, base_url:
 
 def _new_order_alert_content(order: dict, base_url: str) -> tuple[str, str]:
     num = order.get("order_number", "")
-    method = "card" if order.get("payment_method") == "card" else "e-Transfer"
+    method = {"card": "debit card", "crypto": "crypto"}.get(order.get("payment_method"), "e-Transfer")
     subject = f"New order {num} — {_money(order.get('total', 0))} ({method})"
     customer = html.escape(order.get("customer_name") or order.get("email") or "A customer")
     email = html.escape(order.get("email") or "")

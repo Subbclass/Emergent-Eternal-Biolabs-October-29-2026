@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Mail, ShieldCheck, ArrowRight, Gift, Ticket, X, CreditCard, FlaskConical, PackageCheck } from "lucide-react";
+import { Mail, ShieldCheck, ArrowRight, Gift, Ticket, X, CreditCard, Coins, FlaskConical, PackageCheck } from "lucide-react";
 import { Turnstile } from "@marsidev/react-turnstile";
 import { toast } from "sonner";
 import api from "../lib/api";
@@ -10,6 +10,12 @@ import { Seo } from "../components/Seo";
 import { EtransferSteps } from "../components/EtransferSteps";
 import { ShippingAddressForm, validateShippingAddress, EMPTY_ADDRESS } from "../components/ShippingAddressForm";
 import { ShippingMethodPicker, shippingMethodLabel } from "../components/ShippingMethodPicker";
+import { openMintagePayPopup, buyerFromOrder } from "../lib/mintagePay";
+import visaMark from "../assets/pay-marks/visa.svg";
+import mastercardMark from "../assets/pay-marks/mastercard.svg";
+import usdcMark from "../assets/pay-marks/usdc.svg";
+import usdtMark from "../assets/pay-marks/usdt.svg";
+import walletMark from "../assets/pay-marks/wallet.svg";
 
 const TURNSTILE_SITE_KEY = process.env.REACT_APP_TURNSTILE_SITE_KEY;
 const TURNSTILE_OPTIONS = { theme: "light" };
@@ -22,29 +28,48 @@ const loadSavedAddress = () => {
   }
 };
 
+// Card first and selected (Mintage Pay house standard), then crypto, then e-Transfer.
+const PAY_MARKS = {
+  card: [{ src: visaMark, alt: "Visa" }, { src: mastercardMark, alt: "Mastercard" }],
+  crypto: [{ src: usdcMark, alt: "USDC" }, { src: usdtMark, alt: "USDT" }, { src: walletMark, alt: "Crypto wallet" }],
+  etransfer: [],
+};
+const ONLINE_METHODS = ["card", "crypto"];
+
 function PaymentMethodPicker({ value, onChange, feePercent, feeFixed }) {
   const options = [
-    { id: "etransfer", label: "Interac e-Transfer", note: "No fees · verified manually", Icon: Mail },
-    { id: "card", label: "Credit Card", note: `Instant · +${feePercent}% + $${feeFixed.toFixed(2)} processing fee`, Icon: CreditCard },
+    { id: "card", label: "Pay by Debit Card", note: `Debit card, in a secure window on this page. Credit cards will not work. +${feePercent}% + $${feeFixed.toFixed(2)} processing fee.` },
+    { id: "crypto", label: "Pay with crypto", note: "USDC or USDT from your crypto wallet or exchange, in a secure window on this page." },
+    { id: "etransfer", label: "Interac e-Transfer", note: "No fees · verified manually" },
   ];
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-8" data-testid="payment-method-picker">
-      {options.map(({ id, label, note, Icon }) => (
+    <div role="radiogroup" aria-label="Payment method" className="grid grid-cols-1 gap-3 mb-8" data-testid="payment-method-picker">
+      {options.map(({ id, label, note }) => (
         <button
           key={id}
           type="button"
+          role="radio"
+          aria-checked={value === id}
           data-testid={`payment-method-${id}`}
           onClick={() => onChange(id)}
           className={`text-left border-2 rounded-lg p-4 transition-colors ${
             value === id ? "border-[#8C7B6B] bg-white" : "border-[#DDD7CF] bg-white/60 hover:border-[#8C7B6B]/50"
           }`}
         >
-          <span className="flex items-center gap-2.5">
-            <Icon className={`w-5 h-5 ${value === id ? "text-[#8C7B6B]" : "text-[#6E675F]"}`} />
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span className={`w-4 h-4 shrink-0 rounded-full border-2 ${value === id ? "border-[#8C7B6B] bg-[#8C7B6B]" : "border-[#DDD7CF]"}`} />
             <span className="text-sm font-semibold text-[#1A1A1A]">{label}</span>
-            <span className={`ml-auto w-4 h-4 rounded-full border-2 ${value === id ? "border-[#8C7B6B] bg-[#8C7B6B]" : "border-[#DDD7CF]"}`} />
+            {id === "etransfer" ? (
+              <Mail className={`w-5 h-5 ${value === id ? "text-[#8C7B6B]" : "text-[#6E675F]"}`} />
+            ) : (
+              <span className="flex flex-wrap items-center gap-2">
+                {PAY_MARKS[id].map((m) => (
+                  <img key={m.alt} src={m.src} alt={m.alt} title={m.alt} width={38} height={24} decoding="async" className="block h-6 w-auto" />
+                ))}
+              </span>
+            )}
           </span>
-          <span className="block text-xs text-[#6E675F] mt-1.5">{note}</span>
+          <span className="block text-xs text-[#6E675F] mt-1.5 pl-7">{note}</span>
         </button>
       ))}
     </div>
@@ -64,6 +89,7 @@ export default function Checkout() {
   const [coupons, setCoupons] = useState([]);
   const [applyingCoupon, setApplyingCoupon] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState("etransfer");
+  const onlinePay = ONLINE_METHODS.includes(paymentMethod);
   const [protection, setProtection] = useState(false);
   const [researchAck, setResearchAck] = useState(false);
   const mountedAt = useRef(Date.now());
@@ -76,7 +102,10 @@ export default function Checkout() {
   };
 
   useEffect(() => {
-    api.get("/settings").then(({ data }) => setSettings(data)).catch(() => {});
+    api.get("/settings").then(({ data }) => {
+      setSettings(data);
+      if (data?.card_payments_enabled) setPaymentMethod("card"); // card first and selected
+    }).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -204,21 +233,18 @@ export default function Checkout() {
       });
       localStorage.setItem("shipping_address", JSON.stringify(shippingAddress));
       clearCart();
-      if (paymentMethod === "card") {
+      navigate(`/order/${data.id}`);
+      if (onlinePay) {
         try {
           const { data: pay } = await api.post("/payments/checkout", {
             order_id: data.id,
             origin_url: window.location.origin,
           });
-          window.location.href = pay.checkout_url;
-          return;
+          openMintagePayPopup(pay.checkout_url, pay.return_path, buyerFromOrder(data, user.email));
         } catch {
-          toast.error("Could not start the card payment — you can retry from your order page.");
-          navigate(`/order/${data.id}`);
-          return;
+          toast.error("Could not start the payment — you can retry from your order page.");
         }
       }
-      navigate(`/order/${data.id}`);
     } catch (e) {
       const detail = e.response?.data?.detail;
       resetCaptcha(); // Turnstile tokens are single-use; issue a fresh one for the retry
@@ -289,7 +315,7 @@ export default function Checkout() {
             <PaymentMethodPicker value={paymentMethod} onChange={setPaymentMethod} feePercent={feePercent} feeFixed={feeFixed} />
           )}
 
-          {paymentMethod === "etransfer" || !settings?.card_payments_enabled ? (
+          {!onlinePay || !settings?.card_payments_enabled ? (
             <div className="border-2 border-[#8C7B6B] rounded-lg p-8 bg-white" data-testid="checkout-etransfer-instructions">
               <div className="flex items-center gap-3 mb-6">
                 <Mail className="w-6 h-6 text-[#8C7B6B]" />
@@ -312,20 +338,37 @@ export default function Checkout() {
                 </p>
               )}
             </div>
-          ) : (
+          ) : paymentMethod === "card" ? (
             <div className="border-2 border-[#8C7B6B] rounded-lg p-8 bg-white" data-testid="checkout-card-info">
               <div className="flex items-center gap-3 mb-5">
                 <CreditCard className="w-6 h-6 text-[#8C7B6B]" />
-                <h2 className="font-display text-lg sm:text-xl uppercase tracking-wide text-[#1A1A1A]">Pay by Credit Card</h2>
+                <h2 className="font-display text-lg sm:text-xl uppercase tracking-wide text-[#1A1A1A]">Pay by Debit Card</h2>
               </div>
               <p className="text-sm text-[#6E675F] leading-relaxed">
-                After placing your order you'll be redirected to <strong className="text-[#1A1A1A]">Stripe's secure checkout</strong> to
-                enter your card details. Your order is confirmed automatically the moment payment succeeds — no waiting for manual verification.
+                After placing your order, a <strong className="text-[#1A1A1A]">secure payment window</strong> opens on this page for your
+                debit card. <strong className="text-[#1A1A1A]">Credit cards will not work.</strong> Your order is confirmed automatically
+                the moment payment succeeds — no waiting for manual verification.
+              </p>
+              <p className="text-sm text-[#6E675F] leading-relaxed mt-4" data-testid="checkout-card-statement-note">
+                Your card statement will show this charge as STRIPE*PRIVY, INC. (our secure card processor), not as Eternal Biolabs.
+                The amount is your order total.
               </p>
               <p className="text-sm text-[#6E675F] leading-relaxed mt-4" data-testid="checkout-card-fee-note">
                 A card processing fee of <strong className="text-[#1A1A1A]">{feePercent}% + ${feeFixed.toFixed(2)}</strong> is
                 added to card payments{cardFee > 0 ? <> (<strong className="text-[#1A1A1A]">${cardFee.toFixed(2)}</strong> on this order)</> : null}.
                 Prefer no fee? Choose Interac e-Transfer.
+              </p>
+            </div>
+          ) : (
+            <div className="border-2 border-[#8C7B6B] rounded-lg p-8 bg-white" data-testid="checkout-crypto-info">
+              <div className="flex items-center gap-3 mb-5">
+                <Coins className="w-6 h-6 text-[#8C7B6B]" />
+                <h2 className="font-display text-lg sm:text-xl uppercase tracking-wide text-[#1A1A1A]">Pay with Crypto</h2>
+              </div>
+              <p className="text-sm text-[#6E675F] leading-relaxed">
+                After placing your order, a <strong className="text-[#1A1A1A]">secure payment window</strong> opens on this page. Pay in
+                USDC or USDT from your crypto wallet or exchange — the window shows the exact amount and network. Your order is
+                confirmed automatically once the payment arrives.
               </p>
             </div>
           )}
@@ -508,12 +551,12 @@ export default function Checkout() {
               disabled={placing || !researchAck || (TURNSTILE_SITE_KEY && !captchaToken)}
               className="w-full mt-6 inline-flex items-center justify-center gap-2 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-8 py-4 rounded-none hover:bg-[#75665A] transition-colors disabled:opacity-60"
             >
-              {placing ? "Placing Order…" : paymentMethod === "card" ? <>Place Order & Pay by Card <ArrowRight className="w-4 h-4" /></> : <>Place Order <ArrowRight className="w-4 h-4" /></>}
+              {placing ? "Placing Order…" : paymentMethod === "card" ? <>Place Order & Pay by Card <ArrowRight className="w-4 h-4" /></> : paymentMethod === "crypto" ? <>Place Order & Pay with Crypto <ArrowRight className="w-4 h-4" /></> : <>Place Order <ArrowRight className="w-4 h-4" /></>}
             </button>
             <p className="text-xs text-[#6E675F] mt-4 text-center flex items-center justify-center gap-1">
               <ShieldCheck className="w-3.5 h-3.5" />
-              {paymentMethod === "card"
-                ? "Protected checkout · payment handled securely by Stripe."
+              {onlinePay
+                ? "Protected checkout · secure payment window on this page."
                 : "Protected checkout · order stays pending until your e-Transfer is received."}
             </p>
           </div>
