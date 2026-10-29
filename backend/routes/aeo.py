@@ -51,7 +51,7 @@ async def _store_facts() -> list[tuple[str, str]]:
     facts = [("What we sell", "Research-grade peptides and lab supplies, third-party tested"),
              ("Who it is for", "Laboratory researchers — research use only, not for human or veterinary use"),
              ("Where we ship", "Canada only"), ("Shipping", shipping),
-             ("Payment", "Interac e-Transfer" + (" or card" if s.get("card_payments_enabled") else "")),
+             ("Payment", "Interac e-Transfer" + (", debit card or crypto (USDC/USDT)" if s.get("card_payments_enabled") else "")),
              ("Quality", "Independent certificates of analysis (purity, lot, test date) per product"),
              ("Guidance policy", "No dosing, protocols or usage guidance — literature summaries only")]
     if s.get("ship_from"):

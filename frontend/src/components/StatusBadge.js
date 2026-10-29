@@ -9,7 +9,7 @@ const STYLES = {
 
 const LABELS = {
   pending: "Pending Payment",
-  awaiting_payment: "Awaiting Card Payment",
+  awaiting_payment: "Awaiting Payment",
   verified: "Payment Verified",
   shipped: "Shipped",
   completed: "Completed",

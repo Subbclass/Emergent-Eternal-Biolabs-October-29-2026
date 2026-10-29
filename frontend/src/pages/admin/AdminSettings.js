@@ -280,7 +280,7 @@ export const AdminSettings = () => {
 
       <div className="border border-[#DDD7CF] rounded-lg bg-white p-8" data-testid="admin-card-fee-settings">
         <div className="flex items-center justify-between mb-2">
-          <h2 className="font-display text-lg uppercase tracking-wide text-[#1A1A1A]">Card Payments (Stripe)</h2>
+          <h2 className="font-display text-lg uppercase tracking-wide text-[#1A1A1A]">Debit Card + Crypto (Mintage Pay)</h2>
           <div className="flex items-center gap-2">
             <span className="text-xs text-[#6E675F]">{form.card_payments_enabled ? "Enabled" : "Disabled"}</span>
             <Switch
@@ -292,8 +292,8 @@ export const AdminSettings = () => {
         </div>
         <p className="text-sm text-[#6E675F] mb-6">
           {form.card_payments_enabled
-            ? "Customers can pay by credit card at checkout. A card processing fee is added on top of the order total for card orders only."
-            : "Card payments are switched off — customers only see Interac e-Transfer at checkout. Flip the toggle to offer credit card payments."}
+            ? "Customers can pay by debit card or crypto (USDC/USDT) at checkout, in a secure Mintage Pay window. The processing fee below is added on top of the order total for card orders only."
+            : "Card and crypto payments are switched off — customers only see Interac e-Transfer at checkout. Flip the toggle to offer debit card and crypto payments."}
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
           <div>

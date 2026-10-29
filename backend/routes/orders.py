@@ -21,6 +21,7 @@ from models import (User, Order, OrderCreate, OrderItem, OrderItemIn, ShippingAd
                     CartSyncIn, OrderNoteIn, CouponApplied)
 from routes.store import get_active_coupon, coupon_discount_for, claim_coupon_use, check_coupon_user_limit, _bundle_view, release_coupon_use, reclaim_coupon_use
 from routes.catalog import notify_stock_alerts
+import mintage
 from emails import (send_order_email, send_low_stock_email, send_review_reminder_email,
                     send_referral_reward_email, send_new_order_alert_email)
 
@@ -304,9 +305,9 @@ async def _resolve_rewards(user: User, redeem_points: bool, cap: float) -> tuple
 
 
 async def _validate_payment_method(method: str) -> None:
-    if method not in ("etransfer", "card"):
+    if method not in ("etransfer", *mintage.METHODS):
         raise HTTPException(status_code=400, detail="Invalid payment method")
-    if method == "card":
+    if method in mintage.METHODS:
         sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
         if not sdoc.get("card_payments_enabled", False):
             raise HTTPException(status_code=400, detail="Card payments are currently unavailable. Please pay by Interac e-Transfer.")
@@ -394,7 +395,7 @@ def _build_order(body: OrderCreate, user: User, p: dict, shipping_address: Shipp
         shipping_method=body.shipping_method,
         payment_method=body.payment_method, card_fee=p["card_fee"],
         total=p["total"],
-        status="awaiting_payment" if body.payment_method == "card" else "pending",
+        status="awaiting_payment" if body.payment_method in mintage.METHODS else "pending",
         shipping_address=shipping_address,
         created_at=datetime.now(timezone.utc).isoformat()
     )
@@ -734,32 +735,44 @@ async def bulk_delete_orders(body: BulkDeleteOrders, su: User = Depends(require_
     return {"deleted": deleted}
 
 
-# ---------- Card payments (Stripe) ----------
-def _create_stripe_session(order: dict, origin_url: str) -> stripe.checkout.Session:
-    amount_cents = int(round(order["total"] * 100))
-    return stripe.checkout.Session.create(
-        line_items=[{"price_data": {
-            "currency": "cad",
-            "product_data": {"name": f"Eternal Biolabs — Order {order['order_number']}"},
-            "unit_amount": amount_cents,
-        }, "quantity": 1}],
-        mode="payment",
-        success_url=f"{origin_url}/order/{order['id']}?session_id={{CHECKOUT_SESSION_ID}}",
-        cancel_url=f"{origin_url}/order/{order['id']}?canceled=1",
-        metadata={"order_id": order["id"], "order_number": order["order_number"], "user_id": order["user_id"]},
-    )
+# ---------- Card + crypto payments (Mintage Pay) ----------
+def _payment_urls(order: dict, origin: str, invoice_id: str = "") -> tuple[str, str]:
+    """Where the buyer lands after paying (shows the order's status) and after cancelling."""
+    back = f"{origin}/order/{order['id']}"
+    return (f"{back}?session_id={invoice_id}" if invoice_id else back), f"{back}?canceled=1"
 
 
-async def _start_stripe_session(order: dict, origin: str) -> stripe.checkout.Session:
-    try:
-        return await asyncio.to_thread(_create_stripe_session, order, origin)
-    except Exception as e:
-        logger.error(f"Stripe session create failed for {order['order_number']}: {e}")
-        raise HTTPException(status_code=502, detail="Could not start card payment. Please try again.") from e
+async def _save_mintage_tx(order: dict, invoice: dict, method: str) -> None:
+    now = datetime.now(timezone.utc).isoformat()
+    await db.payment_transactions.update_one(
+        {"session_id": invoice["id"]},
+        {"$set": {"provider": "mintage", "method": method, "order_id": order["id"], "user_id": order["user_id"],
+                  "amount": order["total"], "currency": "cad", "updated_at": now},
+         "$setOnInsert": {"status": "initiated", "payment_status": "pending", "created_at": now}},
+        upsert=True)
+    await db.orders.update_one({"id": order["id"]}, {"$set": {"mintage_invoice_id": invoice["id"]}})
+
+
+async def _open_mintage_invoice(order: dict, origin: str) -> dict:
+    """Reuse the order's open invoice; otherwise make a new one (the first, or after the last one expired)."""
+    attempts = await db.payment_transactions.count_documents({"order_id": order["id"], "provider": "mintage"})
+    last = await db.payment_transactions.find_one({"order_id": order["id"], "provider": "mintage"}, {"_id": 0},
+                                                  sort=[("created_at", -1)])
+    if last:
+        invoice = await mintage.get_invoice(last["session_id"])
+        if mintage.is_paid(invoice):
+            return invoice
+        if invoice.get("status") in mintage.OPEN_STATUSES:
+            return invoice
+    key = order["id"] if attempts == 0 else f"{order['id']}:{attempts + 1}"
+    return_url, cancel_url = _payment_urls(order, origin)
+    invoice = await mintage.create_invoice(order, key, return_url, cancel_url)
+    await _save_mintage_tx(order, invoice, order["payment_method"])
+    return invoice
 
 
 @router.post("/payments/checkout")
-async def create_payment_checkout(body: PaymentCheckoutIn, user: User = Depends(get_current_user)) -> dict:
+async def create_payment_checkout(body: PaymentCheckoutIn, request: Request, user: User = Depends(get_current_user)) -> dict:
     sdoc_check = await db.settings.find_one({"key": "store_settings"}, {"_id": 0}) or {}
     if not sdoc_check.get("card_payments_enabled", False):
         raise HTTPException(status_code=400, detail="Card payments are currently unavailable. Please pay by Interac e-Transfer.")
@@ -768,17 +781,22 @@ async def create_payment_checkout(body: PaymentCheckoutIn, user: User = Depends(
         raise HTTPException(status_code=404, detail="Order not found")
     if order["user_id"] != user.user_id:
         raise HTTPException(status_code=403, detail="Access denied")
-    if order.get("status") != "awaiting_payment":
-        raise HTTPException(status_code=400, detail="This order is not awaiting card payment.")
-    session = await _start_stripe_session(order, body.origin_url.rstrip("/"))
-    now = datetime.now(timezone.utc).isoformat()
-    await db.payment_transactions.insert_one({
-        "session_id": session.id, "order_id": order["id"], "user_id": order["user_id"],
-        "amount": order["total"], "currency": "cad",
-        "status": "initiated", "payment_status": "pending",
-        "created_at": now, "updated_at": now})
-    await db.orders.update_one({"id": order["id"]}, {"$set": {"stripe_session_id": session.id}})
-    return {"checkout_url": session.url, "session_id": session.id}
+    if order.get("status") != "awaiting_payment" or order.get("payment_method") not in mintage.METHODS:
+        raise HTTPException(status_code=400, detail="This order is not awaiting payment.")
+    origin = body.origin_url.rstrip("/")
+    if not origin.startswith(("https://", "http://")):
+        raise HTTPException(status_code=400, detail="Invalid origin")
+    try:
+        invoice = await _open_mintage_invoice(order, origin)
+    except mintage.MintageError as e:
+        logger.error(f"Mintage invoice failed for {order['order_number']}: {e}")
+        raise HTTPException(status_code=502, detail="Could not start the payment. Please try again.") from e
+    if mintage.is_paid(invoice):
+        await _settle_mintage_invoice(invoice, base_url_from(request))
+        raise HTTPException(status_code=400, detail="This order is already paid.")
+    return_url, _ = _payment_urls(order, origin, invoice["id"])
+    return {"checkout_url": mintage.rail_url(invoice["checkout_url"], order["payment_method"]),
+            "session_id": invoice["id"], "return_path": return_url[len(origin):]}
 
 
 async def _mark_paid(session_id: str, extra: Optional[dict] = None) -> bool:
@@ -809,23 +827,63 @@ async def _fulfill_card_order(session_id: str, base_url: str = "") -> None:
     logger.info(f"Card payment fulfilled for order {order['order_number']}")
 
 
+async def _settle_mintage_invoice(invoice: dict, base_url: str) -> None:
+    """Apply an invoice re-read from Mintage: paid -> order verified (once); expired/cancelled -> attempt closed."""
+    now = datetime.now(timezone.utc).isoformat()
+    if mintage.is_paid(invoice):
+        if await _mark_paid(invoice["id"], {"paid_late": bool(invoice.get("paid_late"))}):
+            await _fulfill_card_order(invoice["id"], base_url)
+    elif invoice.get("status") in ("expired", "cancelled"):
+        await db.payment_transactions.update_one(
+            {"session_id": invoice["id"], "payment_status": {"$ne": "paid"}},
+            {"$set": {"status": invoice["status"], "payment_status": "expired", "updated_at": now}})
+    elif invoice.get("held_for_review"):
+        logger.warning(f"Mintage invoice {invoice['id']} is held for review — do not ship")
+
+
 @router.get("/payments/status/{session_id}")
 async def payment_status(session_id: str, request: Request) -> dict:
     tx = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
     if not tx:
         raise HTTPException(status_code=404, detail="Transaction not found")
     if tx.get("payment_status") != "paid":
-        # Webhook fallback: ask Stripe directly while still pending
         try:
-            s = await asyncio.to_thread(stripe.checkout.Session.retrieve, session_id)
-            if s.payment_status == "paid" or s.status == "complete":
-                if await _mark_paid(session_id, {"stripe_payment_intent_id": s.payment_intent}):
-                    await _fulfill_card_order(session_id, base_url_from(request))
-                tx = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
+            if tx.get("provider") == "mintage":
+                await _settle_mintage_invoice(await mintage.get_invoice(session_id), base_url_from(request))
+            else:  # legacy Stripe session
+                s = await asyncio.to_thread(stripe.checkout.Session.retrieve, session_id)
+                if s.payment_status == "paid" or s.status == "complete":
+                    if await _mark_paid(session_id, {"stripe_payment_intent_id": s.payment_intent}):
+                        await _fulfill_card_order(session_id, base_url_from(request))
+            tx = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
         except Exception as e:
-            logger.warning(f"Stripe status poll failed for {session_id}: {e}")
+            logger.warning(f"Payment status poll failed for {session_id}: {e}")
     return {"session_id": tx["session_id"], "status": tx["status"],
             "payment_status": tx["payment_status"], "order_id": tx.get("order_id")}
+
+
+@router.post("/mintage/webhook")
+async def mintage_webhook(request: Request) -> dict:
+    """Signed Mintage events. The body only says which invoice changed; its state is always re-read from Mintage."""
+    payload = await request.body()
+    if not mintage.verify_signature(request.headers.get("mintagepay-signature", ""), payload):
+        raise HTTPException(status_code=400, detail="Invalid signature")
+    try:
+        event = json.loads(payload or b"{}")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail="Invalid JSON") from e
+    invoice_id = (((event.get("data") or {}).get("invoice")) or {}).get("id")
+    if not str(event.get("type", "")).startswith("invoice.") or not invoice_id:
+        return {"status": "ignored"}   # webhook.test and other events: acknowledge, never retry
+    if not await db.payment_transactions.find_one({"session_id": invoice_id, "provider": "mintage"}, {"_id": 1}):
+        return {"status": "ignored"}   # not one of this store's checkout invoices (e.g. made in the dashboard)
+    try:
+        invoice = await mintage.get_invoice(invoice_id)
+    except mintage.MintageError as e:
+        logger.error(f"Mintage webhook re-read failed for {invoice_id}: {e}")
+        raise HTTPException(status_code=502, detail="Retry later") from e
+    await _settle_mintage_invoice(invoice, base_url_from(request))
+    return {"status": "ok"}
 
 
 @router.post("/stripe/webhook")
