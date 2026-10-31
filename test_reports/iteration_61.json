@@ -1,0 +1,33 @@
+{
+  "summary": "Tested the e-Transfer discount (admin toggle and percent), the payment method column in admin Orders, and the payment methods breakdown in admin Stats, on both backend and frontend. Backend: iteration61 + iteration59 suites pass 17/17 when run serially with -n 0. Under the default xdist config (-n 2 --dist loadscope) they fail 2-3 tests every run because of a test-isolation race (details below), not an app bug. The new iteration61b suite passes 7/7. Settings UI: toggling on, setting 7.5% and saving survives a reload; the public /api/settings exposes the fields; 150 and -1 return 400; 0 and 100 are accepted. Checkout (5% on): the 'Save 5%' tag and picker note show; the discount row shows -$5.00 and the total is $115.00 (with 'Send $115.00' in the e-Transfer instructions); Debit Card and Crypto remove the row. With a 10% stackable coupon: 100 - 10 = 90, minus 4.50, plus $20 shipping = $105.50, and the instruction amount matches. The order placed through the API with the same cart returned etransfer_discount 4.5 and total 105.5, and the confirmation page shows the -$4.50 row. With the discount off, etransfer_discount is 0, the total is 120.00 and no row shows. Admin Orders: Payment column badges show E-TRANSFER, DEBIT CARD, CREDIT CARD (card + stripe_session_id) and CRYPTO, plus the '-$4.50 e-Transfer disc.' note; all action buttons are present. Admin Stats: the Payment Methods card lists one row per method and shares add up to 100; pending orders are excluded; non-admins get 403. Email: _items_table and _discount_lines include the 'e-Transfer discount' line only when it is above 0. Clicking Place Order in the UI was not tested: the real Turnstile widget shows 'Unable to connect' in headless Chromium, so orders were placed through the API with Turnstile blanked, and the confirmation pages were checked in the UI.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "tests/test_iteration61_etransfer_discount.py (test infra)", "issue": "Flaky under the default pytest.ini (-n 2 --dist loadscope). loadscope groups tests by class, so TestSettings (which turns the discount off at the end of test_toggle_and_percent_persist...) runs on another worker at the same time as TestPricing, which needs it on. Result: test_etransfer_order_gets_percent_off_merch_total and test_discount_stacks_on_top_of_coupon failed 3/3 parallel runs and passed 2/2 serial runs. test_iteration59 TestAuthHardening::test_wrong_current_password_gets_throttled and TestCheckoutRaces::test_concurrent_checkouts_cannot_double_spend_points also failed in some parallel runs (shared global state or rate limits) and passed serially. Fix: put the settings-mutating classes in one xdist_group, or merge them into a single class."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Admin Orders table (1920px desktop)", "issues": ["The new Payment column makes the table wider than its container (scrollWidth 1506 vs clientWidth 1214), so the Actions column (Verify, step, notes, print, ship, delete) is clipped off the right edge. Admins must scroll sideways to reach Verify. Consider a narrower Payment badge (icon only plus a tooltip), merging Payment into the Match Amount cell, or a sticky Actions column."]},
+      {"screen": "Order confirmation", "issues": ["The row reads 'e-Transfer discount' without the percent, while checkout shows 'e-Transfer discount (5%)'. Minor inconsistency; percent is not stored on the order."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iteration61_etransfer_discount.py", "/app/backend/tests/test_iteration61b_etransfer_extra.py", "/app/test_reports/pytest/iteration61b.xml"],
+  "action_items": [
+    "Make test_iteration61_etransfer_discount.py safe under xdist loadscope: group TestSettings and TestPricing with xdist_group or merge them into one class. It currently fails consistently in the default parallel config.",
+    "Optional UX: keep the Admin Orders Actions column visible at 1920px after adding the Payment column."
+  ],
+  "critical_code_review_comments": [
+    "users.py _PAYMENT_KEY uses $gt [stripe_session_id, null]. An empty-string stripe_session_id would be classed as 'credit'. That is harmless today because the default is None.",
+    "Default payment method at checkout is Debit Card when card payments are enabled. The e-Transfer discount only shows after the buyer picks e-Transfer. This may be intended, but defaulting to e-Transfer when the discount is on would make the incentive more visible.",
+    "Frontend and backend pricing order match: subtotal, then bulk/coupons, then the e-Transfer % on the post-coupon amount, then rewards (capped at the post-discount amount), then shipping (based on the pre-coupon merch total), then protection, then card fee."
+  ],
+  "updated_files": ["/app/backend/tests/test_iteration61b_etransfer_extra.py"],
+  "success_rate": {"backend": "100% (24/24 serial; the parallel runs flake as described)", "frontend": "100% of tested flows (UI order submit not testable because of the real Turnstile)"},
+  "seed_data_creation": "Temporary users test_ui_etd_001/002, coupon TESTSTK10, orders SP-751D6E, SP-C0BD03, SP-TCRED1, SP-TCRYP1, SP-TDEB01. All deleted along with the users' carts; orders count is back to 93. Settings restored: etransfer_discount_enabled=false, percent=5, card_payments_enabled=true (as found). TURNSTILE_SECRET_KEY restored (diff identical).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run order suites with: bash tests/run_with_turnstile_off.sh <files> -n 0. Use -n 0 because parallel runs race on the global settings doc. Turnstile does not load in headless Chromium, so place orders through the API with the key blanked, then check /order/{id} in the UI. The access gate needs a click on access-gate-agree-button; setting it in localStorage did not work. The test product is Retatrutide 10mg at $100 (no volume tiers), and standard shipping is $20 under $300."
+}

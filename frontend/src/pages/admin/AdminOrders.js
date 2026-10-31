@@ -256,7 +256,7 @@ export const AdminOrders = () => {
       )}
       {!loading && orders.length > 0 && (
         <div className="border border-[#DDD7CF] rounded-lg bg-white overflow-x-auto">
-          <Table data-testid="admin-orders-table">
+          <Table data-testid="admin-orders-table" className="[&_td]:px-1.5 [&_th]:px-1.5">
             <TableHeader>
               <TableRow>
                 {canDelete && (
@@ -273,7 +273,6 @@ export const AdminOrders = () => {
                 <SortableHead label="Date" active={sortField === "date"} dir={sortDir} onClick={() => headerSort("date")} testid="orders-sort-date" />
                 <TableHead>Match Sender Email</TableHead>
                 <SortableHead label="Match Amount" active={sortField === "total"} dir={sortDir} onClick={() => headerSort("total")} testid="orders-sort-amount" />
-                <TableHead>Payment</TableHead>
                 <TableHead>Items</TableHead>
                 <TableHead>Tracking</TableHead>
                 <SortableHead label="Status" active={sortField === "status"} dir={sortDir} onClick={() => headerSort("status")} testid="orders-sort-status" />
@@ -293,8 +292,16 @@ export const AdminOrders = () => {
                       />
                     </TableCell>
                   )}
-                  <TableCell className="font-medium">{o.order_number}</TableCell>
-                  <TableCell className="text-[#6E675F]">{new Date(o.created_at).toLocaleDateString()}</TableCell>
+                  <TableCell className="font-medium whitespace-nowrap">
+                    {o.order_number}
+                    <span className="block mt-1"><PaymentMethodBadge order={o} testid={`admin-order-payment-${o.order_number}`} /></span>
+                    {(o.etransfer_discount || 0) > 0 && (
+                      <span className="block text-[10px] font-normal text-[#2D6A4F] mt-1" data-testid={`admin-order-etransfer-discount-${o.order_number}`}>
+                        −${o.etransfer_discount.toFixed(2)} e-Transfer disc.
+                      </span>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-[#6E675F] whitespace-nowrap">{new Date(o.created_at).toLocaleDateString()}</TableCell>
                   <TableCell>
                     <span className={o.status === "pending" ? "font-semibold bg-[#EAE5DE] px-2 py-1 rounded" : ""} data-testid={`admin-order-email-${o.order_number}`}>
                       {o.email}
@@ -315,18 +322,10 @@ export const AdminOrders = () => {
                       ${o.total.toFixed(2)}
                     </span>
                   </TableCell>
-                  <TableCell>
-                    <PaymentMethodBadge order={o} testid={`admin-order-payment-${o.order_number}`} />
-                    {(o.etransfer_discount || 0) > 0 && (
-                      <p className="text-[10px] text-[#2D6A4F] mt-1 whitespace-nowrap" data-testid={`admin-order-etransfer-discount-${o.order_number}`}>
-                        −${o.etransfer_discount.toFixed(2)} e-Transfer disc.
-                      </p>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-[#6E675F] max-w-[200px] truncate">
+                  <TableCell className="text-[#6E675F] max-w-[120px] truncate">
                     {o.items.map((i) => `${i.name} ×${i.quantity}`).join(", ")}
                   </TableCell>
-                  <TableCell className="max-w-[160px]">
+                  <TableCell className="max-w-[120px]">
                     <span className="flex items-center gap-1.5">
                       <span className="truncate text-sm" data-testid={`admin-order-tracking-${o.order_number}`}>
                         {o.tracking_number || "—"}

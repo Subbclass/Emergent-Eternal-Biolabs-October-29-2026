@@ -23,6 +23,8 @@ Prioritized backlog. Completed work is recorded in CHANGELOG.md.
 
 ## P3 / Accepted
 - /api/auth/me 401 console noise for anonymous visitors (cosmetic).
-- Stripe remains DORMANT behind settings.card_payments_enabled (user choice).
+- Legacy Stripe path dormant (Mintage Pay now handles card/crypto behind settings.card_payments_enabled).
+- Security audit LOWs (Oct 31): narrow CORS_ORIGIN_REGEX to exact hosts; owner-check on GET /payments/status/{id}; Mongo-backed checkout/support throttles; add CSP header; checkout quantity cap.
+- Mintage Pay flow never exercised by the agent/testing agent (owner-authored) — sandbox verification (invoice → webhook → verified) still pending.
 - Super admin not demotable via env removal once stored in DB.
 - No stock check at order creation (decrement at verify by design).
