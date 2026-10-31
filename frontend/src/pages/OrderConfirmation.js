@@ -222,7 +222,7 @@ export default function OrderConfirmation() {
           </div>
         ))}
         <div className="border-t border-[#DDD7CF] mt-4 pt-4 space-y-2">
-          {(order.discount_amount > 0 || order.rewards_discount > 0 || (order.coupon_discount || 0) > 0 || (order.card_fee || 0) > 0) && (
+          {(order.discount_amount > 0 || order.rewards_discount > 0 || (order.coupon_discount || 0) > 0 || (order.etransfer_discount || 0) > 0 || (order.card_fee || 0) > 0) && (
             <div className="flex justify-between text-sm">
               <span className="text-[#6E675F]">Subtotal</span>
               <span className="text-[#1A1A1A]">${(order.subtotal || order.total).toFixed(2)}</span>
@@ -245,6 +245,12 @@ export default function OrderConfirmation() {
               <span className="text-[#2D6A4F] font-medium" data-testid="confirmation-coupon-amount">−${c.discount.toFixed(2)}</span>
             </div>
           ))}
+          {(order.etransfer_discount || 0) > 0 && (
+            <div className="flex justify-between text-sm" data-testid="confirmation-etransfer-discount-row">
+              <span className="text-[#2D6A4F] font-medium">e-Transfer discount</span>
+              <span className="text-[#2D6A4F] font-medium" data-testid="confirmation-etransfer-discount-amount">−${order.etransfer_discount.toFixed(2)}</span>
+            </div>
+          )}
           {(order.rewards_discount || 0) > 0 && (
             <div className="flex justify-between text-sm" data-testid="confirmation-rewards-row">
               <span className="text-[#8A6D2F] font-medium">Rewards ({order.rewards_points_used} points)</span>

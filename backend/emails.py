@@ -74,6 +74,8 @@ def _discount_lines(order: dict) -> str:
     if order.get("discount_amount") and not per_line_discounts:
         out += _summary_row("Bulk discounts", f"−{_money(order['discount_amount'])}", "#2D6A4F")
     out += _coupon_lines(order)
+    if order.get("etransfer_discount"):
+        out += _summary_row("e-Transfer discount", f"−{_money(order['etransfer_discount'])}", "#2D6A4F")
     if order.get("rewards_discount"):
         out += _summary_row("Rewards applied", f"−{_money(order['rewards_discount'])}", "#8A6D2F")
     return out

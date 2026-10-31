@@ -7,6 +7,7 @@ import { useAuth } from "../../context/AuthContext";
 import { Checkbox } from "../../components/ui/checkbox";
 import { printShippingLabel, printPackingSlip } from "../../lib/printDocs";
 import { StatusBadge } from "../../components/StatusBadge";
+import { PaymentMethodBadge } from "../../components/PaymentMethodBadge";
 import { OrderNotesButton } from "./OrderNotes";
 import { SortableHead } from "../../components/SortableHead";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
@@ -272,6 +273,7 @@ export const AdminOrders = () => {
                 <SortableHead label="Date" active={sortField === "date"} dir={sortDir} onClick={() => headerSort("date")} testid="orders-sort-date" />
                 <TableHead>Match Sender Email</TableHead>
                 <SortableHead label="Match Amount" active={sortField === "total"} dir={sortDir} onClick={() => headerSort("total")} testid="orders-sort-amount" />
+                <TableHead>Payment</TableHead>
                 <TableHead>Items</TableHead>
                 <TableHead>Tracking</TableHead>
                 <SortableHead label="Status" active={sortField === "status"} dir={sortDir} onClick={() => headerSort("status")} testid="orders-sort-status" />
@@ -312,6 +314,14 @@ export const AdminOrders = () => {
                     <span className={o.status === "pending" ? "font-bold text-[#6B5D50] bg-[#EAE5DE] px-2 py-1 rounded" : "font-medium"} data-testid={`admin-order-amount-${o.order_number}`}>
                       ${o.total.toFixed(2)}
                     </span>
+                  </TableCell>
+                  <TableCell>
+                    <PaymentMethodBadge order={o} testid={`admin-order-payment-${o.order_number}`} />
+                    {(o.etransfer_discount || 0) > 0 && (
+                      <p className="text-[10px] text-[#2D6A4F] mt-1 whitespace-nowrap" data-testid={`admin-order-etransfer-discount-${o.order_number}`}>
+                        −${o.etransfer_discount.toFixed(2)} e-Transfer disc.
+                      </p>
+                    )}
                   </TableCell>
                   <TableCell className="text-[#6E675F] max-w-[200px] truncate">
                     {o.items.map((i) => `${i.name} ×${i.quantity}`).join(", ")}

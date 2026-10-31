@@ -80,6 +80,8 @@ DEFAULT_SETTINGS = {
     "card_payments_enabled": False,
     "card_fee_percent": 2.9,
     "card_fee_fixed": 0.30,
+    "etransfer_discount_enabled": False,
+    "etransfer_discount_percent": 5.0,
     "low_stock_threshold": 5,
     "notification_emails": [],
 }

@@ -166,6 +166,8 @@ class StoreSettings(BaseModel):
     card_payments_enabled: bool = False
     card_fee_percent: float = 2.9
     card_fee_fixed: float = 0.30
+    etransfer_discount_enabled: bool = False
+    etransfer_discount_percent: float = 5.0
     low_stock_threshold: int = 5
     notification_emails: List[str] = []
 
@@ -281,6 +283,7 @@ class Order(BaseModel):
     coupon_code: Optional[str] = None
     coupon_discount: float = 0.0
     coupons_applied: List[CouponApplied] = []
+    etransfer_discount: float = 0.0
     package_protection: float = 0.0
     research_ack: bool = False
     shipping_fee: float = 0.0

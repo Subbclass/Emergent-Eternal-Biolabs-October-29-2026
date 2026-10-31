@@ -154,6 +154,8 @@ def _normalize_settings(body: StoreSettings) -> StoreSettings:
     body.shipping_rate_table = _clean_rate_table(body.shipping_rate_table)
     if min(body.shipping_fee, body.express_shipping_fee, body.free_shipping_threshold) < 0:
         raise HTTPException(status_code=400, detail="Shipping prices cannot be negative")
+    if not 0 <= body.etransfer_discount_percent <= 100:
+        raise HTTPException(status_code=400, detail="e-Transfer discount must be between 0 and 100 percent")
     return body
 
 

@@ -234,6 +234,18 @@ async def card_fee_for(pre_fee_total: float) -> float:
     return round(pre_fee_total * pct / 100 + fixed, 2)
 
 
+async def etransfer_discount_for(method: str, base: float) -> float:
+    """Stackable e-Transfer incentive: a % off the post-coupon merchandise total (0 unless enabled)."""
+    if method != "etransfer" or base <= 0:
+        return 0.0
+    sdoc = await db.settings.find_one({"key": "store_settings"},
+                                      {"_id": 0, "etransfer_discount_enabled": 1, "etransfer_discount_percent": 1}) or {}
+    if not sdoc.get("etransfer_discount_enabled"):
+        return 0.0
+    pct = float(sdoc.get("etransfer_discount_percent", 5.0))
+    return round(min(base * pct / 100, base), 2) if pct > 0 else 0.0
+
+
 POSTAL_RE = re.compile(r"^[A-Za-z]\d[A-Za-z][ -]?\d[A-Za-z]\d$")
 
 def validate_shipping_address(sa: ShippingAddress) -> ShippingAddress:
@@ -363,10 +375,12 @@ async def _price_order(body: OrderCreate, user: User) -> dict:
     applied, discount_amount, coupon_discount = await _coupon_stage(body, user, items, subtotal, volume_discount)
     merch_total = round(subtotal - discount_amount, 2)
     after_coupon = round(merch_total - coupon_discount, 2)
-    rewards_discount, points_used = await _resolve_rewards(user, body.redeem_points, after_coupon)
-    fees = await _shipping_and_fees(body, items, merch_total, round(after_coupon - rewards_discount, 2))
+    etransfer_discount = await etransfer_discount_for(body.payment_method, after_coupon)
+    after_etransfer = round(after_coupon - etransfer_discount, 2)
+    rewards_discount, points_used = await _resolve_rewards(user, body.redeem_points, after_etransfer)
+    fees = await _shipping_and_fees(body, items, merch_total, round(after_etransfer - rewards_discount, 2))
     return {"items": items, "subtotal": subtotal, "discount_amount": discount_amount,
-            "coupons": applied, "coupon_discount": coupon_discount,
+            "coupons": applied, "coupon_discount": coupon_discount, "etransfer_discount": etransfer_discount,
             "rewards_discount": rewards_discount, "points_used": points_used, **fees}
 
 
@@ -390,6 +404,7 @@ def _build_order(body: OrderCreate, user: User, p: dict, shipping_address: Shipp
         coupon_code=p["coupons"][0]["coupon"]["code"] if p["coupons"] else None,
         coupon_discount=p["coupon_discount"],
         coupons_applied=[CouponApplied(code=a["coupon"]["code"], discount=a["discount"]) for a in p["coupons"]],
+        etransfer_discount=p["etransfer_discount"],
         package_protection=p["package_protection"], research_ack=True,
         shipping_fee=p["shipping"],
         shipping_method=body.shipping_method,

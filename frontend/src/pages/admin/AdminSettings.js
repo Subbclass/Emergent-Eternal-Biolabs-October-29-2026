@@ -56,6 +56,8 @@ export const AdminSettings = () => {
       card_payments_enabled: !!form.card_payments_enabled,
       card_fee_percent: parseFloat(form.card_fee_percent) || 0,
       card_fee_fixed: parseFloat(form.card_fee_fixed) || 0,
+      etransfer_discount_enabled: !!form.etransfer_discount_enabled,
+      etransfer_discount_percent: Math.min(100, Math.max(0, parseFloat(form.etransfer_discount_percent) || 0)),
       low_stock_threshold: parseInt(form.low_stock_threshold, 10) || 0,
       bundles_visible: !!form.bundles_visible,
       etransfer_steps: form.etransfer_steps.map((s) => s.text.trim()).filter(Boolean),
@@ -187,6 +189,34 @@ export const AdminSettings = () => {
       )}
 
       <ShippingSettingsCard form={form} setForm={setForm} set={set} />
+
+      <div className="border border-[#DDD7CF] rounded-lg bg-white p-8" data-testid="admin-etransfer-discount-settings">
+        <div className="flex items-center justify-between mb-2">
+          <h2 className="font-display text-lg uppercase tracking-wide text-[#1A1A1A]">e-Transfer Discount</h2>
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-[#6E675F]" data-testid="settings-etransfer-discount-state">{form.etransfer_discount_enabled ? "Enabled" : "Disabled"}</span>
+            <Switch
+              checked={!!form.etransfer_discount_enabled}
+              onCheckedChange={(v) => setForm((f) => ({ ...f, etransfer_discount_enabled: v, etransfer_discount_percent: f.etransfer_discount_percent ?? 5 }))}
+              data-testid="settings-etransfer-discount-toggle"
+            />
+          </div>
+        </div>
+        <p className="text-sm text-[#6E675F] mb-6">
+          {form.etransfer_discount_enabled
+            ? "Every customer who pays by Interac e-Transfer gets this percentage off. It stacks on top of coupons, affiliate codes and bulk discounts (applied to the merchandise total after those), and is shown at checkout, on the order page and in emails."
+            : "Switched off — e-Transfer orders are charged full price. Flip the toggle to reward customers for paying by e-Transfer (default 5%)."}
+        </p>
+        <div className="max-w-xs">
+          <Label htmlFor="s-etdisc">Discount (%)</Label>
+          <Input id="s-etdisc" type="number" min="0" max="100" step="0.5" data-testid="settings-etransfer-discount-percent" value={form.etransfer_discount_percent ?? 5} onChange={set("etransfer_discount_percent")} disabled={!form.etransfer_discount_enabled} className="mt-1 disabled:opacity-50" />
+        </div>
+        {form.etransfer_discount_enabled && (
+          <p className="text-xs text-[#6E675F] mt-4" data-testid="etransfer-discount-example">
+            Example: a $100 e-Transfer order (after coupons) is discounted to ${(100 - (parseFloat(form.etransfer_discount_percent) || 0)).toFixed(2)} before shipping.
+          </p>
+        )}
+      </div>
 
       <div className="border border-[#DDD7CF] rounded-lg bg-white p-8" data-testid="admin-volume-discounts">
         <h2 className="font-display text-lg uppercase tracking-wide text-[#1A1A1A] mb-2">Volume Discounts (Store Default)</h2>

@@ -159,6 +159,29 @@ async def _customer_stats(since_iso: str) -> dict:
     return {"total": total, "new_30d": new_30d, "buyers": buyers, "repeat_rate": repeat_rate}
 
 
+PAYMENT_METHOD_LABELS = {"etransfer": "e-Transfer", "card": "Debit Card", "credit": "Credit Card", "crypto": "Crypto"}
+# Legacy Stripe orders carry payment_method "card" + a stripe_session_id → reported as credit card.
+_PAYMENT_KEY = {"$cond": [{"$and": [{"$eq": ["$payment_method", "card"]}, {"$gt": ["$stripe_session_id", None]}]},
+                          "credit", {"$ifNull": ["$payment_method", "etransfer"]}]}
+
+
+async def _payment_method_stats(since_iso: str) -> list:
+    """Paid orders split by payment method — all-time plus the last 30 days."""
+    in_window = {"$gte": ["$created_at", since_iso]}
+    rows = await db.orders.aggregate([
+        {"$match": {"status": {"$in": PAID_STATUSES}}},
+        {"$group": {"_id": _PAYMENT_KEY, "orders": {"$sum": 1}, "revenue": {"$sum": "$total"},
+                    "orders_30d": {"$sum": {"$cond": [in_window, 1, 0]}},
+                    "revenue_30d": {"$sum": {"$cond": [in_window, "$total", 0]}}}},
+        {"$sort": {"orders": -1, "_id": 1}},
+    ]).to_list(10)
+    total = sum(r["orders"] for r in rows) or 1
+    return [{"method": r["_id"], "label": PAYMENT_METHOD_LABELS.get(r["_id"], r["_id"]),
+             "orders": r["orders"], "revenue": round(r["revenue"], 2),
+             "orders_30d": r["orders_30d"], "revenue_30d": round(r["revenue_30d"], 2),
+             "share": round(r["orders"] / total * 100, 1)} for r in rows]
+
+
 async def _demand_signals() -> list:
     """Out-of-stock demand: how many customers are waiting per product."""
     rows = await db.stock_alerts.aggregate([
@@ -195,6 +218,7 @@ async def admin_stats(admin: User = Depends(require_admin)) -> dict:
         "points": await _points_stats(),
         "top_products_30d": await _top_products_stats(d30),
         "customers": await _customer_stats(d30),
+        "payment_methods": await _payment_method_stats(d30),
         "demand_signals": await _demand_signals(),
     }
 

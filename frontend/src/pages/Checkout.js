@@ -36,11 +36,11 @@ const PAY_MARKS = {
 };
 const ONLINE_METHODS = ["card", "crypto"];
 
-function PaymentMethodPicker({ value, onChange, feePercent, feeFixed }) {
+function PaymentMethodPicker({ value, onChange, feePercent, feeFixed, etransferPct }) {
   const options = [
     { id: "card", label: "Pay by Debit Card", note: `Debit card, in a secure window on this page. Credit cards will not work. +${feePercent}% + $${feeFixed.toFixed(2)} processing fee.` },
     { id: "crypto", label: "Pay with crypto", note: "USDC or USDT from your crypto wallet or exchange, in a secure window on this page." },
-    { id: "etransfer", label: "Interac e-Transfer", note: "No fees · verified manually" },
+    { id: "etransfer", label: "Interac e-Transfer", note: etransferPct > 0 ? `Save ${etransferPct}% on your order · no fees · verified manually` : "No fees · verified manually" },
   ];
   return (
     <div role="radiogroup" aria-label="Payment method" className="grid grid-cols-1 gap-3 mb-8" data-testid="payment-method-picker">
@@ -60,7 +60,14 @@ function PaymentMethodPicker({ value, onChange, feePercent, feeFixed }) {
             <span className={`w-4 h-4 shrink-0 rounded-full border-2 ${value === id ? "border-[#8C7B6B] bg-[#8C7B6B]" : "border-[#DDD7CF]"}`} />
             <span className="text-sm font-semibold text-[#1A1A1A]">{label}</span>
             {id === "etransfer" ? (
-              <Mail className={`w-5 h-5 ${value === id ? "text-[#8C7B6B]" : "text-[#6E675F]"}`} />
+              <>
+                <Mail className={`w-5 h-5 ${value === id ? "text-[#8C7B6B]" : "text-[#6E675F]"}`} />
+                {etransferPct > 0 && (
+                  <span className="text-[10px] font-bold tracking-wide uppercase bg-[#E6F4EA] text-[#2D6A4F] border border-[#B7DFC3] rounded px-1.5 py-0.5" data-testid="payment-method-etransfer-save-tag">
+                    Save {etransferPct}%
+                  </span>
+                )}
+              </>
             ) : (
               <span className="flex flex-wrap items-center gap-2">
                 {PAY_MARKS[id].map((m) => (
@@ -159,15 +166,18 @@ export default function Checkout() {
     }
   });
   const afterDiscounts = running;
+  const etransferPct = settings?.etransfer_discount_enabled ? +(settings?.etransfer_discount_percent ?? 5) : 0;
+  const etransferDiscount = paymentMethod === "etransfer" && etransferPct > 0 ? +Math.min((afterDiscounts * etransferPct) / 100, afterDiscounts).toFixed(2) : 0;
+  const afterEtransfer = +(afterDiscounts - etransferDiscount).toFixed(2);
   const shipBase = +(subtotal - bulkApplied).toFixed(2);
   const standardDue = shippingFeeFor(shipCfg, "standard", shipBase, units);
   const expressDue = shippingFeeFor(shipCfg, "express", shipBase, units);
   const shippingDue = shippingMethod === "express" ? expressDue : standardDue;
   const redeemRate = settings?.rewards_redeem_rate || 100;
   const rewardsAvailable = !!settings?.rewards_enabled && (user?.points || 0) > 0;
-  const rewardsValue = rewardsAvailable ? +Math.min(user.points / redeemRate, afterDiscounts).toFixed(2) : 0;
+  const rewardsValue = rewardsAvailable ? +Math.min(user.points / redeemRate, afterEtransfer).toFixed(2) : 0;
   const rewardsApplied = redeem && rewardsValue > 0 ? rewardsValue : 0;
-  const protectionBase = +(afterDiscounts - rewardsApplied + shippingDue).toFixed(2);
+  const protectionBase = +(afterEtransfer - rewardsApplied + shippingDue).toFixed(2);
   const protectionFee = protection ? +(protectionBase * 0.02).toFixed(2) : 0;
   const payTotal = +(protectionBase + protectionFee).toFixed(2);
   const feePercent = settings?.card_fee_percent ?? 2.9;
@@ -312,7 +322,7 @@ export default function Checkout() {
           <ShippingMethodPicker value={shippingMethod} onChange={setShippingMethod} cfg={shipCfg} standardDue={standardDue} expressDue={expressDue} />
 
           {settings?.card_payments_enabled && (
-            <PaymentMethodPicker value={paymentMethod} onChange={setPaymentMethod} feePercent={feePercent} feeFixed={feeFixed} />
+            <PaymentMethodPicker value={paymentMethod} onChange={setPaymentMethod} feePercent={feePercent} feeFixed={feeFixed} etransferPct={etransferPct} />
           )}
 
           {!onlinePay || !settings?.card_payments_enabled ? (
@@ -484,6 +494,12 @@ export default function Checkout() {
                   <span className="text-[#2D6A4F] font-medium" data-testid={`checkout-coupon-amount-${r.code}`}>−${r.amount.toFixed(2)}</span>
                 </div>
               ))}
+              {etransferDiscount > 0 && (
+                <div className="flex justify-between text-sm" data-testid="checkout-etransfer-discount-row">
+                  <span className="text-[#2D6A4F] font-medium">e-Transfer discount ({etransferPct}%)</span>
+                  <span className="text-[#2D6A4F] font-medium" data-testid="checkout-etransfer-discount-amount">−${etransferDiscount.toFixed(2)}</span>
+                </div>
+              )}
               {rewardsApplied > 0 && (
                 <div className="flex justify-between text-sm" data-testid="checkout-rewards-row">
                   <span className="text-[#8A6D2F] font-medium">Rewards</span>
