@@ -25,6 +25,7 @@ Prioritized backlog. Completed work is recorded in CHANGELOG.md.
 - /api/auth/me 401 console noise for anonymous visitors (cosmetic).
 - Legacy Stripe path dormant (Mintage Pay now handles card/crypto behind settings.card_payments_enabled).
 - Security audit LOWs (Oct 31): narrow CORS_ORIGIN_REGEX to exact hosts; owner-check on GET /payments/status/{id}; Mongo-backed checkout/support throttles; add CSP header; checkout quantity cap.
+- Object-storage recovery: 27 files stranded in old universal-key namespace (see CHANGELOG batch 79) — support ticket or admin re-upload; remove `memory/recovered/` once restored.
 - Mintage Pay flow never exercised by the agent/testing agent (owner-authored) — sandbox verification (invoice → webhook → verified) still pending.
 - Super admin not demotable via env removal once stored in DB.
 - No stock check at order creation (decrement at verify by design).

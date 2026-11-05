@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "react-router-dom";
 import { Plus, Star, BadgeCheck } from "lucide-react";
 import { StarRating } from "./StarRating";
+import { SafeImage } from "./SafeImage";
 
 function SizeChips({ p }) {
   const navigate = useNavigate();
@@ -37,7 +38,7 @@ export function ProductCard({ p, i = 0, onAdd }) {
       style={{ animationDelay: `${Math.min(i, 8) * 50}ms` }}
     >
       <div className="relative bg-white rounded-lg overflow-hidden aspect-[4/3] mb-3 sm:mb-5 transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_20px_50px_-20px_rgba(140,123,107,0.35)]">
-        <img src={p.image_url} alt={p.name} className="w-full h-full object-cover" loading="lazy" />
+        <SafeImage src={p.image_url} alt={p.name} className="w-full h-full object-cover" iconClassName="w-10 h-10" loading="lazy" testid={`product-card-image-${p.id}`} />
         {p.featured && (
           <span className="absolute top-2 left-2 sm:top-3 sm:left-3 inline-flex items-center gap-1 bg-[#8C7B6B] text-white text-[10px] tracking-[0.12em] uppercase font-semibold px-2.5 py-1 rounded-none" data-testid={`best-seller-badge-${p.id}`}>
             <Star className="w-3 h-3 fill-white" /> Best Seller

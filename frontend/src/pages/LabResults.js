@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { FlaskConical, FileText, ArrowRight } from "lucide-react";
 import api from "../lib/api";
 import { Seo } from "../components/Seo";
+import { SafeImage } from "../components/SafeImage";
 
 function DetailRow({ label, value }) {
   if (!value) return null;
@@ -47,7 +48,7 @@ export default function LabResults() {
           {results.map((r) => (
             <div key={r.id} className="border border-[#DDD7CF] rounded-lg bg-white p-6 flex flex-col" data-testid={`lab-result-card-${r.id}`}>
               <div className="flex items-center gap-4 mb-4">
-                <img src={r.image_url} alt={r.name} className="w-16 h-16 rounded-lg object-cover border border-[#EFEBE6]" />
+                <SafeImage src={r.image_url} alt={r.name} className="w-16 h-16 rounded-lg object-cover border border-[#EFEBE6]" iconClassName="w-6 h-6" />
                 <div className="min-w-0">
                   <p className="font-medium text-[#1A1A1A] leading-snug">{r.name}</p>
                   <p className="text-sm text-[#6E675F]">{r.dosage}</p>

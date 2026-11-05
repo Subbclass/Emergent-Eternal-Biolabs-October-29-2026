@@ -6,6 +6,7 @@ import api from "../lib/api";
 import { sizeLabel } from "../lib/variants";
 import { useCart } from "../context/CartContext";
 import { StarRating } from "../components/StarRating";
+import { SafeImage } from "../components/SafeImage";
 import { Seo, siteOrigin } from "../components/Seo";
 import { NotifyMe } from "../components/NotifyMe";
 import { ProductReviews } from "../components/ProductReviews";
@@ -211,7 +212,7 @@ export default function ProductDetail() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-20">
         <div>
           <div className="relative bg-white rounded-lg overflow-hidden aspect-square">
-            <img src={product.image_url} alt={product.name} className="w-full h-full object-cover" data-testid="product-detail-image" />
+            <SafeImage src={product.image_url} alt={product.name} className="w-full h-full object-cover" iconClassName="w-16 h-16" testid="product-detail-image" />
             <span className="absolute top-4 right-4 inline-flex items-center gap-1 bg-white/90 backdrop-blur text-[#2D6A4F] text-[11px] tracking-[0.12em] uppercase font-semibold px-3 py-1.5 rounded-none border border-[#DDD7CF]" data-testid="product-detail-lab-certified">
               <BadgeCheck className="w-3.5 h-3.5" /> Lab Certified
             </span>
