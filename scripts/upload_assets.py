@@ -10,7 +10,7 @@ STORAGE_URL = "https://integrations.emergentagent.com/objstore/api/v1/storage"
 APP_NAME = "eternal-biolabs"
 OUT = '/app/scripts/output'
 
-key = requests.post(f"{STORAGE_URL}/init", json={"emergent_key": os.environ["EMERGENT_LLM_KEY"]}, timeout=30).json()["storage_key"]
+key = requests.post(f"{STORAGE_URL}/init", json={"emergent_key": os.environ.get("STORAGE_EMERGENT_KEY") or os.environ["EMERGENT_LLM_KEY"]}, timeout=30).json()["storage_key"]
 client = MongoClient(os.environ['MONGO_URL'])
 db = client[os.environ['DB_NAME']]
 

@@ -23,7 +23,7 @@ RECOVERED = Path("/app/memory/recovered")
 MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".pdf": "application/pdf"}
 DRY = "--dry-run" in sys.argv
 
-key = requests.post(f"{STORAGE_URL}/init", json={"emergent_key": os.environ["EMERGENT_LLM_KEY"]}, timeout=30).json()["storage_key"]
+key = requests.post(f"{STORAGE_URL}/init", json={"emergent_key": os.environ.get("STORAGE_EMERGENT_KEY") or os.environ["EMERGENT_LLM_KEY"]}, timeout=30).json()["storage_key"]
 HDR = {"X-Storage-Key": key}
 db = MongoClient(os.environ["MONGO_URL"])[os.environ["DB_NAME"]]
 

@@ -33,6 +33,7 @@
 - **test_credentials.md** — seeded test accounts/session tokens (preview-only).
 
 ## Current-state snapshot (2026-06, after batch 69)
+- Object storage: Emergent objstore authenticated with `STORAGE_EMERGENT_KEY` (fallback EMERGENT_LLM_KEY); key is injected into the backend process env, not .env.
 - Scheduled work: platform crons in `.emergent/crons.yml` (review-requests daily 10:00 Toronto, 10 days after delivery, +20 pts). No in-process loops for schedules.
 - Social proof: 6 imported product reviews + 19 store testimonials (+2 shown on zero-review product pages) (`imported_reviews.py`, seeded at startup, tombstone-aware deletes); `TestimonialStrip` on Home + Shop; `GET /api/testimonials`.
 - Production: https://eternalbiolabs.ca (Cloudflare) — needs REDEPLOY to receive batches 53–56.

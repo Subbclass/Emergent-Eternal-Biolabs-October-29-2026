@@ -11,7 +11,8 @@ from dotenv import load_dotenv
 load_dotenv(Path(__file__).parent / ".env")
 
 STORAGE_URL = "https://integrations.emergentagent.com/objstore/api/v1/storage"
-EMERGENT_KEY = os.environ.get("EMERGENT_LLM_KEY")
+# Dedicated storage key first (keeps the image namespace stable if the universal LLM key is ever rotated again).
+EMERGENT_KEY = os.environ.get("STORAGE_EMERGENT_KEY") or os.environ.get("EMERGENT_LLM_KEY")
 APP_NAME = "eternal-biolabs"
 MIME_TYPES = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png",
               "gif": "image/gif", "webp": "image/webp", "pdf": "application/pdf"}
