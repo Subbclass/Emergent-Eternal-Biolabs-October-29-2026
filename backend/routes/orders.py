@@ -801,17 +801,22 @@ async def create_payment_checkout(body: PaymentCheckoutIn, request: Request, use
     origin = body.origin_url.rstrip("/")
     if not origin.startswith(("https://", "http://")):
         raise HTTPException(status_code=400, detail="Invalid origin")
-    try:
-        invoice = await _open_mintage_invoice(order, origin)
-    except mintage.MintageError as e:
-        logger.error(f"Mintage invoice failed for {order['order_number']}: {e}")
-        raise HTTPException(status_code=502, detail="Could not start the payment. Please try again.") from e
+    invoice = await _start_mintage_invoice(order, origin)
     if mintage.is_paid(invoice):
         await _settle_mintage_invoice(invoice, base_url_from(request))
         raise HTTPException(status_code=400, detail="This order is already paid.")
     return_url, _ = _payment_urls(order, origin, invoice["id"])
     return {"checkout_url": mintage.rail_url(invoice["checkout_url"], order["payment_method"]),
             "session_id": invoice["id"], "return_path": return_url[len(origin):]}
+
+
+async def _start_mintage_invoice(order: dict, origin: str) -> dict:
+    """Open (or reuse) the Mintage invoice for this order, mapping provider failures to a 502 for the shopper."""
+    try:
+        return await _open_mintage_invoice(order, origin)
+    except mintage.MintageError as e:
+        logger.error(f"Mintage invoice failed for {order['order_number']}: {e}")
+        raise HTTPException(status_code=502, detail="Could not start the payment. Please try again.") from e
 
 
 async def _mark_paid(session_id: str, extra: Optional[dict] = None) -> bool:
@@ -856,23 +861,36 @@ async def _settle_mintage_invoice(invoice: dict, base_url: str) -> None:
         logger.warning(f"Mintage invoice {invoice['id']} is held for review — do not ship")
 
 
+async def _poll_stripe_session(session_id: str, base_url: str) -> None:
+    """Legacy Stripe sessions: ask Stripe, flip + fulfil once if paid."""
+    s = await asyncio.to_thread(stripe.checkout.Session.retrieve, session_id)
+    if s.payment_status != "paid" and s.status != "complete":
+        return
+    if await _mark_paid(session_id, {"stripe_payment_intent_id": s.payment_intent}):
+        await _fulfill_card_order(session_id, base_url)
+
+
+async def _refresh_unpaid_transaction(tx: dict, base_url: str) -> dict:
+    """Re-check an unpaid transaction with its provider; polling failures are logged, never surfaced."""
+    session_id = tx["session_id"]
+    try:
+        if tx.get("provider") == "mintage":
+            await _settle_mintage_invoice(await mintage.get_invoice(session_id), base_url)
+        else:
+            await _poll_stripe_session(session_id, base_url)
+    except Exception as e:
+        logger.warning(f"Payment status poll failed for {session_id}: {e}")
+        return tx
+    return await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0}) or tx
+
+
 @router.get("/payments/status/{session_id}")
 async def payment_status(session_id: str, request: Request) -> dict:
     tx = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
     if not tx:
         raise HTTPException(status_code=404, detail="Transaction not found")
     if tx.get("payment_status") != "paid":
-        try:
-            if tx.get("provider") == "mintage":
-                await _settle_mintage_invoice(await mintage.get_invoice(session_id), base_url_from(request))
-            else:  # legacy Stripe session
-                s = await asyncio.to_thread(stripe.checkout.Session.retrieve, session_id)
-                if s.payment_status == "paid" or s.status == "complete":
-                    if await _mark_paid(session_id, {"stripe_payment_intent_id": s.payment_intent}):
-                        await _fulfill_card_order(session_id, base_url_from(request))
-            tx = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
-        except Exception as e:
-            logger.warning(f"Payment status poll failed for {session_id}: {e}")
+        tx = await _refresh_unpaid_transaction(tx, base_url_from(request))
     return {"session_id": tx["session_id"], "status": tx["status"],
             "payment_status": tx["payment_status"], "order_id": tx.get("order_id")}
 

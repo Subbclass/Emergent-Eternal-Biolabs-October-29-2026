@@ -126,7 +126,7 @@ def _address_block(order: dict) -> str:
     if a.get("line2"):
         lines.append(a["line2"])
     lines.append(f"{a.get('city', '')}, {a.get('province', '')} {a.get('postal_code', '')}")
-    body = "<br>".join(html.escape(l) for l in lines if l)
+    body = "<br>".join(html.escape(line) for line in lines if line)
     return (f"<div style='background:#F7F5F2;border:1px solid #DDD7CF;border-radius:6px;padding:14px 16px;"
             f"font-size:13px;margin:16px 0;'><strong style='font-size:11px;letter-spacing:2px;color:#6E675F;'>SHIP TO</strong><br>{body}</div>")
 
@@ -412,8 +412,9 @@ def send_test_email(to: str, base_url: str = "") -> dict:
     except Exception as e:
         logger.error(f"Test email to {to} failed: {e}{_hint(e)}")
         raise RuntimeError(f"{e}{_hint(e)}") from e
-    logger.info(f"Sent test email to {to} (id={result.get('id')})")
-    return {"ok": True, "id": result.get("id"), "to": to, "sender": sender}
+    else:
+        logger.info(f"Sent test email to {to} (id={result.get('id')})")
+        return {"ok": True, "id": result.get("id"), "to": to, "sender": sender}
 
 
 

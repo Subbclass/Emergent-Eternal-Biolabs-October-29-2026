@@ -47,14 +47,14 @@ async def create_invoice(order: dict, idempotency_key: str, return_url: str, can
         "currency": "CAD",
         "order_id": order["order_number"],
         "description": f"Order {order['order_number']}",
-        "buyer_email": order.get("email") or None,   # dropped below when empty
         "redirect_url": return_url,   # its origin is the one site allowed to frame the payment pop-up
         "cancel_url": cancel_url,
         "metadata": {"order_id": order["id"]},
         "expires_in_minutes": INVOICE_EXPIRY_MINUTES,
         "send_receipt": False,        # the store sends its own "payment received" email
     }
-    body = {k: v for k, v in body.items() if v is not None}   # Mintage refuses nulls (e.g. buyer_email)
+    if order.get("email"):            # Mintage refuses nulls, so the key is only sent when there is an address
+        body["buyer_email"] = order["email"]
     async with httpx.AsyncClient(timeout=20) as client:
         r = await client.post(f"{MINTAGE_BASE}/v1/invoices", json=body, headers=_headers(idempotency_key))
     if r.status_code not in (200, 201):
@@ -93,10 +93,8 @@ def rail_url(checkout_url: str, method: str) -> str:
     return urlunsplit((parts.scheme, parts.netloc, path, urlencode(query), parts.fragment))
 
 
-def verify_signature(header: str, raw_body: bytes, now: Optional[float] = None) -> bool:
-    """MintagePay-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">, at most 5 minutes old."""
-    if not MINTAGE_WEBHOOK_SECRET or not header:
-        return False
+def _parse_signature_header(header: str) -> tuple[str, list[str]]:
+    """'t=<unix seconds>,v1=<hex>[,v1=<hex>...]' -> (t, [v1, ...]); unknown keys are ignored."""
     t, sigs = "", []
     for part in header.split(","):
         key, _, value = part.strip().partition("=")
@@ -104,9 +102,20 @@ def verify_signature(header: str, raw_body: bytes, now: Optional[float] = None) 
             t = value
         elif key == "v1":
             sigs.append(value)
-    if not t.isdigit() or not sigs:
+    return t, sigs
+
+
+def _is_fresh(t: str, now: Optional[float]) -> bool:
+    current = now if isinstance(now, (int, float)) else time.time()
+    return abs(current - int(t)) <= SIGNATURE_TOLERANCE_SECONDS
+
+
+def verify_signature(header: str, raw_body: bytes, now: Optional[float] = None) -> bool:
+    """MintagePay-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">, at most 5 minutes old."""
+    if not MINTAGE_WEBHOOK_SECRET or not header:
         return False
-    if abs((now if now is not None else time.time()) - int(t)) > SIGNATURE_TOLERANCE_SECONDS:
+    t, sigs = _parse_signature_header(header)
+    if not t.isdigit() or not sigs or not _is_fresh(t, now):
         return False
     expected = hmac.new(MINTAGE_WEBHOOK_SECRET.encode(), f"{t}.".encode() + raw_body, hashlib.sha256).hexdigest()
     return any(hmac.compare_digest(expected, s) for s in sigs)

@@ -818,3 +818,9 @@ Accepted/low: CORS wildcard (documented same-origin trade-off), payments/status 
 ### 2026-11-05 (batch 80) — Dedicated storage key restores the original image namespace (VERIFIED preview backend: storage.get_object returns the stranded uploads/bundle/COA files, 200 image/png)
 - New secret `STORAGE_EMERGENT_KEY` (backend, test+live, platform-injected into the process env — stripped from .env, see `.emergent/stripped_env_names`). `storage.py` uses it first, falling back to `EMERGENT_LLM_KEY`; `scripts/restore_assets.py` / `upload_assets.py` follow the same order. Image storage no longer depends on the universal LLM key.
 - The key unlocks the ORIGINAL namespace, so the 11 product photos, 10 bundle images and 6 COA JPEGs listed as missing in batch 79 are back (production serves them once the deploy completes). `memory/recovered/` can be deleted after confirming the live site.
+
+### 2026-11-09 (batch 81) — Code-review fixes (VERIFIED: ruff E/F/C901 clean except 1 pre-existing long line; pylint literal-comparison/used-before-assignment/nested-blocks 10.00/10; pytest mintage_unit + email_health + imported_reviews 32/32; curl payments/status 404 + admin email test 424 path)
+- "Possibly undefined" paths: `store.send_test_notification` and `emails.send_test_email` now use try/except/**else**; `orders.create_payment_checkout` delegates to new `_start_mintage_invoice()` (B9 ← B10).
+- `orders.payment_status` nesting 5 → 1: extracted `_poll_stripe_session()` + `_refresh_unpaid_transaction()` (early returns; poll failures still logged, never surfaced).
+- `mintage.verify_signature` CC 11 → 7 via `_parse_signature_header()` / `_is_fresh()`; removed both `is`-based None checks (`buyer_email` only added when present; clock via isinstance).
+- Tests: `assert d["ok"] is True` → truthiness; `find_one(...) is not None` → truthiness with message. `emails.py` E741 `l` → `line`.

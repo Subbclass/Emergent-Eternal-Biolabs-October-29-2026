@@ -70,7 +70,7 @@ class TestEmailTestEndpoint:
             r = requests.post(f"{BASE_URL}/api/admin/email/test", headers=ADMIN, timeout=60)
             assert r.status_code == 200, r.text
             d = r.json()
-            assert d["ok"] is True
+            assert d["ok"]
             assert isinstance(d["id"], str) and d["id"]
             assert d["to"] == SINK
             assert d["sender"].endswith("@eternalbiolabs.ca")

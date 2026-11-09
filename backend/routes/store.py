@@ -191,8 +191,9 @@ async def send_test_notification(request: Request, admin: User = Depends(require
     except RuntimeError as e:
         # 424 (not 502/504): Cloudflare swaps 5xx bodies for its own error page, hiding the Resend reason from the admin
         raise HTTPException(status_code=424, detail=f"Email could not be sent: {e}") from e
-    await log_admin_action(admin, "Sent test email", admin.email)
-    return result
+    else:
+        await log_admin_action(admin, "Sent test email", admin.email)
+        return result
 
 
 # ---------- Coupons ----------

@@ -157,7 +157,7 @@ class TestImportedFeedback:
         tid = db.testimonials.find_one({"source": "imported"})["id"]
         assert requests.delete(f"{API}/admin/testimonials/{tid}", timeout=15).status_code == 401
         assert requests.delete(f"{API}/admin/testimonials/{tid}", headers=ADMIN_H, timeout=15).status_code == 403
-        assert db.testimonials.find_one({"id": tid}) is not None
+        assert db.testimonials.find_one({"id": tid}), "forbidden delete must leave the testimonial in place"
 
     def test_super_admin_delete_sticks_across_reseed(self, db: pymongo.database.Database) -> None:
         doc = db.testimonials.find_one({"import_key": "jayden-h"})
