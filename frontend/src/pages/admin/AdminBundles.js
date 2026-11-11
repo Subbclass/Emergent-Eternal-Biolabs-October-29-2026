@@ -9,6 +9,7 @@ import { Switch } from "../../components/ui/switch";
 import { Textarea } from "../../components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../components/ui/dialog";
 import { ImageUploader } from "./AdminProducts";
+import { BundleAIPanel } from "./BundleAIPanel";
 
 const EMPTY = { name: "", description: "", image_url: "", pricing_mode: "percent", fixed_price: "", percent_off: 10, is_active: true, components: [] };
 
@@ -198,6 +199,8 @@ export const AdminBundles = () => {
                 </Button>
               </div>
             </div>
+
+            <BundleAIPanel form={form} setForm={setForm} />
 
             <div className="border-t border-[#DDD7CF] pt-4">
               <Label>Pricing</Label>

@@ -10,9 +10,10 @@ from core import db
 from deps import get_current_user, require_admin, require_super_admin, log_admin_action, rewards_config, base_url_from
 from emails import send_test_email
 from models import (User, StoreSettings, SiteModeUpdate, DEFAULT_ETRANSFER_STEPS,
-                    CouponCreate, Coupon, CouponValidateIn, BundleCreate, Bundle, TickerUpdate,
+                    CouponCreate, Coupon, CouponValidateIn, BundleCreate, Bundle, BundleGenerateIn, TickerUpdate,
                     AffiliatePayoutIn, AffiliateAccountIn)
 from seed import DEFAULT_SETTINGS
+from bundle_ai import generate_stack_kit
 
 router = APIRouter()
 
@@ -655,6 +656,21 @@ async def list_bundles() -> list:
 async def admin_list_bundles(admin: User = Depends(require_admin)) -> list:
     docs = await db.bundles.find({}, {"_id": 0}).sort("created_at", -1).to_list(200)
     return [await _bundle_view(d) for d in docs]
+
+
+@router.post("/admin/bundles/generate")
+async def generate_bundle_kit(body: BundleGenerateIn, admin: User = Depends(require_admin)) -> dict:
+    if not body.name.strip() or not body.components:
+        raise HTTPException(status_code=400, detail="A bundle name and at least 1 product are required")
+    try:
+        kit = await generate_stack_kit(body.name.strip(), [c.model_dump() for c in body.components])
+    except LookupError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=502, detail=f"AI Stack Kit failed: {e}") from e
+    parts = [k for k in ("image_url", "description") if kit[k]]
+    await log_admin_action(admin, "Generated AI stack kit", body.name.strip(), details=", ".join(parts))
+    return kit
 
 
 @router.post("/admin/bundles")

@@ -371,6 +371,10 @@ class Bundle(BundleCreate):
     id: str
     created_at: str
 
+class BundleGenerateIn(BaseModel):
+    name: str
+    components: List[BundleComponent]
+
 class AdminToggle(BaseModel):
     is_admin: bool
 
