@@ -10,6 +10,7 @@ import { Textarea } from "../../components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../components/ui/dialog";
 import { ImageUploader } from "./AdminProducts";
 import { BundleAIPanel } from "./BundleAIPanel";
+import { BundleBulkGenerate } from "./BundleBulkGenerate";
 
 const EMPTY = { name: "", description: "", image_url: "", pricing_mode: "percent", fixed_price: "", percent_off: 10, is_active: true, components: [] };
 
@@ -102,9 +103,12 @@ export const AdminBundles = () => {
         <p className="text-sm text-[#6E675F]" data-testid="admin-bundles-count">
           <strong className="text-[#1A1A1A]">{bundles.length}</strong> bundle{bundles.length === 1 ? "" : "s"} — active ones appear on the public Bundles page.
         </p>
-        <Button onClick={openCreate} data-testid="add-bundle-button" className="bg-[#8C7B6B] hover:bg-[#75665A]">
-          <Plus className="w-4 h-4 mr-1" /> New Bundle
-        </Button>
+        <div className="flex items-center gap-2">
+          <BundleBulkGenerate bundles={bundles} onFinished={load} />
+          <Button onClick={openCreate} data-testid="add-bundle-button" className="bg-[#8C7B6B] hover:bg-[#75665A]">
+            <Plus className="w-4 h-4 mr-1" /> New Bundle
+          </Button>
+        </div>
       </div>
 
       {bundles.length === 0 ? (

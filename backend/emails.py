@@ -163,7 +163,8 @@ def _build(kind: str, order: dict, settings: dict, base_url: str = "") -> tuple[
                     f"on this order — apply them for a discount on your next checkout.</p>") if pts else ""
         if order.get("payment_method") in ("card", "crypto"):
             paid_by = "card" if order.get("payment_method") == "card" else "crypto"
-            intro = f"<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'>Your {paid_by} payment was received and your order is <strong>confirmed</strong>. We're preparing it for shipment.</p>"
+            intro = (f"<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'>Your {paid_by} payment was received and your order is "
+                     "<strong>confirmed</strong>. We're preparing it for shipment.</p>")
         else:
             intro = "<p style='font-size:14px;line-height:1.6;margin:0 0 8px 0;'>We've matched your e-Transfer and your order is <strong>confirmed</strong>. We're preparing it for shipment.</p>"
         inner = intro + _items_table(order) + pts_html + _order_link(base_url, order) + _address_block(order)

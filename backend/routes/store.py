@@ -13,7 +13,7 @@ from models import (User, StoreSettings, SiteModeUpdate, DEFAULT_ETRANSFER_STEPS
                     CouponCreate, Coupon, CouponValidateIn, BundleCreate, Bundle, BundleGenerateIn, TickerUpdate,
                     AffiliatePayoutIn, AffiliateAccountIn)
 from seed import DEFAULT_SETTINGS
-from bundle_ai import generate_stack_kit
+from bundle_ai import generate_stack_kit, start_bulk_kits, bulk_job_status, count_bundles_missing_image
 
 router = APIRouter()
 
@@ -671,6 +671,22 @@ async def generate_bundle_kit(body: BundleGenerateIn, admin: User = Depends(requ
     parts = [k for k in ("image_url", "description") if kit[k]]
     await log_admin_action(admin, "Generated AI stack kit", body.name.strip(), details=", ".join(parts))
     return kit
+
+
+@router.get("/admin/bundles/generate-missing")
+async def bulk_generate_status(_: User = Depends(require_admin)) -> dict:
+    return {**bulk_job_status(), "missing": await count_bundles_missing_image()}
+
+
+@router.post("/admin/bundles/generate-missing")
+async def bulk_generate_missing(admin: User = Depends(require_admin)) -> dict:
+    try:
+        status = await start_bulk_kits()
+    except RuntimeError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    if status["total"]:
+        await log_admin_action(admin, "Started bulk AI stack kits", f"{status['total']} bundle(s) without an image")
+    return {**status, "missing": status["total"]}
 
 
 @router.post("/admin/bundles")

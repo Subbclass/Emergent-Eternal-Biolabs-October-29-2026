@@ -30,3 +30,22 @@ def test_unknown_products_rejected_before_any_generation() -> None:
     r = requests.post(f"{API}/admin/bundles/generate", json=BODY, headers=ADMIN_H, timeout=15)
     assert r.status_code == 400
     assert r.json()["detail"] == "None of the selected products were found"
+
+
+def test_bulk_status_is_admin_only_and_reports_missing_count() -> None:
+    assert requests.get(f"{API}/admin/bundles/generate-missing", timeout=15).status_code == 401
+    assert requests.get(f"{API}/admin/bundles/generate-missing", headers=BUYER_H, timeout=15).status_code == 403
+    s = requests.get(f"{API}/admin/bundles/generate-missing", headers=ADMIN_H, timeout=15).json()
+    assert {"running", "total", "done", "results", "missing"} <= set(s)
+    assert isinstance(s["results"], list) and s["missing"] >= 0
+
+
+def test_bulk_start_with_nothing_missing_is_a_noop() -> None:
+    """Preview bundles all have images, so the job must finish immediately without spending any credits."""
+    s = requests.get(f"{API}/admin/bundles/generate-missing", headers=ADMIN_H, timeout=15).json()
+    if s["missing"] or s["running"]:
+        return
+    r = requests.post(f"{API}/admin/bundles/generate-missing", headers=ADMIN_H, timeout=15)
+    assert r.status_code == 200
+    assert not r.json()["running"] and r.json()["total"] == 0
+    assert requests.post(f"{API}/admin/bundles/generate-missing", headers=BUYER_H, timeout=15).status_code == 403

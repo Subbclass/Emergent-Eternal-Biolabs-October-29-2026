@@ -2,9 +2,12 @@
 Ported from the Velixir sister store; prompts adapted to the Eternal Biolabs warm editorial lab look."""
 import asyncio
 import base64
+import ipaddress
 import os
+import socket
 import uuid
 from datetime import datetime, timezone
+from urllib.parse import urlparse
 
 import requests
 from emergentintegrations.llm.chat import ImageContent, LlmChat, UserMessage
@@ -33,11 +36,23 @@ IMAGE_MODEL = ("gemini", "gemini-3.1-flash-image-preview")
 TEXT_MODEL = ("openai", "gpt-5.4-mini")
 
 
+def _assert_public_http_url(url: str) -> None:
+    """Reference photos may only come from public https hosts (never loopback/private/link-local)."""
+    parsed = urlparse(url)
+    if parsed.scheme != "https" or not parsed.hostname:
+        raise ValueError("Product image URL must be https")
+    for info in socket.getaddrinfo(parsed.hostname, None):
+        ip = ipaddress.ip_address(info[4][0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+            raise ValueError("Product image URL points to a non-public address")
+
+
 async def _load_product_image(image_url: str) -> bytes:
     if image_url.startswith("/api/files/"):
         data, _ = await asyncio.to_thread(get_object, image_url[len("/api/files/"):].split("?")[0])
         return data
-    resp = await asyncio.to_thread(requests.get, image_url, timeout=30)
+    await asyncio.to_thread(_assert_public_http_url, image_url)
+    resp = await asyncio.to_thread(requests.get, image_url, timeout=30, allow_redirects=False)
     resp.raise_for_status()
     return resp.content
 
@@ -96,17 +111,84 @@ async def _resolve_products(components: list) -> list:
     return products
 
 
-async def generate_stack_kit(name: str, components: list) -> dict:
-    """Returns {image_url, description, errors}; raises ValueError if both fail."""
+async def _with_retry(factory, what: str, attempts: int = 3):
+    """The universal key allows no parallel requests: on 429/rate-limit, back off and try again."""
+    for attempt in range(attempts):
+        try:
+            return await factory()
+        except Exception as e:  # noqa: BLE001 — provider SDKs raise many classes; we only inspect the message
+            if attempt == attempts - 1 or not any(m in str(e) for m in ("429", "RateLimit", "concurrent_request_limit")):
+                raise
+            delay = 3 * (attempt + 1)
+            logger.warning(f"Bundle AI {what} rate-limited, retrying in {delay}s")
+            await asyncio.sleep(delay)
+    return None
+
+
+async def generate_stack_kit(name: str, components: list, want_description: bool = True) -> dict:
+    """Returns {image_url, description, errors}; raises ValueError if everything requested fails.
+    Steps run one after another on purpose — the universal key rejects concurrent requests (429)."""
     products = await _resolve_products(components)
-    img, desc = await asyncio.gather(_generate_image(name, products), _generate_description(name, products),
-                                     return_exceptions=True)
-    errors = {}
-    for key, val in (("image", img), ("description", desc)):
-        if isinstance(val, Exception):
-            logger.error(f"Bundle AI {key} failed for '{name}': {val}")
-            errors[key] = str(val)[:200]
-    if len(errors) == 2:
-        raise ValueError("Both image and description generation failed")
-    return {"image_url": None if "image" in errors else img,
-            "description": None if "description" in errors else desc, "errors": errors}
+    steps = [("image", lambda: _generate_image(name, products))]
+    if want_description:
+        steps.append(("description", lambda: _generate_description(name, products)))
+    results, errors = {}, {}
+    for key, factory in steps:
+        try:
+            results[key] = await _with_retry(factory, key)
+        except Exception as e:  # noqa: BLE001 — one failed step must not hide the other's result
+            logger.error(f"Bundle AI {key} failed for '{name}': {e}")
+            errors[key] = str(e)[:200]
+    if len(errors) == len(steps):
+        raise ValueError("Generation failed" if len(steps) == 1 else "Both image and description generation failed")
+    return {"image_url": results.get("image"), "description": results.get("description"), "errors": errors}
+
+
+_MISSING_IMAGE = {"$or": [{"image_url": None}, {"image_url": ""}, {"image_url": {"$exists": False}}]}
+_job: dict = {"running": False, "total": 0, "done": 0, "results": [], "started_at": None, "finished_at": None}
+
+
+def bulk_job_status() -> dict:
+    return {**_job, "results": list(_job["results"])}
+
+
+async def count_bundles_missing_image() -> int:
+    return await db.bundles.count_documents(_MISSING_IMAGE)
+
+
+async def start_bulk_kits() -> dict:
+    """Kick off hero generation for every bundle without an image (description only filled where blank)."""
+    if _job["running"]:
+        raise RuntimeError("A bulk generation is already running")
+    bundles = await db.bundles.find(_MISSING_IMAGE, {"_id": 0, "id": 1, "name": 1, "components": 1, "description": 1}).to_list(200)
+    _job.update(running=bool(bundles), total=len(bundles), done=0, results=[],
+                started_at=datetime.now(timezone.utc).isoformat(), finished_at=None if bundles else datetime.now(timezone.utc).isoformat())
+    if bundles:
+        asyncio.create_task(_run_bulk(bundles))
+    return bulk_job_status()
+
+
+async def _bulk_one(bundle: dict) -> None:
+    entry = {"id": bundle["id"], "name": bundle["name"], "ok": False, "error": None}
+    try:
+        kit = await generate_stack_kit(bundle["name"], bundle.get("components") or [],
+                                       want_description=not (bundle.get("description") or "").strip())
+        update = {k: v for k, v in (("image_url", kit["image_url"]), ("description", kit["description"])) if v}
+        if update:
+            await db.bundles.update_one({"id": bundle["id"]}, {"$set": update})
+        entry.update(ok=bool(kit["image_url"]), error=kit["errors"].get("image"))
+    except Exception as e:  # noqa: BLE001 — one bad bundle must not stop the batch
+        entry["error"] = str(e)[:200]
+    finally:
+        _job["results"].append(entry)
+        _job["done"] += 1
+
+
+async def _run_bulk(bundles: list) -> None:
+    try:
+        for bundle in bundles:  # strictly sequential: the universal key allows one in-flight request
+            await _bulk_one(bundle)
+    finally:
+        _job.update(running=False, finished_at=datetime.now(timezone.utc).isoformat())
+        ok = sum(1 for r in _job["results"] if r["ok"])
+        logger.info(f"Bulk bundle kits finished: {ok}/{len(bundles)} images generated")
