@@ -119,6 +119,16 @@ class StockAlertCreate(BaseModel):
 
 class LabResultLinkIn(BaseModel):
     url: str
+    test_date: Optional[str] = None
+    lot_number: Optional[str] = None
+    lab: Optional[str] = None
+    purity: Optional[str] = None
+
+class CoaRecordUpdate(BaseModel):
+    test_date: Optional[str] = None
+    lot_number: Optional[str] = None
+    lab: Optional[str] = None
+    purity: Optional[str] = None
 
 class TrackIn(BaseModel):
     visitor_id: str

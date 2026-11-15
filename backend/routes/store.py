@@ -712,6 +712,24 @@ async def update_bundle(bundle_id: str, body: BundleCreate, admin: User = Depend
     return await _bundle_view(doc)
 
 
+@router.delete("/admin/bundles/{bundle_id}/image")
+async def delete_bundle_image(bundle_id: str, admin: User = Depends(require_admin)) -> dict:
+    """Clear a bundle's hero image; the stored file is retired too when nothing else references it."""
+    existing = await db.bundles.find_one({"id": bundle_id}, {"_id": 0, "name": 1, "image_url": 1})
+    if not existing:
+        raise HTTPException(status_code=404, detail="Bundle not found")
+    url = existing.get("image_url") or ""
+    await db.bundles.update_one({"id": bundle_id}, {"$set": {"image_url": None}})
+    if url.startswith("/api/files/"):
+        path = url[len("/api/files/"):].split("?")[0]
+        still_used = await db.bundles.count_documents({"image_url": {"$regex": f"^/api/files/{re.escape(path)}"}}, limit=1) \
+            or await db.products.count_documents({"image_url": {"$regex": f"^/api/files/{re.escape(path)}"}}, limit=1)
+        if not still_used:
+            await db.files.update_one({"storage_path": path}, {"$set": {"is_deleted": True}})
+    await log_admin_action(admin, "Removed bundle image", existing.get("name", bundle_id))
+    return {"removed": True, "image_url": None}
+
+
 @router.delete("/admin/bundles/{bundle_id}")
 async def delete_bundle(bundle_id: str, admin: User = Depends(require_admin)) -> dict:
     existing = await db.bundles.find_one({"id": bundle_id}, {"_id": 0})

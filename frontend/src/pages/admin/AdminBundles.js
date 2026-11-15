@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
-import { Plus, Trash2, Pencil, Boxes } from "lucide-react";
+import { Plus, Trash2, Pencil, Boxes, ImageOff } from "lucide-react";
 import api from "../../lib/api";
 import { Input } from "../../components/ui/input";
 import { Label } from "../../components/ui/label";
@@ -86,6 +86,17 @@ export const AdminBundles = () => {
     }
   };
 
+  const removeImage = async (b) => {
+    if (!window.confirm(`Delete the image for "${b.name}"? The bundle card will fall back to its first product's photo.`)) return;
+    try {
+      await api.delete(`/admin/bundles/${b.id}/image`);
+      toast.success("Bundle image deleted");
+      load();
+    } catch (e) {
+      toast.error(e.response?.data?.detail || "Failed to delete bundle image");
+    }
+  };
+
   const remove = async (b) => {
     if (!window.confirm(`Delete the bundle "${b.name}"?`)) return;
     try {
@@ -140,6 +151,11 @@ export const AdminBundles = () => {
                   </p>
                 </div>
                 <div className="flex gap-2 shrink-0">
+                  {b.image_url && (
+                    <Button size="sm" variant="outline" onClick={() => removeImage(b)} data-testid={`admin-bundle-delete-image-${b.id}`} title="Delete bundle image" className="text-[#6E675F]">
+                      <ImageOff className="w-4 h-4" />
+                    </Button>
+                  )}
                   <Button size="sm" variant="outline" onClick={() => openEdit(b)} data-testid={`admin-bundle-edit-${b.id}`}>
                     <Pencil className="w-4 h-4" />
                   </Button>

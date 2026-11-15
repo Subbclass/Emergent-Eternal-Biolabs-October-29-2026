@@ -62,9 +62,9 @@ export function ImageUploader({ value, onChange, testid, label }) {
         <Upload className="w-4 h-4 mr-1" /> {uploadLabel}
       </Button>
       {value && (
-        <button type="button" className="text-xs text-red-600 hover:underline" onClick={() => onChange("")}>
-          Remove
-        </button>
+        <Button type="button" variant="outline" size="sm" className="text-red-700 border-red-200 hover:bg-red-50" onClick={() => onChange("")} data-testid={testid ? `${testid}-remove` : undefined}>
+          <Trash2 className="w-4 h-4 mr-1" /> Delete image
+        </Button>
       )}
     </div>
   );

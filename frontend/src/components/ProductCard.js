@@ -61,18 +61,23 @@ export function ProductCard({ p, i = 0, onAdd }) {
       className="group animate-fade-in flex flex-col"
       style={{ animationDelay: `${Math.min(i, 8) * 50}ms` }}
     >
-      <div className="relative bg-white rounded-lg overflow-hidden aspect-[4/3] mb-3 sm:mb-5 transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_20px_50px_-20px_rgba(140,123,107,0.35)]">
+      <div className="relative bg-white rounded-lg overflow-hidden aspect-square mb-2.5 sm:mb-4 transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_20px_50px_-20px_rgba(140,123,107,0.35)]">
         <SafeImage src={p.image_url} alt={p.name} className="w-full h-full object-cover" iconClassName="w-10 h-10" loading="lazy" testid={`product-card-image-${p.id}`} />
         {p.featured && (
-          <span className="absolute top-2 left-2 sm:top-3 sm:left-3 inline-flex items-center gap-1 bg-[#8C7B6B] text-white text-[10px] tracking-[0.12em] uppercase font-semibold px-2.5 py-1 rounded-none" data-testid={`best-seller-badge-${p.id}`}>
-            <Star className="w-3 h-3 fill-white" /> Best Seller
+          <span className="absolute top-2 left-2 inline-flex items-center gap-1 bg-[#8C7B6B] text-white text-[9px] sm:text-[10px] tracking-[0.12em] uppercase font-semibold px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-none max-w-[calc(100%-44px)] truncate" data-testid={`best-seller-badge-${p.id}`}>
+            <Star className="w-3 h-3 fill-white shrink-0" /> Best Seller
           </span>
         )}
-        <span className="absolute top-2 right-2 sm:top-3 sm:right-3 inline-flex items-center gap-1 bg-white/90 backdrop-blur text-[#2D6A4F] text-[10px] tracking-[0.1em] uppercase font-semibold px-2 py-1 sm:px-2.5 rounded-none border border-[#DDD7CF]" data-testid={`lab-certified-badge-${p.id}`}>
-          <BadgeCheck className="w-3 h-3" /> <span className="hidden sm:inline">Lab Certified</span>
+        <span
+          className="absolute top-2 right-2 w-7 h-7 rounded-full bg-white/95 backdrop-blur border border-[#DDD7CF] flex items-center justify-center text-[#2D6A4F] shadow-sm"
+          title="Third-party lab certified"
+          aria-label="Third-party lab certified"
+          data-testid={`lab-certified-badge-${p.id}`}
+        >
+          <BadgeCheck className="w-4 h-4" />
         </span>
         {multi && (
-          <span className="absolute bottom-2 left-2 sm:bottom-3 sm:left-3 bg-[#1A1A1A]/80 backdrop-blur text-[#F7F5F2] text-[10px] tracking-[0.1em] uppercase font-semibold px-2.5 py-1 rounded-none" data-testid={`size-count-badge-${p.id}`}>
+          <span className="absolute bottom-2 left-2 bg-[#1A1A1A]/80 backdrop-blur text-[#F7F5F2] text-[9px] sm:text-[10px] tracking-[0.1em] uppercase font-semibold px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-none" data-testid={`size-count-badge-${p.id}`}>
             {p.variants.length} sizes
           </span>
         )}
@@ -84,13 +89,13 @@ export function ProductCard({ p, i = 0, onAdd }) {
       </div>
       <div className="flex items-start justify-between gap-2 sm:gap-4">
         <div className="min-w-0">
-          <h3 className="font-product text-xs sm:text-base uppercase tracking-wider text-[#1A1A1A]">
+          <h3 className="font-product text-[11px] sm:text-sm uppercase tracking-wider text-[#1A1A1A] leading-snug">
             {p.name} {p.dosage && <span className="normal-case text-[#6E675F] text-[11px] sm:text-xs">{p.dosage}</span>}
           </h3>
           {p.rating_count > 0 && (
             <div className="mt-1"><StarRating value={p.rating_avg} size="w-3 h-3" showValue count={p.rating_count} /></div>
           )}
-          <p className="text-sm sm:text-base text-[#1A1A1A] font-medium mt-1" data-testid={`product-price-${p.id}`}>
+          <p className="text-sm text-[#1A1A1A] font-medium mt-1" data-testid={`product-price-${p.id}`}>
             {multi && !selected && p.maxPrice !== p.price && <span className="text-[11px] sm:text-xs text-[#6E675F] font-normal mr-1">From</span>}
             ${shown.price.toFixed(2)} <span className="text-[11px] sm:text-xs text-[#6E675F]">CAD</span>
           </p>
@@ -100,7 +105,7 @@ export function ProductCard({ p, i = 0, onAdd }) {
           <button
             data-testid={`add-to-cart-button-${p.id}`}
             onClick={(e) => onAdd(e, p.variants[0])}
-            className="shrink-0 w-10 h-10 rounded-full border border-[#DDD7CF] flex items-center justify-center hover:bg-[#8C7B6B] hover:border-[#8C7B6B] transition-colors duration-300"
+            className="shrink-0 w-9 h-9 rounded-full border border-[#DDD7CF] flex items-center justify-center hover:bg-[#8C7B6B] hover:border-[#8C7B6B] transition-colors duration-300"
             aria-label={`Add ${p.name} to cart`}
           >
             <Plus className="w-4 h-4 text-[#1A1A1A]" />
@@ -114,8 +119,11 @@ export function ProductCard({ p, i = 0, onAdd }) {
   );
 }
 
-export const ProductGrid = ({ families, onAdd, cols = "grid-cols-2 lg:grid-cols-3", testid }) => (
-  <div className={`grid ${cols} gap-x-4 gap-y-10 sm:gap-x-8 sm:gap-y-14`} data-testid={testid}>
+export const GRID_COLS = "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5";
+export const GRID_GAP = "gap-x-3 gap-y-8 sm:gap-x-5 sm:gap-y-10";
+
+export const ProductGrid = ({ families, onAdd, cols = GRID_COLS, testid }) => (
+  <div className={`grid ${cols} ${GRID_GAP}`} data-testid={testid}>
     {families.map((p, i) => <ProductCard key={p.id} p={p} i={i} onAdd={onAdd} />)}
   </div>
 );

@@ -219,7 +219,7 @@ export default function ProductDetail() {
           </div>
           {hasLab ? (
             <Link
-              to="/lab-results"
+              to={`/lab-results/${product.id}`}
               data-testid="see-lab-results-link"
               className="mt-4 w-full inline-flex items-center justify-center gap-2 border border-[#8C7B6B] text-[#8C7B6B] text-xs tracking-[0.15em] uppercase font-semibold px-6 py-3 rounded-none hover:bg-[#8C7B6B] hover:text-white transition-colors duration-300"
             >

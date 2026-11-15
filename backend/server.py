@@ -7,6 +7,8 @@ from starlette.middleware.cors import CORSMiddleware
 from core import client, db, logger
 from storage import init_storage
 from seed import seed_initial_data
+from coa import migrate_legacy_lab_results
+from product_images import migrate_product_images_v2
 from routes.auth import router as auth_router
 from routes.catalog import router as catalog_router
 from routes.store import router as store_router
@@ -37,6 +39,7 @@ async def startup() -> None:
         await db.users.create_index("email", unique=True)
         await db.login_attempts.create_index("identifier")
         await db.payment_transactions.create_index("session_id")
+        await db.coa_records.create_index([("product_id", 1), ("test_date", -1), ("created_at", -1)])
         await db.admin_logs.create_index([("created_at", -1)])
         await db.order_rejections.create_index([("created_at", -1)])
         await db.order_rejections.create_index("ts", expireAfterSeconds=REJECTION_LOG_TTL_DAYS * 86400)
@@ -56,6 +59,8 @@ async def startup() -> None:
         logger.error(f"Index creation failed: {e}")
     _background_tasks.add(asyncio.create_task(bulletin_autogen_loop()))
     await seed_initial_data()
+    await migrate_legacy_lab_results()
+    await migrate_product_images_v2()
 
 
 _background_tasks: set = set()  # keep references so the loops are never garbage-collected mid-run

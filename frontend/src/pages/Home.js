@@ -7,7 +7,7 @@ import { groupByName } from "../lib/variants";
 import { GOALS } from "../lib/goals";
 import { useCart } from "../context/CartContext";
 import { Seo, siteOrigin } from "../components/Seo";
-import { ProductCard } from "../components/ProductCard";
+import { ProductCard, GRID_COLS, GRID_GAP } from "../components/ProductCard";
 import { GoalTile } from "../components/GoalTile";
 import { TrustStrip } from "../components/TrustStrip";
 import { TestimonialStrip } from "../components/TestimonialStrip";
@@ -138,7 +138,7 @@ export default function Home() {
       {bestSellers.length > 0 && (
         <section className="max-w-7xl mx-auto px-6 lg:px-8 pt-12 sm:pt-16 pb-12 sm:pb-16" data-testid="best-sellers-section">
           <SectionHeading icon={Star} title="Best Sellers" open={bestOpen} onToggle={() => setBestOpen((v) => !v)} testid="best-sellers-toggle" />
-          <div className={`${bestOpen ? "grid" : "hidden"} lg:grid grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-10 sm:gap-x-8 sm:gap-y-14`} data-testid="best-sellers-grid">
+          <div className={`${bestOpen ? "grid" : "hidden"} lg:grid ${GRID_COLS} ${GRID_GAP}`} data-testid="best-sellers-grid">
             {bestSellers.slice(0, 8).map((p, i) => <ProductCard key={p.id} p={p} i={i} onAdd={handleAdd} />)}
           </div>
         </section>

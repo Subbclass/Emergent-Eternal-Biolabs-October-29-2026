@@ -7,7 +7,7 @@ import { groupByName } from "../lib/variants";
 import { GOALS, goalForCategory } from "../lib/goals";
 import { useCart } from "../context/CartContext";
 import { Seo, siteOrigin } from "../components/Seo";
-import { ProductCard } from "../components/ProductCard";
+import { ProductCard, GRID_COLS, GRID_GAP } from "../components/ProductCard";
 import { TestimonialStrip } from "../components/TestimonialStrip";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetClose } from "../components/ui/sheet";
@@ -43,7 +43,7 @@ function GoalSection({ goal, families, onAdd, defaultOpen, forceOpen }) {
           </Link>
         )}
       </div>
-      <div className={`${expanded ? "grid" : "hidden"} lg:grid grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-10 sm:gap-x-8 sm:gap-y-14`}>
+      <div className={`${expanded ? "grid" : "hidden"} lg:grid ${GRID_COLS} ${GRID_GAP}`}>
         {families.map((p, i) => <ProductCard key={p.id} p={p} i={i} onAdd={onAdd} />)}
       </div>
     </section>

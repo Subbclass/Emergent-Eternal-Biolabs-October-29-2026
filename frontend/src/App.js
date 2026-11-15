@@ -26,6 +26,7 @@ import AdminPage from "./pages/admin/AdminPage";
 import UnderConstruction from "./pages/UnderConstruction";
 import AuthPage from "./pages/AuthPage";
 import LabResults from "./pages/LabResults";
+import LabResultDetail from "./pages/LabResultDetail";
 import CalculatorPage from "./pages/CalculatorPage";
 import Bundles from "./pages/Bundles";
 import Research from "./pages/Research";
@@ -99,6 +100,7 @@ function AppRouter() {
           <Route path="/admin" element={<AdminPage />} />
           <Route path="/login" element={<AuthPage />} />
           <Route path="/lab-results" element={<LabResults />} />
+          <Route path="/lab-results/:productId" element={<LabResultDetail />} />
           <Route path="/calculator" element={<CalculatorPage />} />
           <Route path="/bundles" element={<Bundles />} />
           <Route path="/research" element={<Research />} />

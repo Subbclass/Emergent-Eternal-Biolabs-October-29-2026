@@ -1,15 +1,15 @@
 import uuid
 import re
 import asyncio
-import time as _time
 from datetime import datetime, timezone
 from typing import List, Optional
-from fastapi import APIRouter, HTTPException, Request, Response, Depends, UploadFile, File
+from fastapi import APIRouter, HTTPException, Request, Response, Depends, UploadFile, File, Form
 
+import coa
 from core import db, logger, EMAIL_RE
 from storage import put_object, cached_get_object, MIME_TYPES, APP_NAME, MAX_UPLOAD_BYTES
 from deps import get_current_user, get_optional_user, require_admin, require_super_admin, log_admin_action, base_url_from
-from models import (User, Product, ProductCreate, StockAdjust, Review, ReviewCreate, StockAlertCreate, LabResultLinkIn, Testimonial)
+from models import (User, Product, ProductCreate, StockAdjust, Review, ReviewCreate, StockAlertCreate, LabResultLinkIn, CoaRecordUpdate, Testimonial)
 from emails import send_stock_alert_email
 
 router = APIRouter()
@@ -259,28 +259,57 @@ async def delete_product(product_id: str, admin: User = Depends(require_admin)) 
     return {"message": "Deleted"}
 
 
-# ---------- Lab results ----------
+# ---------- Lab results (CoA archive) ----------
+LAB_RESULT_PROJECTION = {"_id": 0, "id": 1, "name": 1, "dosage": 1, "category": 1, "image_url": 1,
+                         "lab_result_url": 1, "purity": 1, "lot_number": 1, "coa_test_date": 1, "coa_lab": 1}
+
+
+def _with_archive(product: dict, archive: list) -> dict:
+    newest = archive[0] if archive else None
+    return {**product, "lab_result_url": newest["url"] if newest else product.get("lab_result_url"),
+            "archive": [{**r, "newest": i == 0} for i, r in enumerate(archive)]}
+
+
 @router.get("/lab-results")
 async def list_lab_results() -> list:
-    return await db.products.find(
-        {"lab_result_url": {"$nin": [None, ""]}},
-        {"_id": 0, "id": 1, "name": 1, "dosage": 1, "category": 1, "image_url": 1,
-         "lab_result_url": 1, "purity": 1, "lot_number": 1, "coa_test_date": 1, "coa_lab": 1}
+    archives = await coa.archives_by_product()
+    products = await db.products.find(
+        {"$or": [{"lab_result_url": {"$nin": [None, ""]}}, {"id": {"$in": list(archives)}}]}, LAB_RESULT_PROJECTION
     ).sort("name", 1).to_list(500)
+    return [_with_archive(p, archives.get(p["id"], [])) for p in products]
+
+
+@router.get("/lab-results/{product_id}")
+async def get_lab_result(product_id: str) -> dict:
+    product = await db.products.find_one({"id": product_id}, LAB_RESULT_PROJECTION)
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+    archive = await coa.list_records(product_id)
+    if not archive and not product.get("lab_result_url"):
+        raise HTTPException(status_code=404, detail="No lab results for this product yet")
+    return _with_archive(product, archive)
+
+
+async def _product_label(product_id: str) -> str:
+    prod = await db.products.find_one({"id": product_id}, {"_id": 0, "name": 1, "dosage": 1})
+    if not prod:
+        raise HTTPException(status_code=404, detail="Product not found")
+    return f"{prod.get('name', product_id)} {prod.get('dosage', '')}".strip()
 
 
 @router.post("/admin/products/{product_id}/lab-result")
-async def upload_lab_result(product_id: str, file: UploadFile = File(...), admin: User = Depends(require_admin)) -> dict:
-    prod = await db.products.find_one({"id": product_id}, {"_id": 0, "id": 1, "name": 1, "dosage": 1})
-    if not prod:
-        raise HTTPException(status_code=404, detail="Product not found")
+async def upload_lab_result(product_id: str, file: UploadFile = File(...), test_date: Optional[str] = Form(None),
+                            lot_number: Optional[str] = Form(None), lab: Optional[str] = Form(None),
+                            purity: Optional[str] = Form(None), admin: User = Depends(require_admin)) -> dict:
+    """Adds a NEW certificate to the product's archive (never overwrites); it becomes the active one if newest by test date."""
+    label = await _product_label(product_id)
     ext = file.filename.split(".")[-1].lower() if "." in (file.filename or "") else ""
     if ext not in LAB_RESULT_EXTS:
         raise HTTPException(status_code=400, detail="Lab results must be PDF or image files (pdf, png, jpg, webp)")
     data = await file.read()
     if len(data) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="File too large (max 10MB)")
-    path = f"{APP_NAME}/lab-results/{product_id}.{ext}"
+    path = f"{APP_NAME}/lab-results/{product_id}/{uuid.uuid4().hex}.{ext}"
     content_type = MIME_TYPES.get(ext, "application/octet-stream")
     try:
         result = await asyncio.to_thread(put_object, path, data, content_type)
@@ -288,40 +317,53 @@ async def upload_lab_result(product_id: str, file: UploadFile = File(...), admin
         logger.error(f"Lab result upload failed: {e}")
         raise HTTPException(status_code=502, detail="Upload failed") from e
     now = datetime.now(timezone.utc).isoformat()
-    await db.files.update_one(
-        {"storage_path": path},
-        {"$set": {"original_filename": file.filename, "content_type": content_type,
-                  "size": result.get("size", len(data)), "is_deleted": False, "updated_at": now},
-         "$setOnInsert": {"id": str(uuid.uuid4()), "created_at": now}},
-        upsert=True)
-    url = f"/api/files/{path}?v={int(_time.time())}"
-    await db.products.update_one({"id": product_id}, {"$set": {"lab_result_url": url}})
-    await log_admin_action(admin, "Uploaded lab result", f"{prod.get('name', product_id)} {prod.get('dosage', '')}".strip())
-    return {"lab_result_url": url}
+    await db.files.insert_one({"id": str(uuid.uuid4()), "storage_path": path, "original_filename": file.filename,
+                               "content_type": content_type, "size": result.get("size", len(data)),
+                               "is_deleted": False, "created_at": now, "updated_at": now})
+    record = await coa.add_record(product_id, f"/api/files/{path}", "upload", test_date=test_date, lot_number=lot_number,
+                                  lab=lab, purity=purity, original_filename=file.filename)
+    await log_admin_action(admin, "Uploaded lab result", label, f"test date {record['test_date']}")
+    return {"lab_result_url": record["url"], "record": record, "archive": await coa.list_records(product_id)}
 
 
 @router.put("/admin/products/{product_id}/lab-result-link")
 async def set_lab_result_link(product_id: str, body: LabResultLinkIn, admin: User = Depends(require_admin)) -> dict:
-    """Point a product's lab result at an external third-party certificate URL."""
+    """Adds an external third-party certificate URL to the product's archive."""
     url = body.url.strip()
     if not url.startswith(("http://", "https://")):
         raise HTTPException(status_code=400, detail="Enter a valid link starting with http:// or https://")
-    prod = await db.products.find_one({"id": product_id}, {"_id": 0, "name": 1, "dosage": 1})
-    if not prod:
-        raise HTTPException(status_code=404, detail="Product not found")
-    await db.products.update_one({"id": product_id}, {"$set": {"lab_result_url": url[:800]}})
-    await log_admin_action(admin, "Linked lab result", f"{prod.get('name', product_id)} {prod.get('dosage', '')}".strip(), url[:120])
-    return {"lab_result_url": url[:800]}
+    label = await _product_label(product_id)
+    record = await coa.add_record(product_id, url[:800], "link", test_date=body.test_date, lot_number=body.lot_number,
+                                  lab=body.lab, purity=body.purity)
+    await log_admin_action(admin, "Linked lab result", label, url[:120])
+    return {"lab_result_url": record["url"], "record": record, "archive": await coa.list_records(product_id)}
+
+
+@router.patch("/admin/coa/{record_id}")
+async def update_coa_record(record_id: str, body: CoaRecordUpdate, admin: User = Depends(require_admin)) -> dict:
+    rec = await coa.update_record(record_id, body.model_dump(exclude_unset=True))
+    if not rec:
+        raise HTTPException(status_code=404, detail="Certificate not found")
+    await log_admin_action(admin, "Edited lab result", await _product_label(rec["product_id"]), f"test date {rec['test_date']}")
+    return rec
+
+
+@router.delete("/admin/coa/{record_id}")
+async def delete_coa_record(record_id: str, admin: User = Depends(require_admin)) -> dict:
+    rec = await coa.delete_record(record_id)
+    if not rec:
+        raise HTTPException(status_code=404, detail="Certificate not found")
+    await log_admin_action(admin, "Deleted archived lab result", await _product_label(rec["product_id"]), f"test date {rec['test_date']}")
+    return {"removed": True, "archive": await coa.list_records(rec["product_id"])}
 
 
 @router.delete("/admin/products/{product_id}/lab-result")
 async def remove_lab_result(product_id: str, admin: User = Depends(require_admin)) -> dict:
-    prod = await db.products.find_one({"id": product_id}, {"_id": 0, "name": 1, "dosage": 1})
-    result = await db.products.update_one({"id": product_id}, {"$set": {"lab_result_url": None}})
-    if result.matched_count == 0:
-        raise HTTPException(status_code=404, detail="Product not found")
-    await log_admin_action(admin, "Removed lab result", f"{(prod or {}).get('name', product_id)} {(prod or {}).get('dosage', '')}".strip())
-    return {"removed": True}
+    """Clears the whole archive for a product."""
+    label = await _product_label(product_id)
+    removed = await coa.delete_all_for_product(product_id)
+    await log_admin_action(admin, "Removed lab results", label, f"{removed} certificate(s)")
+    return {"removed": True, "count": removed}
 
 
 # ---------- File upload / serving ----------
