@@ -212,7 +212,7 @@ async def _studio_render_or_502(name: str, dosage: str) -> str:
         return await studio_render_url(name, dosage)
     except Exception as e:  # noqa: BLE001 — object store / PIL failures surface as one admin-facing error
         logger.error(f"Studio render failed for '{name} {dosage}': {e}")
-        raise HTTPException(status_code=502, detail="Could not generate the studio render — try again or upload a photo") from e
+        raise HTTPException(status_code=503, detail="Could not generate the studio render — try again or upload a photo") from e
 
 
 @router.post("/admin/products/studio-render")

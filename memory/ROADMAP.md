@@ -8,6 +8,7 @@ Prioritized backlog. Completed work is recorded in CHANGELOG.md.
 - Owner: run "Generate missing" in Admin → Guides (or self-correct the 32 production drafts) and review flagged drafts.
 
 ## P1
+- Campaign CRM follow-ups: Resend bounce/complaint webhook → auto-suppress; CSV import/export of subscribers; per-link click breakdown; A/B subject test; welcome email on sign-up.
 - Daily Sales Digest — morning admin email summarizing yesterday's orders, revenue, open chats (use `scheduled-recurring-tasks` skill / .emergent/crons.yml rather than an in-app loop).
 
 ## P2

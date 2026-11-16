@@ -108,10 +108,10 @@ async def draft_campaign(body: CampaignDraftIn, request: Request, admin: User = 
     try:
         return await cm.ai_draft(body.brief, products)
     except (ValueError, json.JSONDecodeError) as e:
-        raise HTTPException(status_code=502, detail="The assistant returned an unusable draft — try again") from e
+        raise HTTPException(status_code=503, detail="The assistant returned an unusable draft — try again") from e
     except Exception as e:  # noqa: BLE001 — provider errors (quota, network) become one admin-facing message
         logger.error(f"Campaign AI draft failed: {e}")
-        raise HTTPException(status_code=502, detail="AI drafting is unavailable right now") from e
+        raise HTTPException(status_code=503, detail="AI drafting is unavailable right now") from e
 
 
 @router.get("/admin/campaigns/{campaign_id}")
@@ -155,8 +155,8 @@ async def test_campaign(campaign_id: str, request: Request, admin: User = Depend
         raise HTTPException(status_code=400, detail="Your admin account has no email address.")
     try:
         result = await cm.send_test(c, admin.email, admin.name, _base_url(request))
-    except Exception as e:  # noqa: BLE001 — Resend/config errors reported verbatim to the admin
-        raise HTTPException(status_code=502, detail=f"Test send failed: {e}") from e
+    except Exception as e:  # noqa: BLE001 — Resend/config errors reported verbatim to the admin (400: the edge CDN replaces 502 bodies)
+        raise HTTPException(status_code=400, detail=f"Test send failed: {e}") from e
     await log_admin_action(admin, "Sent campaign test", c["name"], admin.email)
     return result
 
@@ -172,7 +172,7 @@ async def send_campaign(campaign_id: str, request: Request, admin: User = Depend
     try:
         out = await cm.start_campaign(c, _base_url(request), f"admin:{admin.email}")
     except RuntimeError as e:
-        raise HTTPException(status_code=502, detail=str(e)) from e
+        raise HTTPException(status_code=503, detail=str(e)) from e
     await log_admin_action(admin, "Sent campaign", c["name"], f"{count} recipient(s), segment {c['segment']}")
     return out
 

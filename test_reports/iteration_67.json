@@ -1,0 +1,55 @@
+{
+  "summary": "E2E test of the Email Campaign CRM (admin Campaigns tab, editor/preview/save/schedule/cancel/send, AI draft, real send to the signups segment + report, Subscribers/suppression, Settings, public footer newsletter, standalone /unsubscribe page, double opt-in for unsubscribed addresses, /my-orders marketing switch) plus backend spot checks. Every requested flow works except one: 'Send me a test' fails for the admin test account. The cause is that Resend refuses @example.com recipients. On top of that, the failure message the backend sends is lost. The endpoint replies with HTTP 502, and Cloudflare swaps any 502 body for its own HTML 'Bad gateway' page, so the admin only sees a generic error toast.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/admin/campaigns/{id}/test (also /send RuntimeError path and /admin/campaigns/draft)", "issue": "App errors are returned as HTTP 502. Through the public URL, Cloudflare replaces the 502 body with its HTML 'Bad gateway' page, so e.response.data.detail is undefined and the UI shows 'Something went wrong' instead of the real reason. Real reason, seen via localhost: 'Test send failed: Invalid `to` field. Please use our testing email address instead of domains like `example.com`'. Fix: use 400/422/424/503 (not 502/504)."},
+      {"endpoint": "campaigns.send_test", "issue": "A campaign_sends record with is_test=true and status='sent' is inserted BEFORE Resend is called. A failed test still leaves a 'sent' record behind (3 orphan records were created during this run, now cleaned up). Insert it after a successful send, or mark it failed in the except path."},
+      {"endpoint": "campaigns.body_to_html", "issue": "A '- ' line only becomes a bullet when its whole paragraph is bullets. 'Featured product:\\n- Retatrutide…' renders as literal '- Retatrutide' text. The AI draft produced exactly this pattern. Fix: split mixed paragraphs into a <p> part and a <ul> part."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "CampaignEditor sendTest", "issue": "On a test-send failure the toast reads 'Something went wrong' and gives no reason, because the backend's 502 body is swallowed (see backend minor issue).", "selector": "[data-testid='campaign-test-button']", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Campaigns > Subscribers", "issues": ["The 'Subscribed' view also lists addresses that have unsubscribed (status UNSUBSCRIBED, shown in red), which does not match the label. Consider filtering or renaming it 'All'.", "The subscribers-sync handler has no try/catch, so a failed sync shows no error toast."]}
+    ]
+  },
+  "passed_tests": [
+    "Admin Campaigns tab: sub-nav (3 views); 'June Research Update' row present; new-campaign-button opens the editor",
+    "Editor: all fields filled, product ticked, segment set to signups. The preview srcdoc updated within ~1.5s and contained the headline, a <li> bullet, <strong>bold</strong>, the product name and 'Unsubscribe'",
+    "Save draft: 'Campaign saved' toast and DRAFT badge; after going back, the new row appears in the list",
+    "Schedule +1h: 'Scheduled for…' toast, SCHEDULED badge and campaign-scheduled-for text. 'Remove schedule' returns it to DRAFT",
+    "The 'Send now to 1' confirm dialog opens; Cancel closes it",
+    "AI draft (called once): subject, preheader, headline and body filled in about 2s; preview updated; toast 'Draft ready'",
+    "Real send to signups (count 1, delivered@resend.dev): 'Sending started' toast, editor locked, row shows SENT 1/1; report shows Delivered 1/1 and a recipient row",
+    "Subscribers: counts, search, sync toast ('List already up to date'). The add dialog's save button stays disabled until there is an email and a consent note of at least 5 characters. Adding qa_sub works; unsubscribe (window.confirm) creates the suppression row; re-adding the same address shows the 409 toast 'This address unsubscribed…'",
+    "Settings: mailing address saved (toast), still there after reload, and restored to 'Eternal Biolabs · Canada'",
+    "Footer newsletter: invalid email blocked by browser validation; a valid qa_news address shows 'You're on the list'",
+    "/unsubscribe/<token> renders without the access gate and shows the masked email. Unsubscribe works and the state persists after reload; /unsubscribe/garbage shows 'This link isn't valid'; re-submitting the email in the footer shows the 'emailed you a link to confirm' message",
+    "/my-orders marketing switch: OFF toast, ON toast, ON after reload (left ON; buyer subscriber status is 'subscribed' with no suppression)",
+    "Backend spot checks: GET /api/admin/campaigns without auth returns 401; subscribe with 'not-an-email' returns 400; /api/t/o/x.gif returns 200 image/gif"
+  ],
+  "failed_tests": ["'Send me a test' for admin general.tester@example.com: 502, Resend rejects example.com (environment limitation), and the UI does not surface the reason"],
+  "test_report_links": [],
+  "action_items": [
+    "Stop returning HTTP 502 for app-level errors in routes/campaigns.py (test, send, draft). Cloudflare swaps the body, so the detail never reaches the UI. Use e.g. 400/424/503.",
+    "In send_test, record the is_test campaign_sends doc only after Resend succeeds, or set status=failed on error",
+    "In body_to_html, support a '- ' bullet list that follows a text line inside the same paragraph",
+    "Optional: make the Subscribed view filter to status=subscribed; add error handling to sync()"
+  ],
+  "critical_code_review_comments": [
+    "routes/campaigns.py: status_code=502 is used for provider errors. It is swallowed by the edge proxy on the preview and probably in production.",
+    "campaigns.send_test writes status 'sent' before sending",
+    "CampaignEditor: when an existing campaign opens, the segment select briefly reads '' until the segments load (cosmetic; the value resolves)",
+    "Real test-send QA needs an admin with a real (non-example.com) email, or Resend's delivered@resend.dev"
+  ],
+  "updated_files": ["/app/test_reports/iteration_67.json"],
+  "success_rate": {"backend": "100% (3/3 spot checks)", "frontend": "~95% (all flows pass except the test-send, which is blocked by Resend's example.com rule and its error message is swallowed)"},
+  "seed_data_creation": "Created and then deleted: campaign 589e09e2… (TEST_QA Campaign, sent to delivered@resend.dev) with its 4 campaign_sends; subscribers, suppressions and consent_events for qa_sub_91860@example.com and qa_news_97927@example.com; their resubscribe_tokens. Settings address restored. Buyer marketing preference left ON. admin_logs entries from the actions remain.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Admin general.tester@example.com cannot receive test emails (Resend rejects example.com). The signups segment holds only delivered@resend.dev. Use localhost:8001 to see real error details for 502 responses, because Cloudflare replaces 502 bodies."
+}
