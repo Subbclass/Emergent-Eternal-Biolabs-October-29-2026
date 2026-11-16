@@ -109,37 +109,52 @@ def render_label(name: str, dosage: str) -> Image.Image:
     return im
 
 
-def wrap_label(label: Image.Image) -> Image.Image:
-    master = _master()
-    bx0, bx1 = BODY_X
-    y0, y1 = LABEL_Y
-    body_w, lab_h = bx1 - bx0, y1 - y0
-    R = body_w / 2.0
+def _label_pixels(label: Image.Image, lab_h: int) -> np.ndarray:
     lab = np.asarray(label.resize((LABEL_W, lab_h), Image.LANCZOS), dtype=np.float32)
-    lab = np.clip((lab - 128.0) * LABEL_CONTRAST + 128.0, 0, 255) * LABEL_BRIGHTNESS
+    return np.clip((lab - 128.0) * LABEL_CONTRAST + 128.0, 0, 255) * LABEL_BRIGHTNESS
+
+
+def _cylinder_map(body_w: int):
+    """Per-column angle on the vial, where the label is visible, and the label x it samples from."""
+    R = body_w / 2.0
     xs = np.arange(body_w, dtype=np.float32)
     theta = np.arcsin(np.clip((xs - R + 0.5) / R, -0.9999, 0.9999))
     theta_max = math.radians(ARC_DEG)
     u = (theta + theta_max) / (2 * theta_max)
-    valid = (u >= 0) & (u <= 1)
-    ux = np.clip(u, 0, 1) * (LABEL_W - 1)
+    return theta, (u >= 0) & (u <= 1), np.clip(u, 0, 1) * (LABEL_W - 1)
+
+
+def _warp(lab: np.ndarray, ux: np.ndarray) -> np.ndarray:
     x0 = np.floor(ux).astype(int)
     x1 = np.minimum(x0 + 1, LABEL_W - 1)
     frac = (ux - x0)[None, :, None]
-    warped = lab[:, x0] * (1 - frac) + lab[:, x1] * frac
-    box = (bx0, y0, bx1, y1)
-    region = master.crop(box)
+    return lab[:, x0] * (1 - frac) + lab[:, x1] * frac
+
+
+def _shade_like_glass(warped: np.ndarray, region: Image.Image, theta: np.ndarray) -> np.ndarray:
     glass = np.asarray(region.convert("L").filter(ImageFilter.GaussianBlur(5)), dtype=np.float32)
     shade = np.clip(glass / max(np.median(glass), 1.0), 0.72, 1.10)
     warped = np.clip(warped * shade[:, :, None], 0, 255)
-    edge = np.clip(np.cos(theta) * 1.6, 0, 1.0) ** 0.5
-    warped = warped * edge[None, :, None] + np.asarray(region, dtype=np.float32) * (1 - edge[None, :, None])
-    out = master.copy()
-    patch = Image.fromarray(warped.astype(np.uint8))
+    edge = (np.clip(np.cos(theta) * 1.6, 0, 1.0) ** 0.5)[None, :, None]
+    return warped * edge + np.asarray(region, dtype=np.float32) * (1 - edge)
+
+
+def _paste_with_reflection(out: Image.Image, patch: Image.Image, valid: np.ndarray, box: tuple) -> None:
+    lab_h = box[3] - box[1]
     out.paste(patch, box, Image.fromarray(np.repeat((valid * 255).astype(np.uint8)[None, :], lab_h, axis=0)))
     fade = np.linspace(REFLECT_ALPHA, 0.0, lab_h, dtype=np.float32)[:, None]
     refl = patch.transpose(Image.FLIP_TOP_BOTTOM).filter(ImageFilter.GaussianBlur(2.5))
-    out.paste(refl, (bx0, REFLECT_Y0), Image.fromarray((valid[None, :] * fade * 255).astype(np.uint8)))
+    out.paste(refl, (box[0], REFLECT_Y0), Image.fromarray((valid[None, :] * fade * 255).astype(np.uint8)))
+
+
+def wrap_label(label: Image.Image) -> Image.Image:
+    master = _master()
+    box = (BODY_X[0], LABEL_Y[0], BODY_X[1], LABEL_Y[1])
+    theta, valid, ux = _cylinder_map(box[2] - box[0])
+    region = master.crop(box)
+    warped = _shade_like_glass(_warp(_label_pixels(label, box[3] - box[1]), ux), region, theta)
+    out = master.copy()
+    _paste_with_reflection(out, Image.fromarray(warped.astype(np.uint8)), valid, box)
     return out
 
 

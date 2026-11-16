@@ -80,49 +80,58 @@ class TestEmailTestEndpoint:
 
 
 # ---- order placed / verified emails ----
-class TestOrderEmails:
-    def test_order_placed_and_verified_emails(self):
-        uid = f"TEST_email_{uuid.uuid4().hex[:8]}"
-        token = f"TEST_tok_{uuid.uuid4().hex}"
-        now = datetime.now(timezone.utc)
-        db.users.insert_one({"user_id": uid, "email": SINK, "name": "Email Tester", "is_admin": False,
-                             "points": 0, "is_blocked": False, "created_at": now.isoformat()})
-        db.user_sessions.insert_one({"user_id": uid, "session_token": token, "is_test": True,
-                                     "created_at": now.isoformat(),
-                                     "expires_at": (now + timedelta(days=1)).isoformat()})
-        order_id = None
-        try:
-            prods = requests.get(f"{BASE_URL}/api/products", timeout=30).json()
-            prods = prods.get("products", prods) if isinstance(prods, dict) else prods
-            prod = next(p for p in prods if (p.get("stock") or p.get("stock_quantity") or 0) > 0 and p.get("in_stock", True))
-            payload = {"items": [{"product_id": prod["id"], "quantity": 1}],
-                       "shipping_address": {"name": "Email Tester", "line1": "1 Test St", "city": "Victoria",
-                                            "province": "BC", "postal_code": "V1Y 9X2", "country": "Canada"},
-                       "payment_method": "etransfer", "elapsed_ms": 9999, "research_ack": True}
-            r = requests.post(f"{BASE_URL}/api/orders", json=payload,
-                              headers={"Authorization": f"Bearer {token}"}, timeout=60)
-            if r.status_code == 401 and "urnstile" in r.text:
-                pytest.skip("Turnstile enabled")
-            assert r.status_code == 200, r.text
-            order = r.json()
-            order_id, num = order["id"], order["order_number"]
-            assert order["email"] == SINK
-            txt = _wait_log(rf"Sent 'placed' email for {num} to {re.escape(SINK)} \(id=")
-            assert re.search(rf"Sent 'placed' email for {num} to {re.escape(SINK)} \(id=[^)]+\)", txt), "placed email not sent"
-            assert f"Email 'placed' failed for {num}" not in txt
+SHIPPING = {"name": "Email Tester", "line1": "1 Test St", "city": "Victoria", "province": "BC", "postal_code": "V1Y 9X2", "country": "Canada"}
 
-            r = requests.put(f"{BASE_URL}/api/admin/orders/{order_id}/status", json={"status": "verified"},
-                             headers=ADMIN, timeout=60)
-            assert r.status_code == 200, r.text
-            assert r.json()["status"] == "verified"
-            txt = _wait_log(rf"Sent 'verified' email for {num} to {re.escape(SINK)}")
-            assert re.search(rf"Sent 'verified' email for {num} to {re.escape(SINK)} \(id=[^)]+\)", txt), "verified email not sent"
-            assert f"Email 'verified' failed for {num}" not in txt
-            print("order", num, "emails OK")
-        finally:
-            if order_id:
-                d = requests.delete(f"{BASE_URL}/api/admin/orders/{order_id}", headers=ADMIN, timeout=30)
-                print("delete order:", d.status_code)
-                db.orders.delete_one({"id": order_id})
-            db.user_sessions.delete_many({"user_id": uid})
-            db.users.delete_one({"user_id": uid})
+
+@pytest.fixture
+def buyer():
+    """Throwaway customer whose address is the Resend sink; removed (with any order) afterwards."""
+    uid = f"TEST_email_{uuid.uuid4().hex[:8]}"
+    token = f"TEST_tok_{uuid.uuid4().hex}"
+    now = datetime.now(timezone.utc)
+    db.users.insert_one({"user_id": uid, "email": SINK, "name": "Email Tester", "is_admin": False,
+                         "points": 0, "is_blocked": False, "created_at": now.isoformat()})
+    db.user_sessions.insert_one({"user_id": uid, "session_token": token, "is_test": True, "created_at": now.isoformat(),
+                                 "expires_at": (now + timedelta(days=1)).isoformat()})
+    state = {"token": token, "order_id": None}
+    yield state
+    if state["order_id"]:
+        requests.delete(f"{BASE_URL}/api/admin/orders/{state['order_id']}", headers=ADMIN, timeout=30)
+        db.orders.delete_one({"id": state["order_id"]})
+    db.user_sessions.delete_many({"user_id": uid})
+    db.users.delete_one({"user_id": uid})
+
+
+def _in_stock_product() -> dict:
+    prods = requests.get(f"{BASE_URL}/api/products", timeout=30).json()
+    prods = prods.get("products", prods) if isinstance(prods, dict) else prods
+    return next(p for p in prods if (p.get("stock") or p.get("stock_quantity") or 0) > 0 and p.get("in_stock", True))
+
+
+def _place_etransfer_order(buyer: dict) -> dict:
+    payload = {"items": [{"product_id": _in_stock_product()["id"], "quantity": 1}], "shipping_address": SHIPPING,
+               "payment_method": "etransfer", "elapsed_ms": 9999, "research_ack": True}
+    r = requests.post(f"{BASE_URL}/api/orders", json=payload, headers={"Authorization": f"Bearer {buyer['token']}"}, timeout=60)
+    if r.status_code in (400, 401) and ("urnstile" in r.text or "verification" in r.text):
+        pytest.skip("Turnstile enabled")
+    assert r.status_code == 200, r.text
+    buyer["order_id"] = r.json()["id"]
+    return r.json()
+
+
+def _assert_email_sent(kind: str, order_number: str) -> None:
+    txt = _wait_log(rf"Sent '{kind}' email for {order_number} to {re.escape(SINK)} \(id=")
+    assert re.search(rf"Sent '{kind}' email for {order_number} to {re.escape(SINK)} \(id=[^)]+\)", txt), f"{kind} email not sent"
+    assert f"Email '{kind}' failed for {order_number}" not in txt
+
+
+class TestOrderEmails:
+    def test_order_placed_and_verified_emails(self, buyer):
+        order = _place_etransfer_order(buyer)
+        assert order["email"] == SINK
+        _assert_email_sent("placed", order["order_number"])
+
+        r = requests.put(f"{BASE_URL}/api/admin/orders/{order['id']}/status", json={"status": "verified"}, headers=ADMIN, timeout=60)
+        assert r.status_code == 200, r.text
+        assert r.json()["status"] == "verified"
+        _assert_email_sent("verified", order["order_number"])

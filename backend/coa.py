@@ -32,12 +32,12 @@ def clean(value: Optional[str], limit: int = 120) -> Optional[str]:
     return text[:limit] or None
 
 
-async def add_record(product_id: str, url: str, source: str, *, test_date: Optional[str], lot_number: Optional[str],
-                     lab: Optional[str], purity: Optional[str], original_filename: Optional[str] = None) -> dict:
+async def add_record(product_id: str, url: str, source: str, meta: dict, original_filename: Optional[str] = None) -> dict:
+    """meta: test_date / lot_number / lab / purity (all optional)."""
     record = {"id": str(uuid.uuid4()), "product_id": product_id, "url": url, "source": source,
-              "test_date": normalize_date(test_date), "lot_number": clean(lot_number), "lab": clean(lab),
-              "purity": clean(purity, 40), "original_filename": clean(original_filename, 200),
-              "created_at": datetime.now(timezone.utc).isoformat()}
+              "test_date": normalize_date(meta.get("test_date")), "lot_number": clean(meta.get("lot_number")),
+              "lab": clean(meta.get("lab")), "purity": clean(meta.get("purity"), 40),
+              "original_filename": clean(original_filename, 200), "created_at": datetime.now(timezone.utc).isoformat()}
     await db.coa_records.insert_one(record)
     record.pop("_id", None)
     await sync_product(product_id)

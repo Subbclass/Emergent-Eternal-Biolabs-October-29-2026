@@ -345,8 +345,9 @@ async def upload_lab_result(product_id: str, file: UploadFile = File(...), test_
     await db.files.insert_one({"id": str(uuid.uuid4()), "storage_path": path, "original_filename": file.filename,
                                "content_type": content_type, "size": result.get("size", len(data)),
                                "is_deleted": False, "created_at": now, "updated_at": now})
-    record = await coa.add_record(product_id, f"/api/files/{path}", "upload", test_date=test_date, lot_number=lot_number,
-                                  lab=lab, purity=purity, original_filename=file.filename)
+    record = await coa.add_record(product_id, f"/api/files/{path}", "upload",
+                                  {"test_date": test_date, "lot_number": lot_number, "lab": lab, "purity": purity},
+                                  original_filename=file.filename)
     await log_admin_action(admin, "Uploaded lab result", label, f"test date {record['test_date']}")
     return {"lab_result_url": record["url"], "record": record, "archive": await coa.list_records(product_id)}
 
@@ -358,8 +359,7 @@ async def set_lab_result_link(product_id: str, body: LabResultLinkIn, admin: Use
     if not url.startswith(("http://", "https://")):
         raise HTTPException(status_code=400, detail="Enter a valid link starting with http:// or https://")
     label = await _product_label(product_id)
-    record = await coa.add_record(product_id, url[:800], "link", test_date=body.test_date, lot_number=body.lot_number,
-                                  lab=body.lab, purity=body.purity)
+    record = await coa.add_record(product_id, url[:800], "link", body.model_dump(exclude={"url"}))
     await log_admin_action(admin, "Linked lab result", label, url[:120])
     return {"lab_result_url": record["url"], "record": record, "archive": await coa.list_records(product_id)}
 

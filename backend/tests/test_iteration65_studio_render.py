@@ -64,19 +64,36 @@ def test_create_without_image_auto_renders_and_update_rerenders(product: list) -
     assert r.json()["image_url"] == "https://example.com/x.png"
 
 
-def test_bundle_manifest_applied_to_matching_bundles_and_heroes_serve() -> None:
-    manifest = json.loads(BUNDLE_MANIFEST.read_text())
-    entries = manifest["entries"]
-    assert manifest["version"] >= 1 and len(entries) >= 10
-    for e in entries:
-        assert e["path"].startswith("eternal-biolabs/bundles/") and e["size"] > 100_000 and e["content_type"].startswith("image/")
+def _manifest() -> dict:
+    return json.loads(BUNDLE_MANIFEST.read_text())
+
+
+def _matched_bundles(manifest: dict) -> list:
+    """(manifest entry, live bundle) pairs for the manifest bundles that exist in this environment."""
     bundles = {b["name"].lower(): b for b in requests.get(f"{API}/admin/bundles", headers=ADMIN_H, timeout=20).json()}
-    matched = [(e, bundles[e["name"].lower()]) for e in entries if e["name"].lower() in bundles]
+    return [(e, bundles[e["name"].lower()]) for e in manifest["entries"] if e["name"].lower() in bundles]
+
+
+def test_bundle_manifest_is_well_formed() -> None:
+    manifest = _manifest()
+    assert manifest["version"] >= 1 and len(manifest["entries"]) >= 10
+    for e in manifest["entries"]:
+        assert e["path"].startswith("eternal-biolabs/bundles/")
+        assert e["size"] > 100_000 and e["content_type"].startswith("image/")
+
+
+def test_matching_bundles_are_migrated() -> None:
+    """Migration ran once (image_version pinned); an admin re-shoot afterwards may legitimately have replaced the hero."""
+    manifest = _manifest()
+    matched = _matched_bundles(manifest)
     assert matched, "no manifest bundle exists in this environment"
     for e, b in matched:
-        # migration ran once (image_version pinned); an admin re-shoot afterwards may legitimately have replaced the hero
         assert b.get("image_version") == manifest["version"], f"{e['name']} not migrated"
         assert b["image_url"].startswith("/api/files/eternal-biolabs/bundles/")
+
+
+def test_matching_bundle_heroes_serve() -> None:
+    for _, b in _matched_bundles(_manifest()):
         img = requests.get(BASE + b["image_url"], timeout=30)
         assert img.status_code == 200 and img.headers["content-type"].startswith("image/") and len(img.content) > 100_000
 
