@@ -68,9 +68,9 @@ class Product(BaseModel):
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
 class ProductCreate(BaseModel):
-    name: str
+    name: str = Field(max_length=120)
     category: str
-    dosage: str = ""
+    dosage: str = Field(default="", max_length=40)
     price: float
     image_url: str = ""  # blank → the white-studio render is generated from name + dosage on save
     lab_result_url: Optional[str] = None
@@ -91,8 +91,8 @@ class StockAdjust(BaseModel):
     set_to: Optional[int] = None
 
 class StudioRenderIn(BaseModel):
-    name: str
-    dosage: str = ""
+    name: str = Field(max_length=120)
+    dosage: str = Field(default="", max_length=40)
 
 class ReviewCreate(BaseModel):
     rating: int
