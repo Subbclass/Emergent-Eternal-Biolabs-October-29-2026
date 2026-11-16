@@ -1,0 +1,19 @@
+{
+  "summary": "Tested the auto studio photo for new products and the bundle re-shoot features. Backend: the existing test_iteration65 file (5 tests) passes, plus a new test_iteration66 sanity file (3 tests) that also passes. Covered: the studio-render endpoint (admin 200 returning the right URL, the JPEG serves, no auth 401, buyer 403, blank name 400); auto-render when a product is created without an image; re-render on PUT with an empty image; an explicit https image is kept on PUT; GET generate-missing includes 'scope'; POST ?all=true returns 403 for a buyer and 401 without auth. Frontend: all requested flows pass. Add Product with an empty image shows the 'Product created' toast, the thumbnail src is /api/files/eternal-biolabs/products-v4/qa-studio-peptide-3mg.jpg with naturalWidth 1024, and the test product was deleted (count back to 37). The studio-render button is disabled when the name is empty, the hint mentions 'QA Studio Peptide 3mg', the preview image appears, the 'Studio render ready' toast shows, and the label changes to 'Re-render studio photo'. Editing BPC-157 10mg, deleting the image and saving shows 'Product updated' and the image is re-rendered to bpc-157-10mg.jpg (same as before). Bundles tab: 'Re-shoot all 3 in white studio' is visible, the 'missing' button is hidden because all 3 bundles have images, the confirm dialog title is correct, and Cancel closes it. No bundle AI generation was started.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": ["/app/backend/tests/test_iteration65_studio_render.py", "/app/backend/tests/test_iteration66_studio_render_sanity.py", "/app/test_reports/pytest/iteration66.xml"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Minor: if you click 'Generate studio render' and then cancel the dialog, the JPEG stays in the object store with no product using it. Harmless because the file name comes from the slug, but it builds up over time.",
+    "Minor: update_product sets image_version=4 only when it re-renders. If an admin later puts in an explicit external image_url, the old image_version stays on the document. Check whether image_version matters for migrations.",
+    "Minor: the studio-render file name comes only from the name and dosage slug. Two different products with the same name and dosage (or names that only differ in punctuation) share one file, and re-rendering one overwrites the other's image. Fine if that's intended.",
+    "AdminProducts.js save() still swallows the backend detail on failure ('Failed to save product'). A 502 from the studio render would show a generic message instead of the helpful detail."
+  ],
+  "updated_files": ["/app/backend/tests/test_iteration66_studio_render_sanity.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Temporary products 'QA Studio Peptide 3mg' (via the UI) and 'TEST_Sanity Peptide' (via pytest) were created and deleted by id. BPC-157 10mg was re-saved with an empty image, which re-rendered the same URL, so nothing changed. Catalog count stays at 37.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Admin cookie session_token=general_test_session_token_001. BPC-157 10mg id is dd1ebcfb-f850-4d5d-b09a-d6692a135acd. Never click bulk-generate-start or POST generate-missing with the admin token. The ImageUploader remove button testid is product-form-image-upload-remove."
+}
