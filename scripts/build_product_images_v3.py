@@ -1,5 +1,5 @@
-"""Deterministic product photos v3: ONE master scene (white marble, blank label) + each product's exact label artwork
-wrapped onto it, so every image is identical except for the label. Uploads to products-v3/<slug>.jpg and writes
+"""Deterministic product photos: ONE master scene (white reflective studio, blank label) + each product's exact label artwork
+wrapped onto it, so every image is identical except for the label. Uploads to products-v4/<slug>.jpg and writes
 backend/product_images_v2.json {"version": 3, "entries": [...]} for product_images.migrate_product_images_v2().
 Run: python scripts/build_product_images_v3.py [--source=https://eternalbiolabs.ca] [--no-upload]"""
 import json
@@ -19,16 +19,20 @@ from generate_labels import LABEL_W, build_template, render_label  # noqa: E402
 
 load_dotenv("/app/backend/.env")
 
-MASTER = Path("/app/scripts/assets/master_marble_5ml.jpg")
-OUT = Path("/app/scripts/output/vials_v3")
+MASTER = Path("/app/scripts/assets/master_white_5ml.jpg")
+OUT = Path("/app/scripts/output/vials_v4")
 LABELS_OUT = Path("/app/scripts/output/labels")
 MANIFEST = Path("/app/backend/product_images_v2.json")
 STORAGE_URL = "https://integrations.emergentagent.com/objstore/api/v1/storage"
-VERSION = 3
+VERSION = 4
 # Blank-label box on the master (measured): the cream label spans the full visible body width.
-BODY_X = (381, 648)
-LABEL_Y = (461, 697)
+BODY_X = (379, 645)
+LABEL_Y = (462, 694)
+REFLECT_Y0 = 768       # where the label's mirror image starts on the glossy floor
+REFLECT_ALPHA = 0.28   # strength of the reflected label at its top, fading to 0
 ARC_DEG = 75  # artwork spans ±75° of the front arc, same stylisation as the v1 renders
+LABEL_BRIGHTNESS = 0.84  # the master's label lighting reads washed-out; darken the artwork only
+LABEL_CONTRAST = 1.10   # and give the cream paper + ink a touch more punch
 SOURCE = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--source=")), "https://eternalbiolabs.ca")
 
 
@@ -36,12 +40,13 @@ def slugify(p: dict) -> str:
     return re.sub(r"[^a-z0-9]+", "-", f"{p['name']} {p.get('dosage', '')}".lower()).strip("-")
 
 
-def wrap_label(master: Image.Image, label: Image.Image) -> Image.Image:
+def wrap_label(master: Image.Image, label: Image.Image, brightness: float = LABEL_BRIGHTNESS, contrast: float = LABEL_CONTRAST) -> Image.Image:
     bx0, bx1 = BODY_X
     y0, y1 = LABEL_Y
     body_w, lab_h = bx1 - bx0, y1 - y0
     R = body_w / 2.0
     lab = np.asarray(label.resize((LABEL_W, lab_h), Image.LANCZOS), dtype=np.float32)
+    lab = np.clip((lab - 128.0) * contrast + 128.0, 0, 255) * brightness
     xs = np.arange(body_w, dtype=np.float32)
     theta = np.arcsin(np.clip((xs - R + 0.5) / R, -0.9999, 0.9999))
     theta_max = math.radians(ARC_DEG)
@@ -63,6 +68,11 @@ def wrap_label(master: Image.Image, label: Image.Image) -> Image.Image:
     patch = Image.fromarray(warped.astype(np.uint8))
     mask = Image.fromarray(np.repeat((valid * 255).astype(np.uint8)[None, :], lab_h, axis=0))
     out.paste(patch, box, mask)
+    # mirror the label into the glossy-floor reflection, fading out downwards
+    fade = np.linspace(REFLECT_ALPHA, 0.0, lab_h, dtype=np.float32)[:, None]
+    refl_alpha = (valid[None, :] * fade * 255).astype(np.uint8)
+    refl = patch.transpose(Image.FLIP_TOP_BOTTOM).filter(ImageFilter.GaussianBlur(2.5))
+    out.paste(refl, (bx0, REFLECT_Y0), Image.fromarray(refl_alpha))
     return out
 
 
@@ -88,7 +98,7 @@ def main() -> None:
         out = OUT / f"{slug}.jpg"
         img.save(out, "JPEG", quality=92, optimize=True)
         data = out.read_bytes()
-        path = f"eternal-biolabs/products-v3/{slug}.jpg"
+        path = f"eternal-biolabs/products-v4/{slug}.jpg"
         if upload:
             r = requests.put(f"{STORAGE_URL}/objects/{path}", headers={"X-Storage-Key": key, "Content-Type": "image/jpeg"}, data=data, timeout=120)
             r.raise_for_status()

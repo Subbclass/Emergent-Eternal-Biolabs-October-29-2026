@@ -25,7 +25,7 @@ def test_manifest_exists_and_is_well_formed() -> None:
     assert manifest["version"] >= 3 and entries
     for e in entries:
         assert {"name", "dosage", "slug", "path", "size", "content_type"} <= set(e)
-        assert e["path"].startswith("eternal-biolabs/products-v3/") and e["size"] > 40_000
+        assert e["path"].startswith("eternal-biolabs/products-v4/") and e["size"] > 40_000
 
 
 def test_matching_products_point_at_v2_and_images_serve(products: dict) -> None:

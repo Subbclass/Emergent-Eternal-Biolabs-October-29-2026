@@ -47,6 +47,12 @@ STYLES = {
                      + SHARP + "Backdrop: clean bright white seamless studio wall with a very soft neutral falloff; the vial stands on a "
                        "polished white marble slab with delicate soft-grey veining (low contrast, elegant, not busy) and a faint crisp "
                        "reflection; soft directional daylight from the upper left with a defined but soft contact shadow.",
+    "white_master": COMMON.replace("Keep the vial, cap and especially the label EXACTLY as in the reference: same text, logo, colours and layout — do not invent, blur or restyle any label text. ",
+                                   "Keep the vial shape, silver flip-off cap and proportions exactly as in the reference, but make the label a COMPLETELY BLANK matte cream paper label: no text, no logo, no lines, no marks of any kind, just the plain cream label wrapped around the glass. ")
+                    + SHARP + "Backdrop: pure white seamless studio — the vial stands on a glossy white reflective surface (like polished "
+                      "white acrylic) that shows a soft, clean mirror reflection of the vial fading out below it; the white wall behind "
+                      "blends into the floor with no visible horizon line; soft directional daylight from the upper left, a soft contact "
+                      "shadow. No marble, no stone, no texture — just clean white with the reflection.",
     "white_darkslab": COMMON + SHARP + "Backdrop: bright white studio wall; the vial stands on a darker charcoal-grey granite slab "
                       "(polished, fine speckle) that grounds the composition with contrast and a crisp mirror-like reflection; cool "
                       "clean daylight with a touch of rim light on the glass edges.",
