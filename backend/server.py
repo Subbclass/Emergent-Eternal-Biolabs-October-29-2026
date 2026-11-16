@@ -8,7 +8,7 @@ from core import client, db, logger
 from storage import init_storage
 from seed import seed_initial_data
 from coa import migrate_legacy_lab_results
-from product_images import migrate_product_images_v2
+from product_images import migrate_product_images_v2, migrate_bundle_images
 from routes.auth import router as auth_router
 from routes.catalog import router as catalog_router
 from routes.store import router as store_router
@@ -61,6 +61,7 @@ async def startup() -> None:
     await seed_initial_data()
     await migrate_legacy_lab_results()
     await migrate_product_images_v2()
+    await migrate_bundle_images()
 
 
 _background_tasks: set = set()  # keep references so the loops are never garbage-collected mid-run

@@ -4,6 +4,7 @@ import asyncio
 import base64
 import ipaddress
 import os
+import re
 import socket
 import uuid
 from datetime import datetime, timezone
@@ -16,13 +17,14 @@ from core import db, logger
 from storage import APP_NAME, get_object, put_object
 
 IMAGE_PROMPT = (
-    "Compose the peptide vials from the reference photos into ONE premium 16:9 e-commerce hero image. "
-    "Warm off-white studio backdrop (soft cream, like fine paper), gentle natural daylight from the upper left, "
-    "subtle soft shadows on a light matte stone surface, a faint warm-taupe gradient at the edges. "
-    "Show exactly {count} vial(s), one per reference photo, never duplicated, standing upright and grouped as a curated stack. "
-    "Keep each vial's label EXACTLY as in its reference photo: same text, colours, layout and logo; do not invent, "
-    "rewrite or blur any label text. Do not add any other text, watermarks, humans or hands. "
-    "Photorealistic, high-end editorial product photography. Stack name for mood only (do not render it): {name}."
+    "Compose the peptide vials from the reference photos into ONE premium 16:9 e-commerce hero image, shot in the EXACT "
+    "same studio as the reference photos: pure white seamless background, glossy white reflective floor that shows a soft, "
+    "fading mirror reflection of each vial beneath it, clean high-key diffused studio lighting, silver crimp caps, camera "
+    "straight on at label height. No stone, marble, wood or fabric surfaces, no texture, no colour cast, no props, no shadows "
+    "other than the reflection. Show exactly {count} vial(s), one per reference photo, never duplicated, standing upright "
+    "side by side as a curated stack. Keep each vial's label EXACTLY as in its reference photo: same text, colours, layout "
+    "and logo; do not invent, rewrite or blur any label text. Do not add any other text, watermarks, humans or hands. "
+    "Photorealistic, high-end product photography. Stack name for mood only (do not render it): {name}."
 )
 
 DESC_SYSTEM = (
@@ -145,7 +147,7 @@ async def generate_stack_kit(name: str, components: list, want_description: bool
 
 
 _MISSING_IMAGE = {"$or": [{"image_url": None}, {"image_url": ""}, {"image_url": {"$exists": False}}]}
-_job: dict = {"running": False, "total": 0, "done": 0, "results": [], "started_at": None, "finished_at": None}
+_job: dict = {"running": False, "total": 0, "done": 0, "results": [], "started_at": None, "finished_at": None, "scope": "missing"}
 
 
 def bulk_job_status() -> dict:
@@ -156,12 +158,24 @@ async def count_bundles_missing_image() -> int:
     return await db.bundles.count_documents(_MISSING_IMAGE)
 
 
-async def start_bulk_kits() -> dict:
-    """Kick off hero generation for every bundle without an image (description only filled where blank)."""
+async def retire_file_if_unused(url: str) -> None:
+    """Soft-delete a stored /api/files object once no bundle or product still points at it."""
+    if not (url or "").startswith("/api/files/"):
+        return
+    path = url[len("/api/files/"):].split("?")[0]
+    rx = {"$regex": f"^/api/files/{re.escape(path)}"}
+    if not (await db.bundles.count_documents({"image_url": rx}, limit=1) or await db.products.count_documents({"image_url": rx}, limit=1)):
+        await db.files.update_one({"storage_path": path}, {"$set": {"is_deleted": True}})
+
+
+async def start_bulk_kits(all_bundles: bool = False) -> dict:
+    """Kick off hero generation for every bundle without an image — or every bundle when all_bundles (re-shoot).
+    Descriptions are only filled where blank."""
     if _job["running"]:
         raise RuntimeError("A bulk generation is already running")
-    bundles = await db.bundles.find(_MISSING_IMAGE, {"_id": 0, "id": 1, "name": 1, "components": 1, "description": 1}).to_list(200)
-    _job.update(running=bool(bundles), total=len(bundles), done=0, results=[],
+    query = {} if all_bundles else _MISSING_IMAGE
+    bundles = await db.bundles.find(query, {"_id": 0, "id": 1, "name": 1, "components": 1, "description": 1, "image_url": 1}).to_list(200)
+    _job.update(running=bool(bundles), total=len(bundles), done=0, results=[], scope="all" if all_bundles else "missing",
                 started_at=datetime.now(timezone.utc).isoformat(), finished_at=None if bundles else datetime.now(timezone.utc).isoformat())
     if bundles:
         asyncio.create_task(_run_bulk(bundles))
@@ -176,6 +190,8 @@ async def _bulk_one(bundle: dict) -> None:
         update = {k: v for k, v in (("image_url", kit["image_url"]), ("description", kit["description"])) if v}
         if update:
             await db.bundles.update_one({"id": bundle["id"]}, {"$set": update})
+        if kit["image_url"] and bundle.get("image_url"):
+            await retire_file_if_unused(bundle["image_url"])
         entry.update(ok=bool(kit["image_url"]), error=kit["errors"].get("image"))
     except Exception as e:  # noqa: BLE001 — one bad bundle must not stop the batch
         entry["error"] = str(e)[:200]

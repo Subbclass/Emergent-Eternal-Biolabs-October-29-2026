@@ -8,8 +8,10 @@ from fastapi import APIRouter, HTTPException, Request, Response, Depends, Upload
 import coa
 from core import db, logger, EMAIL_RE
 from storage import put_object, cached_get_object, MIME_TYPES, APP_NAME, MAX_UPLOAD_BYTES
+from studio_render import studio_render_url
 from deps import get_current_user, get_optional_user, require_admin, require_super_admin, log_admin_action, base_url_from
-from models import (User, Product, ProductCreate, StockAdjust, Review, ReviewCreate, StockAlertCreate, LabResultLinkIn, CoaRecordUpdate, Testimonial)
+from models import (User, Product, ProductCreate, StockAdjust, StudioRenderIn, Review, ReviewCreate, StockAlertCreate, LabResultLinkIn,
+                    CoaRecordUpdate, Testimonial)
 from emails import send_stock_alert_email
 
 router = APIRouter()
@@ -203,22 +205,45 @@ async def delete_testimonial(testimonial_id: str, su: User = Depends(require_sup
 
 
 # ---------- Admin products ----------
-@router.post("/admin/products", response_model=Product)
-async def create_product(body: ProductCreate, admin: User = Depends(require_admin)) -> Product:
+async def _studio_render_or_502(name: str, dosage: str) -> str:
+    if not name.strip():
+        raise HTTPException(status_code=400, detail="A product name is required to render its label")
+    try:
+        return await studio_render_url(name, dosage)
+    except Exception as e:  # noqa: BLE001 — object store / PIL failures surface as one admin-facing error
+        logger.error(f"Studio render failed for '{name} {dosage}': {e}")
+        raise HTTPException(status_code=502, detail="Could not generate the studio render — try again or upload a photo") from e
+
+
+@router.post("/admin/products/studio-render")
+async def render_product_image(body: StudioRenderIn, admin: User = Depends(require_admin)) -> dict:
+    """White-studio product photo (same master scene as every other product) for a name + dosage."""
+    return {"image_url": await _studio_render_or_502(body.name, body.dosage)}
+
+
+async def _product_data(body: ProductCreate) -> dict:
     data = body.model_dump()
     data["in_stock"] = data.get("stock_quantity", 0) > 0
+    if not data["image_url"].strip():
+        data["image_url"] = await _studio_render_or_502(data["name"], data.get("dosage", ""))
+        data["image_version"] = 4
+    return data
+
+
+@router.post("/admin/products", response_model=Product)
+async def create_product(body: ProductCreate, admin: User = Depends(require_admin)) -> Product:
+    data = await _product_data(body)
     product = Product(**data)
-    await db.products.insert_one(product.model_dump())
+    await db.products.insert_one({**product.model_dump(), **{k: data[k] for k in ("image_version",) if k in data}})
     await log_admin_action(admin, "Created product", f"{product.name} {product.dosage}".strip())
     return product
 
 @router.put("/admin/products/{product_id}", response_model=Product)
 async def update_product(product_id: str, body: ProductCreate, request: Request, admin: User = Depends(require_admin)) -> Product:
-    data = body.model_dump()
-    data["in_stock"] = data.get("stock_quantity", 0) > 0
     prev = await db.products.find_one({"id": product_id}, {"_id": 0, "in_stock": 1})
     if not prev:
         raise HTTPException(status_code=404, detail="Product not found")
+    data = await _product_data(body)
     await db.products.update_one({"id": product_id}, {"$set": data})
     doc = await db.products.find_one({"id": product_id}, {"_id": 0})
     if data["in_stock"] and not prev.get("in_stock"):

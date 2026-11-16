@@ -72,7 +72,7 @@ class ProductCreate(BaseModel):
     category: str
     dosage: str = ""
     price: float
-    image_url: str
+    image_url: str = ""  # blank → the white-studio render is generated from name + dosage on save
     lab_result_url: Optional[str] = None
     coa_file_url: Optional[str] = None
     description: str = ""
@@ -89,6 +89,10 @@ class ProductCreate(BaseModel):
 class StockAdjust(BaseModel):
     delta: Optional[int] = None
     set_to: Optional[int] = None
+
+class StudioRenderIn(BaseModel):
+    name: str
+    dosage: str = ""
 
 class ReviewCreate(BaseModel):
     rating: int

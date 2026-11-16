@@ -13,7 +13,7 @@ from models import (User, StoreSettings, SiteModeUpdate, DEFAULT_ETRANSFER_STEPS
                     CouponCreate, Coupon, CouponValidateIn, BundleCreate, Bundle, BundleGenerateIn, TickerUpdate,
                     AffiliatePayoutIn, AffiliateAccountIn)
 from seed import DEFAULT_SETTINGS
-from bundle_ai import generate_stack_kit, start_bulk_kits, bulk_job_status, count_bundles_missing_image
+from bundle_ai import generate_stack_kit, start_bulk_kits, bulk_job_status, count_bundles_missing_image, retire_file_if_unused
 
 router = APIRouter()
 
@@ -679,13 +679,15 @@ async def bulk_generate_status(_: User = Depends(require_admin)) -> dict:
 
 
 @router.post("/admin/bundles/generate-missing")
-async def bulk_generate_missing(admin: User = Depends(require_admin)) -> dict:
+async def bulk_generate_missing(all: bool = False, admin: User = Depends(require_admin)) -> dict:
+    """all=true re-shoots every bundle (replacing existing heroes); default only fills bundles without an image."""
     try:
-        status = await start_bulk_kits()
+        status = await start_bulk_kits(all_bundles=all)
     except RuntimeError as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
     if status["total"]:
-        await log_admin_action(admin, "Started bulk AI stack kits", f"{status['total']} bundle(s) without an image")
+        what = "bundle(s) re-shot in the white studio" if all else "bundle(s) without an image"
+        await log_admin_action(admin, "Started bulk AI stack kits", f"{status['total']} {what}")
     return {**status, "missing": status["total"]}
 
 
@@ -720,12 +722,7 @@ async def delete_bundle_image(bundle_id: str, admin: User = Depends(require_admi
         raise HTTPException(status_code=404, detail="Bundle not found")
     url = existing.get("image_url") or ""
     await db.bundles.update_one({"id": bundle_id}, {"$set": {"image_url": None}})
-    if url.startswith("/api/files/"):
-        path = url[len("/api/files/"):].split("?")[0]
-        still_used = await db.bundles.count_documents({"image_url": {"$regex": f"^/api/files/{re.escape(path)}"}}, limit=1) \
-            or await db.products.count_documents({"image_url": {"$regex": f"^/api/files/{re.escape(path)}"}}, limit=1)
-        if not still_used:
-            await db.files.update_one({"storage_path": path}, {"$set": {"is_deleted": True}})
+    await retire_file_if_unused(url)
     await log_admin_action(admin, "Removed bundle image", existing.get("name", bundle_id))
     return {"removed": True, "image_url": None}
 

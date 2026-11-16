@@ -4,6 +4,7 @@ import { Plus, Pencil, Trash2, Minus, Upload, FlaskConical, Search, CornerDownRi
 import api from "../../lib/api";
 import { SortableHead, toggleSort, sortRows } from "../../components/SortableHead";
 import { byDosage, dosageValue } from "../../lib/variants";
+import { StudioRenderButton } from "./StudioRenderButton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
 import { Button } from "../../components/ui/button";
@@ -102,8 +103,8 @@ export const AdminProducts = () => {
   };
 
   const save = async () => {
-    if (!form.name || !form.category || !form.price || !form.image_url) {
-      toast.error("Name, category, price and product image are required");
+    if (!form.name || !form.category || !form.price) {
+      toast.error("Name, category and price are required");
       return;
     }
     setSaving(true);
@@ -328,6 +329,7 @@ export const AdminProducts = () => {
               <Label>Product Image</Label>
               <div className="mt-1">
                 <ImageUploader value={form.image_url} onChange={(url) => setForm((f) => ({ ...f, image_url: url }))} testid="product-form-image-upload" label="Product image" />
+                <StudioRenderButton name={form.name} dosage={form.dosage} hasImage={!!form.image_url} onRendered={(url) => setForm((f) => ({ ...f, image_url: url }))} />
               </div>
             </div>
             <div>

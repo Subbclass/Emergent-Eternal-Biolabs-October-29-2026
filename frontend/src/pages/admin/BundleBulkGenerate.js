@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Sparkles, Loader2 } from "lucide-react";
+import { Sparkles, Loader2, Camera } from "lucide-react";
 import api from "../../lib/api";
 import { Button } from "../../components/ui/button";
 import {
@@ -10,11 +10,24 @@ import {
 
 const POLL_MS = 3000;
 
-// One-click hero generation for every bundle that has no image; polls the job until it finishes.
+const COPY = {
+  missing: {
+    title: (n) => `Generate ${n} bundle image${n === 1 ? "" : "s"}?`,
+    body: "Each bundle without a photo gets an AI hero image shot in the white studio from its vials' photos (about 20–30 seconds each, one after another — you can leave this page). Existing descriptions are kept; only blank ones are filled in.",
+    action: "Generate",
+  },
+  all: {
+    title: (n) => `Re-shoot all ${n} bundle${n === 1 ? "" : "s"} in the white studio?`,
+    body: "Every bundle hero is regenerated from its vials' current product photos on the white reflective backdrop, replacing the existing image (about 20–30 seconds each, one after another — you can leave this page). Descriptions are kept; only blank ones are filled in.",
+    action: "Re-shoot all",
+  },
+};
+
+// One-click hero generation: bundles without an image, or a full re-shoot of every bundle; polls the job until it finishes.
 export const BundleBulkGenerate = ({ bundles, onFinished }) => {
   const missing = bundles.filter((b) => !b.image_url).length;
   const [job, setJob] = useState(null);
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState(null);
   const timer = useRef(null);
   const mounted = useRef(true);
 
@@ -44,48 +57,53 @@ export const BundleBulkGenerate = ({ bundles, onFinished }) => {
     return () => { mounted.current = false; clearTimeout(timer.current); };
   }, [poll]);
 
-  const start = async () => {
-    setConfirm(false);
+  const start = async (scope) => {
+    setConfirm(null);
     try {
-      const { data } = await api.post("/admin/bundles/generate-missing");
+      const { data } = await api.post(`/admin/bundles/generate-missing${scope === "all" ? "?all=true" : ""}`);
       setJob(data);
       if (data.running) timer.current = setTimeout(poll, POLL_MS);
-      else toast.info("Every bundle already has an image.");
+      else toast.info(scope === "all" ? "There are no bundles to re-shoot." : "Every bundle already has an image.");
     } catch (e) {
       toast.error(e.response?.data?.detail || "Could not start bulk generation");
     }
   };
 
   const running = !!job?.running;
-  if (missing === 0 && !running) return null;
+  if (bundles.length === 0 && !running) return null;
+  const count = confirm === "all" ? bundles.length : missing;
   return (
     <>
-      <Button
-        variant="outline"
-        onClick={() => setConfirm(true)}
-        disabled={running}
-        data-testid="bulk-generate-kits-button"
-        className="border-[#8C7B6B] text-[#1A1A1A] hover:bg-[#F3EFE9]"
-      >
-        {running ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Sparkles className="w-4 h-4 mr-2 text-[#8C7B6B]" />}
-        {running
-          ? <span data-testid="bulk-generate-progress">Generating {job.done} / {job.total}…</span>
-          : `Generate kits for ${missing} bundle${missing === 1 ? "" : "s"} without an image`}
-      </Button>
+      {running ? (
+        <Button variant="outline" disabled data-testid="bulk-generate-kits-button" className="border-[#8C7B6B] text-[#1A1A1A]">
+          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+          <span data-testid="bulk-generate-progress">{job.scope === "all" ? "Re-shooting" : "Generating"} {job.done} / {job.total}…</span>
+        </Button>
+      ) : (
+        <>
+          {missing > 0 && (
+            <Button variant="outline" onClick={() => setConfirm("missing")} data-testid="bulk-generate-kits-button" className="border-[#8C7B6B] text-[#1A1A1A] hover:bg-[#F3EFE9]">
+              <Sparkles className="w-4 h-4 mr-2 text-[#8C7B6B]" />
+              Generate kits for {missing} bundle{missing === 1 ? "" : "s"} without an image
+            </Button>
+          )}
+          <Button variant="outline" onClick={() => setConfirm("all")} data-testid="bulk-reshoot-all-button" className="border-[#DDD7CF] text-[#1A1A1A] hover:bg-[#F3EFE9]">
+            <Camera className="w-4 h-4 mr-2 text-[#8C7B6B]" />
+            Re-shoot all {bundles.length} in white studio
+          </Button>
+        </>
+      )}
 
-      <AlertDialog open={confirm} onOpenChange={setConfirm}>
+      <AlertDialog open={!!confirm} onOpenChange={(o) => !o && setConfirm(null)}>
         <AlertDialogContent data-testid="bulk-generate-confirm">
           <AlertDialogHeader>
-            <AlertDialogTitle>Generate {missing} bundle image{missing === 1 ? "" : "s"}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Each bundle without a photo gets an AI hero image composed from its vials' photos (about 20–30 seconds each, one after another — you can leave this page).
-              Existing descriptions are kept; only blank ones are filled in. You can replace any result afterwards by editing the bundle.
-            </AlertDialogDescription>
+            <AlertDialogTitle>{confirm && COPY[confirm].title(count)}</AlertDialogTitle>
+            <AlertDialogDescription>{confirm && COPY[confirm].body} You can replace any result afterwards by editing the bundle.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel data-testid="bulk-generate-cancel">Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={start} data-testid="bulk-generate-start" className="bg-[#1A1A1A] hover:bg-[#8C7B6B]">
-              Generate
+            <AlertDialogAction onClick={() => start(confirm)} data-testid="bulk-generate-start" className="bg-[#1A1A1A] hover:bg-[#8C7B6B]">
+              {confirm && COPY[confirm].action}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

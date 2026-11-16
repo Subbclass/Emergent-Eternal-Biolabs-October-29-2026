@@ -39,7 +39,7 @@ export const BundleAIPanel = ({ form, setForm }) => {
         <span className="text-[11px] uppercase tracking-[0.14em] font-bold text-[#1A1A1A]">AI Stack Kit</span>
       </div>
       <p className="text-xs text-[#6E675F] mt-1.5">
-        Creates a hero image from the selected vials' photos and a short "why this stack works" description. Review both before saving — you can still edit or re-upload.
+        Creates a white-studio hero image from the selected vials' photos and a short "why this stack works" description. Review both before saving — you can still edit or re-upload.
       </p>
       <Button
         type="button"

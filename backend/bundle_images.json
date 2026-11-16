@@ -1,0 +1,118 @@
+{
+ "version": 1,
+ "entries": [
+  {
+   "name": "Healing Stack",
+   "path": "eternal-biolabs/bundles/56f3f7da5f264240a81e313fe9d28003.jpg",
+   "size": 352962,
+   "content_type": "image/jpeg",
+   "components": [
+    "BPC-157 10mg",
+    "TB-500 10mg"
+   ],
+   "previous_image_url": "/api/files/eternal-biolabs/bundles/4d4ccc244af246778de4547b1a8489ee.jpg"
+  },
+  {
+   "name": "General Wellness Stack",
+   "path": "eternal-biolabs/bundles/4560f67a1c44416db23b97a2f3b0242f.jpg",
+   "size": 390746,
+   "content_type": "image/jpeg",
+   "components": [
+    "MOTS-c 20mg",
+    "NAD+ 1000mg",
+    "GHK-Cu 50mg"
+   ],
+   "previous_image_url": "/api/files/eternal-biolabs/bundles/b042c842874b4d96b447998aa11a619d.jpg"
+  },
+  {
+   "name": "Sleep & Recovery Stack",
+   "path": "eternal-biolabs/bundles/e52f5507bcc2405b84c2fb5bb84807ff.jpg",
+   "size": 336381,
+   "content_type": "image/jpeg",
+   "components": [
+    "DSIP 10mg",
+    "Selank 10mg"
+   ],
+   "previous_image_url": "/api/files/eternal-biolabs/bundles/fb39960527fe4dbe8267e0d4a1f81414.jpg"
+  },
+  {
+   "name": "Complete Fat Loss",
+   "path": "eternal-biolabs/bundles/1f1a11bbb6294aa48e6fb5abe007a1d5.jpg",
+   "size": 355393,
+   "content_type": "image/jpeg",
+   "components": [
+    "Retatrutide 10mg",
+    "AOD 5mg"
+   ],
+   "previous_image_url": "/api/files/eternal-biolabs/bundles/7c644694e37a4429ab127de93b303d49.jpg"
+  },
+  {
+   "name": "Metabolic Support Stack",
+   "path": "eternal-biolabs/bundles/7a3a7c7920e44200af27d32a4342bd26.jpg",
+   "size": 389141,
+   "content_type": "image/jpeg",
+   "components": [
+    "MOTS-c 20mg",
+    "5-Amino-1MQ 10mg",
+    "NAD+ 1000mg"
+   ],
+   "previous_image_url": "/api/files/eternal-biolabs/bundles/1c28b817a9de496a9fa31e079c43b197.jpg"
+  },
+  {
+   "name": "Fat Loss Performance Stack",
+   "path": "eternal-biolabs/bundles/f777e6ac7a20471889f49d84144be70f.jpg",
+   "size": 353532,
+   "content_type": "image/jpeg",
+   "components": [
+    "Retatrutide 10mg",
+    "MOTS-c 20mg"
+   ],
+   "previous_image_url": "/api/files/eternal-biolabs/bundles/3444fbb9280e45bc97dc9343eb71f3d1.jpg"
+  },
+  {
+   "name": "Body Recomp Stack",
+   "path": "eternal-biolabs/bundles/e7dfb760c2cb42e5a0eeb527caec7874.jpg",
+   "size": 338950,
+   "content_type": "image/jpeg",
+   "components": [
+    "Retatrutide 10mg",
+    "Tesamorelin 10mg"
+   ],
+   "previous_image_url": "/api/files/eternal-biolabs/bundles/cabab703712443a3b47229442097a9e5.jpg"
+  },
+  {
+   "name": "Cognitive Stack",
+   "path": "eternal-biolabs/bundles/6e0e785cc61f404aba25f1633f31ec8f.jpg",
+   "size": 354538,
+   "content_type": "image/jpeg",
+   "components": [
+    "Semax 10mg",
+    "Selank 10mg"
+   ],
+   "previous_image_url": "/api/files/eternal-biolabs/bundles/d7ce56b6973f49d58a20158d73cb8686.jpg"
+  },
+  {
+   "name": "Vitality Stack",
+   "path": "eternal-biolabs/bundles/6011ffad941046538649c353f938ea90.jpg",
+   "size": 391284,
+   "content_type": "image/jpeg",
+   "components": [
+    "GHK-Cu 50mg",
+    "NAD+ 1000mg",
+    "Glutathione 600mg"
+   ],
+   "previous_image_url": "/api/files/eternal-biolabs/bundles/cbd0ec8d0359442289eacb4bcc688508.jpg"
+  },
+  {
+   "name": "Precision GH Stack",
+   "path": "eternal-biolabs/bundles/17420019989d454bb220838490ff3840.jpg",
+   "size": 375250,
+   "content_type": "image/jpeg",
+   "components": [
+    "Tesamorelin 10mg",
+    "Ipamorelin 10mg"
+   ],
+   "previous_image_url": "/api/files/eternal-biolabs/bundles/3a2964c177f94789892d402ce6d4eaf0.jpg"
+  }
+ ]
+}
