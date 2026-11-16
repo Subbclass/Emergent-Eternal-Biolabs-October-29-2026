@@ -68,7 +68,7 @@ class TestAccess:
 
 class TestSubscribersAndSuppression:
     def test_signup_then_unsubscribe_is_remembered(self, email: str) -> None:
-        assert requests.post(f"{API}/newsletter/subscribe", json={"email": email, "name": "Casey Q"}, timeout=15).json()["status"] == "subscribed"
+        assert requests.post(f"{API}/newsletter/subscribe", json={"email": email, "name": "Casey Q"}, timeout=15).json()["status"] == "ok"
         sub = db.subscribers.find_one({"email": email})
         assert sub["status"] == "subscribed" and sub["source"] == "signup"
         info = requests.get(f"{API}/newsletter/unsubscribe/{sub['token']}", timeout=15).json()
@@ -82,7 +82,8 @@ class TestSubscribersAndSuppression:
         assert r.status_code == 409
         requests.post(f"{API}/admin/subscribers/sync", headers=ADMIN_H, timeout=30)
         assert db.subscribers.find_one({"email": email})["status"] == "unsubscribed"
-        assert requests.post(f"{API}/newsletter/subscribe", json={"email": email}, timeout=15).json()["status"] == "confirm_sent"
+        assert requests.post(f"{API}/newsletter/subscribe", json={"email": email}, timeout=15).json()["status"] == "ok"  # same reply as a fresh sign-up
+        assert db.subscribers.find_one({"email": email})["status"] == "unsubscribed"
         assert db.consent_events.count_documents({"email": email, "event": "unsubscribed"}) == 1
 
     def test_owner_confirmation_lifts_suppression(self, email: str) -> None:
@@ -101,7 +102,7 @@ class TestSubscribersAndSuppression:
         r = requests.post(f"{API}/admin/subscribers", headers=ADMIN_H, json={"email": email, "consent_note": "asked by email June 2"}, timeout=15)
         assert r.status_code == 200 and r.json()["source"] == "manual"
         bot = f"bot_{uuid.uuid4().hex[:6]}@example.com"
-        assert requests.post(f"{API}/newsletter/subscribe", json={"email": bot, "website": "http://spam"}, timeout=15).json()["status"] == "subscribed"
+        assert requests.post(f"{API}/newsletter/subscribe", json={"email": bot, "website": "http://spam"}, timeout=15).json()["status"] == "ok"
         assert db.subscribers.find_one({"email": bot}) is None
         assert requests.post(f"{API}/newsletter/subscribe", json={"email": "not-an-email"}, timeout=15).status_code == 400
 

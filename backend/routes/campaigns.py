@@ -283,7 +283,7 @@ async def put_campaign_settings(body: CampaignSettingsIn, admin: User = Depends(
 @router.post("/newsletter/subscribe")
 async def newsletter_subscribe(body: NewsletterSubscribeIn, request: Request) -> dict:
     if body.website:  # honeypot
-        return {"status": "subscribed"}
+        return {"status": "ok"}
     email = cm.norm_email(body.email)
     if not EMAIL_RE.match(email):
         raise HTTPException(status_code=400, detail="Enter a valid email address")
@@ -295,9 +295,9 @@ async def newsletter_subscribe(body: NewsletterSubscribeIn, request: Request) ->
             await cm.send_resubscribe_confirmation(email, _base_url(request))
         except Exception as e:  # noqa: BLE001 — never reveal delivery problems to the public form
             logger.error(f"Re-subscribe confirmation failed for {email}: {e}")
-        return {"status": "confirm_sent"}
-    await cm.add_subscriber(email, body.name, "signup", ip=ip, details="footer sign-up form")
-    return {"status": "subscribed"}
+    else:
+        await cm.add_subscriber(email, body.name, "signup", ip=ip, details="footer sign-up form")
+    return {"status": "ok"}  # identical for new, existing and previously-unsubscribed addresses (no enumeration)
 
 
 @router.post("/newsletter/confirm/{token}")

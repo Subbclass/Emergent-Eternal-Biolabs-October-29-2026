@@ -12,8 +12,8 @@ export const NewsletterSignup = () => {
     e.preventDefault();
     setState({ busy: true, done: "", error: "" });
     try {
-      const { data } = await api.post("/newsletter/subscribe", { email, website });
-      setState({ busy: false, error: "", done: data.status === "confirm_sent" ? "confirm" : "subscribed" });
+      await api.post("/newsletter/subscribe", { email, website });
+      setState({ busy: false, error: "", done: "ok" });
     } catch (err) {
       setState({ busy: false, done: "", error: err.response?.data?.detail || "Could not sign you up — try again" });
     }
@@ -23,9 +23,7 @@ export const NewsletterSignup = () => {
     return (
       <p className="text-sm text-[#1A1A1A] flex items-start gap-2" data-testid="newsletter-success">
         <Check className="w-4 h-4 text-emerald-700 mt-0.5 shrink-0" />
-        {state.done === "confirm"
-          ? "You unsubscribed before, so we've emailed you a link to confirm you'd like to hear from us again."
-          : "You're on the list. We email occasionally about new batches and research notes — unsubscribe any time."}
+        Thanks — you're on the list. (If you unsubscribed in the past, we've emailed you a link to confirm instead.) A few emails a month, unsubscribe any time.
       </p>
     );
   }

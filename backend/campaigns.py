@@ -299,7 +299,7 @@ def campaign_links(c: dict, products: list, base_url: str) -> list:
 def _tracked_link_factory(links: list, base_url: str, token: Optional[str]):
     def link(url: str) -> str:
         if not token or url not in links:
-            return url
+            return html.escape(url, quote=True)
         return f"{base_url}/api/t/c/{token}/{links.index(url)}"
     return link
 
@@ -507,7 +507,14 @@ async def token_info(token: str) -> dict:
 
 
 # ---------- re-subscribe confirmation (double opt-in only for previously unsubscribed addresses) ----------
-async def send_resubscribe_confirmation(email: str, base_url: str) -> None:
+RESUBSCRIBE_COOLDOWN_S = 600
+
+
+async def send_resubscribe_confirmation(email: str, base_url: str) -> bool:
+    """At most one confirmation email per address per 10 minutes, whatever IP asks."""
+    recent = await db.resubscribe_tokens.find_one({"email": norm_email(email), "created_at": {"$gte": datetime.now(timezone.utc) - timedelta(seconds=RESUBSCRIBE_COOLDOWN_S)}})
+    if recent:
+        return False
     _, sender = _sender()
     settings = await get_settings()
     token = secrets.token_urlsafe(24)
@@ -520,6 +527,7 @@ async def send_resubscribe_confirmation(email: str, base_url: str) -> None:
     from emails import _wrap  # same transactional shell as the order emails
     await _send_once({"from": f"{settings['from_name']} <{sender}>", "to": [email], "subject": "Confirm you'd like our emails again",
                       "html": _wrap("Confirm your subscription", inner)})
+    return True
 
 
 async def confirm_resubscribe(token: str, ip: str = "") -> Optional[str]:
