@@ -1,3 +1,5 @@
+import { NewsletterSignup } from "./NewsletterSignup";
+
 export const Footer = () => (
   <footer className="relative z-10 border-t border-[#DDD7CF] mt-24 bg-[#EFEBE6]">
     <div className="max-w-7xl mx-auto px-6 lg:px-8 py-12">
@@ -12,7 +14,10 @@ export const Footer = () => (
         All products sold are intended strictly for laboratory research purposes only and are not
         for human or veterinary use. By purchasing, you confirm you are a qualified researcher.
       </p>
-      <p className="text-xs text-[#6E675F] mt-6">© {new Date().getFullYear()} Eternal Biolabs. Payment via Interac e-Transfer.</p>
+      <div className="mt-8 pt-8 border-t border-[#DDD7CF]">
+        <NewsletterSignup />
+      </div>
+      <p className="text-xs text-[#6E675F] mt-8">© {new Date().getFullYear()} Eternal Biolabs. Payment via Interac e-Transfer.</p>
     </div>
   </footer>
 );

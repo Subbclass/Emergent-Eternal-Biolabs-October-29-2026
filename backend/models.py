@@ -94,6 +94,48 @@ class StudioRenderIn(BaseModel):
     name: str = Field(max_length=120)
     dosage: str = Field(default="", max_length=40)
 
+
+# ---- Email campaigns ----
+class CampaignIn(BaseModel):
+    name: str = Field(max_length=120)
+    subject: str = Field(default="", max_length=200)
+    preheader: str = Field(default="", max_length=200)
+    headline: str = Field(default="", max_length=200)
+    body: str = Field(default="", max_length=20000)
+    button_text: str = Field(default="", max_length=60)
+    button_url: str = Field(default="", max_length=800)
+    hero_image_url: str = Field(default="", max_length=800)
+    product_ids: List[str] = Field(default_factory=list, max_length=6)
+    segment: str = "all"
+
+class CampaignScheduleIn(BaseModel):
+    scheduled_at: str
+
+class CampaignDraftIn(BaseModel):
+    brief: str = Field(min_length=3, max_length=2000)
+    product_ids: List[str] = Field(default_factory=list, max_length=6)
+
+class CampaignSettingsIn(BaseModel):
+    from_name: str = Field(min_length=1, max_length=80)
+    reply_to: str = Field(default="", max_length=200)
+    mailing_address: str = Field(min_length=3, max_length=300)
+
+class SubscriberIn(BaseModel):
+    email: str = Field(max_length=254)
+    name: str = Field(default="", max_length=120)
+    consent_note: str = Field(min_length=5, max_length=300)
+
+class NewsletterSubscribeIn(BaseModel):
+    email: str = Field(max_length=254)
+    name: str = Field(default="", max_length=120)
+    website: str = Field(default="", max_length=200)  # honeypot — bots fill it, humans never see it
+
+class UnsubscribeIn(BaseModel):
+    reason: str = Field(default="", max_length=300)
+
+class MarketingPrefIn(BaseModel):
+    subscribed: bool
+
 class ReviewCreate(BaseModel):
     rating: int
     comment: str = ""

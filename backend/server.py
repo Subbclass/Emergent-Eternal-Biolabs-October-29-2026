@@ -6,6 +6,7 @@ from starlette.middleware.cors import CORSMiddleware
 
 from core import client, db, logger
 from storage import init_storage
+from deps import public_base_url
 from seed import seed_initial_data
 from coa import migrate_legacy_lab_results
 from product_images import migrate_product_images_v2, migrate_bundle_images
@@ -19,12 +20,14 @@ from routes.bulletin import router as bulletin_router, bulletin_autogen_loop
 from routes.analytics import router as analytics_router
 from routes.guides import router as guides_router
 from routes.aeo import router as aeo_router
+from routes.campaigns import router as campaigns_router
+import campaigns
 
 app = FastAPI()
 
 # aeo_router before guides_router: its fixed /g/* paths must win over the /g/{slug} catch-all
 for r in (auth_router, catalog_router, store_router, orders_router, users_router, support_router, bulletin_router,
-          analytics_router, aeo_router, guides_router):
+          analytics_router, aeo_router, campaigns_router, guides_router):
     app.include_router(r, prefix="/api")
 
 
@@ -55,6 +58,13 @@ async def startup() -> None:
         await db.cron_runs.create_index("ts", expireAfterSeconds=7 * 86400)
         await db.coupon_user_claims.create_index([("coupon_id", 1), ("user_id", 1)], unique=True)
         await db.coupon_user_claims.create_index("order_id")
+        await db.subscribers.create_index("email", unique=True)
+        await db.subscribers.create_index("token", unique=True)
+        await db.suppressions.create_index("email", unique=True)
+        await db.campaign_sends.create_index("token", unique=True)
+        await db.campaign_sends.create_index([("campaign_id", 1), ("status", 1)])
+        await db.consent_events.create_index([("email", 1), ("created_at", -1)])
+        await db.resubscribe_tokens.create_index("created_at", expireAfterSeconds=48 * 3600)
     except Exception as e:
         logger.error(f"Index creation failed: {e}")
     _background_tasks.add(asyncio.create_task(bulletin_autogen_loop()))
@@ -62,6 +72,11 @@ async def startup() -> None:
     await migrate_legacy_lab_results()
     await migrate_product_images_v2()
     await migrate_bundle_images()
+    try:
+        await campaigns.sync_customers()
+        await campaigns.dispatch_due(public_base_url())  # resume any send interrupted by a restart
+    except Exception as e:
+        logger.error(f"Campaign startup sync failed: {e}")
 
 
 _background_tasks: set = set()  # keep references so the loops are never garbage-collected mid-run

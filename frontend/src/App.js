@@ -31,6 +31,9 @@ import CalculatorPage from "./pages/CalculatorPage";
 import Bundles from "./pages/Bundles";
 import Research from "./pages/Research";
 import GuidePage from "./pages/GuidePage";
+import Unsubscribe, { NewsletterConfirm } from "./pages/EmailPreferences";
+
+const STANDALONE = ["/unsubscribe/", "/newsletter/confirm/"];
 
 function AppRouter() {
   const location = useLocation();
@@ -64,6 +67,16 @@ function AppRouter() {
   // Check URL fragment for session_id BEFORE any routing (auth callback)
   if (location.hash?.includes("session_id=")) {
     return <AuthCallback />;
+  }
+
+  // Email-link pages must work for anyone, without the access gate or maintenance mode in the way
+  if (STANDALONE.some((p) => location.pathname.startsWith(p))) {
+    return (
+      <Routes>
+        <Route path="/unsubscribe/:token" element={<Unsubscribe />} />
+        <Route path="/newsletter/confirm/:token" element={<NewsletterConfirm />} />
+      </Routes>
+    );
   }
 
   if (!accessConfirmed) {

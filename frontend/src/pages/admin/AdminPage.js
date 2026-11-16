@@ -9,6 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/ta
 import { AdminOrders } from "./AdminOrders";
 import { AdminProducts } from "./AdminProducts";
 import { AdminSettings } from "./AdminSettings";
+import { AdminCampaigns } from "./AdminCampaigns";
 import { AdminLabels } from "./AdminLabels";
 import { AdminLabResults } from "./AdminLabResults";
 import { AdminUsers } from "./AdminUsers";
@@ -168,6 +169,7 @@ export default function AdminPage() {
               </span>
             )}
           </TabsTrigger>
+          <TabsTrigger value="campaigns" data-testid="admin-tab-campaigns">Campaigns</TabsTrigger>
           <TabsTrigger value="settings" data-testid="admin-tab-settings">Settings</TabsTrigger>
           {user.is_super_admin && (
             <TabsTrigger value="activity" data-testid="admin-tab-activity">Activity</TabsTrigger>
@@ -186,6 +188,7 @@ export default function AdminPage() {
         <TabsContent value="labels"><AdminLabels /></TabsContent>
         <TabsContent value="bulletin"><AdminBulletin /></TabsContent>
         <TabsContent value="guides"><AdminGuides onChanged={refreshInboxCount} /></TabsContent>
+        <TabsContent value="campaigns"><AdminCampaigns /></TabsContent>
         <TabsContent value="settings"><AdminSettings /></TabsContent>
         {user.is_super_admin && (
           <TabsContent value="activity"><AdminActivity /></TabsContent>
