@@ -414,6 +414,33 @@
    "size": 69559,
    "content_type": "image/jpeg",
    "previous_image_url": "/api/files/eternal-biolabs/products/wolverine-bpc-157-tb-500-10mg-10mg.png"
+  },
+  {
+   "name": "HGH",
+   "dosage": "10IU",
+   "slug": "hgh-10iu",
+   "path": "eternal-biolabs/products-v4/hgh-10iu.jpg",
+   "size": 67807,
+   "content_type": "image/jpeg",
+   "previous_image_url": "/api/files/eternal-biolabs/products/hgh-10iu.png"
+  },
+  {
+   "name": "Glutathione",
+   "dosage": "1500mg",
+   "slug": "glutathione-1500mg",
+   "path": "eternal-biolabs/products-v4/glutathione-1500mg.jpg",
+   "size": 69530,
+   "content_type": "image/jpeg",
+   "previous_image_url": "/api/files/eternal-biolabs/products/glutathione-1500mg.png"
+  },
+  {
+   "name": "Bacteriostatic Water",
+   "dosage": "30mL",
+   "slug": "bacteriostatic-water-30ml",
+   "path": "eternal-biolabs/products-v4/bacteriostatic-water-30ml.jpg",
+   "size": 70103,
+   "content_type": "image/jpeg",
+   "previous_image_url": "/api/files/eternal-biolabs/products/bacteriostatic-water-30ml.png"
   }
  ]
 }
