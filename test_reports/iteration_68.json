@@ -1,0 +1,35 @@
+{
+  "summary": "Tested CoA removal from admin product dialog/public product page and the new coupon per-product scope + 'Reward points allowed' flag, end to end (admin UI, buyer checkout UI, backend sanity). Everything requested works. Admin product dialog (Add + Edit) has no CoA fields and shows product-form-coa-note. Editing and saving a product with a CoA (price 100->101->100) shows the 'Product updated' toast and keeps lab_result_url/purity/lot_number in Mongo. The public product page has no see-lab-results-link or lab-results-pending, and the Lab Certified seal is still there. The nav Lab Results link opens /lab-results, which lists Retatrutide 10mg with its CoA. In Admin Coupons: 'Reward points allowed' is checked by default; the scope box works (summary, All on/All off, search filtering, bundles checkbox, 37 product toggles). QASCOPE10 was created with points off and Tirzepatide excluded. Its row shows the 'No points' and '1 product off' badges, and the Edit form restores both settings. At checkout (Tirzepatide $65 + BPC-157 $70) the coupon shows '· 1 of 2 items' and the coupon amount is -$7.00 (10% of $70 only). Total $152.59 is correct (135-7+20 shipping, card fee 4.59). redeem-points-checkbox is disabled, rewards-blocked-note names QASCOPE10, and there is no rewards row. Removing the coupon enables the checkbox again. Applying the coupon after ticking points also blocks the points. With only the excluded product in the cart, the toast reads \"QASCOPE10 doesn't apply to any item in your cart\" and the coupon is not added. Backend: iteration67 suite passes 9/9; new sanity suite passes 5/5. No orders were placed.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/products (public)", "issue": "Still returns lab_result_url / purity / lot_number for each product. If 'CoA visible ONLY on Lab Results pages' must also hold at the API level, strip these from the public product payload (the Lab Results endpoints already serve them). Low priority."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Admin product dialog", "issues": ["Subtitle still reads 'Manage product details, imagery, lab results, and inventory.' Drop 'lab results' now that CoA lives in the Lab Results tab."]},
+      {"screen": "Admin coupon scope box", "issues": ["When the product list is scrolled, the sticky 'Bundles / stacks' row half-covers the first visible product row (cosmetic)."]},
+      {"screen": "Admin coupon form", "issues": ["'Expires' uses the browser's native datetime-local picker, not a shadcn calendar (this was there before this change)."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iteration68_coupon_scope_sanity.py", "/app/backend/tests/test_iteration67_coupon_scope.py", "/app/test_reports/pytest/iteration68.xml"],
+  "action_items": [
+    "Stale data: coupon GU4KHB3Q (5% off, all 37 products excluded + no bundles, so it applies to nothing; created 2026-11-17T01:28:58, before this test run) is in db.coupons. The validator rejects this combination now (verified on create and update), so it probably leaked from an earlier dev or test run. The coupon fixture in test_iteration67 only cleans up through its own fixture, so a failed test_scope_validation run would leave such a row behind. Please delete GU4KHB3Q. I did not delete it because I didn't create it.",
+    "Optional: update the product dialog subtitle text (remove 'lab results').",
+    "Optional: strip CoA fields from the public /api/products payload if API-level hiding is wanted."
+  ],
+  "critical_code_review_comments": [
+    "Checkout.js couponCovers/eligibleTotal match backend coupon_covers/coupon_eligible_total, and orders.py enforces _require_cart_coverage and _require_points_allowed server-side, so a tampered client cannot bypass either rule.",
+    "_validate_product_scope compares against the live product count. A product added later becomes eligible automatically, which is intended ('new products are on automatically').",
+    "test_iteration67 test_scope_validation POSTs without a code and outside the cleanup fixture. If the 400 assertion ever fails, the created coupon leaks (likely source of GU4KHB3Q)."
+  ],
+  "updated_files": ["/app/backend/tests/test_iteration68_coupon_scope_sanity.py"],
+  "success_rate": {"backend": "100% (14/14)", "frontend": "100%"},
+  "seed_data_creation": "Created QASCOPE10 through the UI and deleted it through the UI (coupon-delete). The sanity tests create TESTUPD1 and delete it by id. Buyer points stayed at 500, so no change was needed. Retatrutide 10mg price was changed and restored to 100. Buyer cart is emptied.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Checkout page never reaches networkidle (Turnstile); use wait_until='domcontentloaded' and wait for coupon-code-input. For logged-in users the cart is re-synced, so editing localStorage before a reload gets overwritten; remove items with cart-remove-<productId> on /cart. Useful IDs: Tirzepatide aeabcb35-f280-4096-b6f8-88b7d9c5116d ($65), BPC-157 dd1ebcfb-f850-4d5d-b09a-d6692a135acd ($70), Retatrutide 10mg with CoA 8eb1ae6b-9519-4c1a-bc23-40ce14b2b10b."
+}

@@ -32,11 +32,11 @@
 - **ROADMAP.md** — prioritized open backlog (P0/P1/P2/P3).
 - **test_credentials.md** — seeded test accounts/session tokens (preview-only).
 
-## Current-state snapshot (2026-11, after batch 90)
+## Current-state snapshot (2026-11, after batch 91)
 - Object storage: Emergent objstore authenticated with `STORAGE_EMERGENT_KEY` (fallback EMERGENT_LLM_KEY); key is injected into the backend process env, not .env.
 - Scheduled work: platform crons in `.emergent/crons.yml` (review-requests daily 10:00 Toronto, 10 days after delivery, +20 pts). No in-process loops for schedules.
 - Social proof: 6 imported product reviews + 19 store testimonials (+2 shown on zero-review product pages) (`imported_reviews.py`, seeded at startup, tombstone-aware deletes); `TestimonialStrip` on Home + Shop; `GET /api/testimonials`.
-- Production: https://eternalbiolabs.ca (Cloudflare) — needs REDEPLOY to receive batches 85–90 (shop quick-add, CoA archive, v4 white-studio product photos, white-studio bundle heroes, auto product render, email campaign CRM + campaign-dispatch cron).
+- Production: https://eternalbiolabs.ca (Cloudflare) — batches 85–90 are LIVE (deployed 2026-11-16). Needs REDEPLOY for batch 91 (CoA off product form/page, coupon product toggles + points flag) and the campaign-CRM security hardening.
 - Email campaign CRM (`backend/campaigns.py`, `routes/campaigns.py`, admin tab Campaigns): customers + footer sign-ups, 5 segments, branded composer + featured products + AI draft, send now / schedule (15-min cron), open/click/unsubscribe reporting. Unsubscribe = permanent `suppressions` entry checked at audience build AND per send; only the address owner can re-opt-in (confirmation link or account switch). CASL footer (from name, mailing address, unsubscribe) + consent_events log.
 - Product/bundle media: deterministic white-studio renders (`backend/studio_render.py`, master + label assets in `backend/assets/studio/`); manifests `backend/product_images_v2.json` (v4) and `backend/bundle_images.json` (v1) are applied once at startup by `product_images.py` (`image_version` pin, `image_url_prev` kept). New products without a photo get their render automatically; bundle heroes are Gemini compositions of the v4 vials on the same white reflective backdrop (`bundle_ai.py`, bulk `?all=true` re-shoot).
 - Backend split into modules: core.py, storage.py, models.py, deps.py, seed.py, routes/{auth,catalog,store,orders,users,support,bulletin,guides,aeo}.py; server.py is app assembly.
