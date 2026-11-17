@@ -381,6 +381,9 @@ class CouponCreate(BaseModel):
     expires_at: Optional[str] = None
     once_per_user: bool = False
     stackable: bool = False
+    allow_points: bool = True  # may reward points be redeemed on the same order
+    excluded_product_ids: List[str] = Field(default_factory=list, max_length=500)  # products this code does NOT apply to
+    applies_to_bundles: bool = True
     is_affiliate: bool = False
     affiliate_name: str = ""
     commission_type: str = "percent"
@@ -395,6 +398,9 @@ class Coupon(BaseModel):
     expires_at: Optional[str] = None
     once_per_user: bool = False
     stackable: bool = False
+    allow_points: bool = True
+    excluded_product_ids: List[str] = []
+    applies_to_bundles: bool = True
     is_affiliate: bool = False
     affiliate_name: str = ""
     commission_type: str = "percent"

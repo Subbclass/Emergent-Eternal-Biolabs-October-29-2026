@@ -143,21 +143,28 @@ export default function Checkout() {
       .catch(() => localStorage.removeItem("eb_ref"));
   }, []);
 
+  // Per-coupon product toggles: a code only discounts the cart lines it covers (mirrors backend coupon_eligible_total)
+  const couponCovers = (c, pid) => (String(pid).startsWith("bundle:") ? c.applies_to_bundles !== false : !(c.excluded_product_ids || []).includes(pid));
+  const eligibleTotal = (c) => +items.filter((i) => couponCovers(c, i.product_id)).reduce((sum, i) => sum + i.price * i.quantity, 0).toFixed(2);
+  const pointsBlocker = coupons.find((c) => c.allow_points === false) || null;
+
   // One non-stackable coupon competes with the bulk discount (bigger wins);
   // coupons flagged stackable always apply on top, each on the remaining total.
   const primary = coupons.find((c) => !c.stackable) || null;
+  const primaryBase = primary ? Math.min(subtotal, eligibleTotal(primary)) : 0;
   const primaryRaw = primary
     ? +(primary.discount_type === "percent"
-        ? (subtotal * primary.discount_value) / 100
-        : Math.min(primary.discount_value, subtotal)).toFixed(2)
+        ? (primaryBase * primary.discount_value) / 100
+        : Math.min(primary.discount_value, primaryBase)).toFixed(2)
     : 0;
   const couponWins = !!primary && primaryRaw > discountAmount;
   const bulkApplied = couponWins ? 0 : discountAmount;
   let running = +(subtotal - bulkApplied - (couponWins ? primaryRaw : 0)).toFixed(2);
   const couponRows = couponWins ? [{ code: primary.code, amount: primaryRaw }] : [];
   coupons.filter((c) => c.stackable).forEach((c) => {
+    const base = Math.min(running, eligibleTotal(c));
     const d = +Math.min(
-      c.discount_type === "percent" ? (running * c.discount_value) / 100 : c.discount_value,
+      c.discount_type === "percent" ? (base * c.discount_value) / 100 : c.discount_value,
       running
     ).toFixed(2);
     if (d > 0) {
@@ -176,7 +183,7 @@ export default function Checkout() {
   const redeemRate = settings?.rewards_redeem_rate || 100;
   const rewardsAvailable = !!settings?.rewards_enabled && (user?.points || 0) > 0;
   const rewardsValue = rewardsAvailable ? +Math.min(user.points / redeemRate, afterEtransfer).toFixed(2) : 0;
-  const rewardsApplied = redeem && rewardsValue > 0 ? rewardsValue : 0;
+  const rewardsApplied = redeem && !pointsBlocker && rewardsValue > 0 ? rewardsValue : 0;
   const protectionBase = +(afterEtransfer - rewardsApplied + shippingDue).toFixed(2);
   const protectionFee = protection ? +(protectionBase * 0.02).toFixed(2) : 0;
   const payTotal = +(protectionBase + protectionFee).toFixed(2);
@@ -200,9 +207,18 @@ export default function Checkout() {
         toast.error(`${data.code} can't be combined with ${existingPrimary.code} — only one non-stackable coupon per order`);
         return;
       }
+      if (eligibleTotal(data) <= 0) {
+        toast.error(`${data.code} doesn't apply to any item in your cart`);
+        return;
+      }
       setCoupons((prev) => [...prev, data]);
       setCouponInput("");
-      toast.success(`Coupon ${data.code} applied`);
+      if (data.allow_points === false && redeem) {
+        setRedeem(false);
+        toast.success(`Coupon ${data.code} applied — reward points removed, this code can't be combined with points`);
+      } else {
+        toast.success(`Coupon ${data.code} applied`);
+      }
     } catch (e) {
       toast.error(e.response?.data?.detail || "Invalid coupon code");
     } finally {
@@ -232,7 +248,7 @@ export default function Checkout() {
       const { data } = await api.post("/orders", {
         items: items.map((i) => ({ product_id: i.product_id, quantity: i.quantity })),
         shipping_address: shippingAddress,
-        redeem_points: redeem,
+        redeem_points: redeem && !pointsBlocker,
         coupon_codes: coupons.map((c) => c.code),
         package_protection: protection,
         research_ack: researchAck,
@@ -401,13 +417,14 @@ export default function Checkout() {
             <div className="mt-5 space-y-2" data-testid="coupon-box">
               {coupons.map((c) => {
                 const inactive = !c.stackable && !couponWins;
+                const covered = items.filter((i) => couponCovers(c, i.product_id)).length;
                 return (
                   <div key={c.code} className={`flex items-center justify-between rounded-lg px-4 py-3 border ${inactive ? "bg-[#FEF3E2] border-[#B45309]/30" : "bg-[#EAF2EC] border-[#2D6A4F]/30"}`}>
                     <span className="text-sm text-[#1A1A1A] flex items-center gap-2 min-w-0">
                       <Ticket className={`w-4 h-4 shrink-0 ${inactive ? "text-[#B45309]" : "text-[#2D6A4F]"}`} />
                       <strong data-testid={`applied-coupon-code-${c.code}`}>{c.code}</strong>
                       <span className={`truncate ${inactive ? "text-[#B45309]" : "text-[#2D6A4F]"}`}>
-                        ({c.discount_type === "percent" ? `${c.discount_value}% off` : `$${c.discount_value.toFixed(2)} off`}{c.stackable ? " · stackable" : ""})
+                        ({c.discount_type === "percent" ? `${c.discount_value}% off` : `$${c.discount_value.toFixed(2)} off`}{c.stackable ? " · stackable" : ""}{covered < items.length ? ` · ${covered} of ${items.length} items` : ""})
                       </span>
                     </span>
                     <button data-testid={`remove-coupon-button-${c.code}`} onClick={() => removeCoupon(c.code)} className="text-[#6E675F] hover:text-[#1A1A1A] shrink-0" aria-label={`Remove coupon ${c.code}`}>
@@ -447,10 +464,11 @@ export default function Checkout() {
             </div>
 
             {rewardsAvailable && rewardsValue > 0 && (
-              <label className="mt-5 flex items-start gap-3 bg-[#F6F1E7] border border-[#D4B36A]/50 rounded-lg px-4 py-3 cursor-pointer" data-testid="rewards-redeem-box">
+              <label className={`mt-5 flex items-start gap-3 border rounded-lg px-4 py-3 ${pointsBlocker ? "bg-[#F7F5F2] border-[#DDD7CF] opacity-70 cursor-not-allowed" : "bg-[#F6F1E7] border-[#D4B36A]/50 cursor-pointer"}`} data-testid="rewards-redeem-box">
                 <input
                   type="checkbox"
-                  checked={redeem}
+                  checked={redeem && !pointsBlocker}
+                  disabled={!!pointsBlocker}
                   onChange={(e) => setRedeem(e.target.checked)}
                   data-testid="redeem-points-checkbox"
                   className="mt-0.5 w-5 h-5 shrink-0 accent-[#8C7B6B]"
@@ -458,6 +476,11 @@ export default function Checkout() {
                 <span className="text-sm text-[#1A1A1A]">
                   <Gift className="w-3.5 h-3.5 inline mr-1 text-[#8C7B6B]" />
                   Apply my <strong>{user.points}</strong> reward points — save <strong>${rewardsValue.toFixed(2)}</strong>
+                  {pointsBlocker && (
+                    <span className="block text-xs text-[#B45309] mt-1" data-testid="rewards-blocked-note">
+                      Reward points can't be combined with {pointsBlocker.code}. Remove the code to use your points.
+                    </span>
+                  )}
                 </span>
               </label>
             )}

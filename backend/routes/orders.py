@@ -19,7 +19,8 @@ from deps import get_current_user, require_admin, require_super_admin, log_admin
 from models import (User, Order, OrderCreate, OrderItem, OrderItemIn, ShippingAddress,
                     StatusUpdate, TrackingUpdate, BulkDeleteOrders, PaymentCheckoutIn,
                     CartSyncIn, OrderNoteIn, CouponApplied)
-from routes.store import get_active_coupon, coupon_discount_for, claim_coupon_use, check_coupon_user_limit, _bundle_view, release_coupon_use, reclaim_coupon_use
+from routes.store import (get_active_coupon, coupon_discount_for, coupon_eligible_total, claim_coupon_use, check_coupon_user_limit,
+                          _bundle_view, release_coupon_use, reclaim_coupon_use)
 from routes.catalog import notify_stock_alerts
 import mintage
 from emails import (send_order_email, send_low_stock_email, send_review_reminder_email,
@@ -293,10 +294,25 @@ def _require_single_primary(coupons: list[dict]) -> None:
             detail=f"{non_stack[1]['code']} can't be combined with {non_stack[0]['code']} — only one non-stackable coupon per order")
 
 
-async def _resolve_coupons(body: OrderCreate, user: User) -> list[dict]:
+def _require_cart_coverage(coupons: list[dict], items: list) -> None:
+    """Every code must apply to at least one line in the cart (per-coupon product toggles)."""
+    for c in coupons:
+        if coupon_eligible_total(c, items) <= 0:
+            raise HTTPException(status_code=400, detail=f"{c['code']} doesn't apply to any item in your cart")
+
+
+def _require_points_allowed(coupons: list[dict], redeem_points: bool) -> None:
+    blocker = next((c for c in coupons if redeem_points and not c.get("allow_points", True)), None)
+    if blocker:
+        raise HTTPException(status_code=400, detail=f"{blocker['code']} can't be combined with reward points — remove the code or keep your points for next time")
+
+
+async def _resolve_coupons(body: OrderCreate, user: User, items: list) -> list[dict]:
     """Validate every submitted coupon code. At most one non-stackable coupon allowed."""
     coupons = await _fetch_valid_coupons(_normalize_coupon_codes(body), user.user_id)
     _require_single_primary(coupons)
+    _require_cart_coverage(coupons, items)
+    _require_points_allowed(coupons, body.redeem_points)
     return coupons
 
 
@@ -330,7 +346,7 @@ def _primary_vs_volume(items: List[OrderItem], subtotal: float, volume_discount:
     """Bigger-wins rule: the one non-stackable coupon competes with the bulk/volume discount.
     Returns (primary_coupon_or_None, primary_discount, volume_discount_applied)."""
     primary = next((c for c in coupons if not c.get("stackable")), None)
-    primary_discount = coupon_discount_for(primary, subtotal) if primary else 0.0
+    primary_discount = coupon_discount_for(primary, min(subtotal, coupon_eligible_total(primary, items))) if primary else 0.0
     if primary and primary_discount > volume_discount:
         for it in items:
             it.discount_percent = 0.0
@@ -339,12 +355,13 @@ def _primary_vs_volume(items: List[OrderItem], subtotal: float, volume_discount:
 
 
 def _stack_coupons(primary: Optional[dict], primary_discount: float,
-                   coupons: list[dict], merch_total: float) -> list[dict]:
-    """Build the applied-coupon list: primary first, then each stackable on the remaining total."""
+                   coupons: list[dict], merch_total: float, items: list) -> list[dict]:
+    """Build the applied-coupon list: primary first, then each stackable on the remaining total
+    (never more than the value of the lines that coupon covers)."""
     applied = [{"coupon": primary, "discount": primary_discount}] if primary else []
     running = round(merch_total - primary_discount, 2)
     for c in (c for c in coupons if c.get("stackable")):
-        d = min(coupon_discount_for(c, running), running)
+        d = min(coupon_discount_for(c, min(running, coupon_eligible_total(c, items))), running)
         if d > 0:
             applied.append({"coupon": c, "discount": d})
             running = round(running - d, 2)
@@ -353,9 +370,9 @@ def _stack_coupons(primary: Optional[dict], primary_discount: float,
 
 async def _coupon_stage(body: OrderCreate, user: User, items: list, subtotal: float, volume_discount: float) -> tuple[list[dict], float, float]:
     """Returns (stacked coupons applied, primary/volume discount, total coupon discount)."""
-    coupons = await _resolve_coupons(body, user)
+    coupons = await _resolve_coupons(body, user, items)
     primary, primary_discount, discount_amount = _primary_vs_volume(items, subtotal, volume_discount, coupons)
-    applied = _stack_coupons(primary, primary_discount, coupons, round(subtotal - discount_amount, 2))
+    applied = _stack_coupons(primary, primary_discount, coupons, round(subtotal - discount_amount, 2), items)
     return applied, discount_amount, round(sum(a["discount"] for a in applied), 2)
 
 

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, Minus, Plus, ShoppingBag, BadgeCheck, FlaskConical, FileText, Calculator, ArrowRight, Gift, Newspaper, BookOpen } from "lucide-react";
+import { ArrowLeft, Minus, Plus, ShoppingBag, BadgeCheck, FileText, Calculator, ArrowRight, Gift, Newspaper, BookOpen } from "lucide-react";
 import { toast } from "sonner";
 import api from "../lib/api";
 import { sizeLabel } from "../lib/variants";
@@ -145,7 +145,6 @@ export default function ProductDetail() {
     return <p className="relative z-10 text-center text-[#6E675F] py-40">Product not found.</p>;
   }
 
-  const hasLab = !!product.lab_result_url;
   const variants = family?.variants || [product];
   const rating = family?.rating_count ? family : product;
 
@@ -217,19 +216,6 @@ export default function ProductDetail() {
               <BadgeCheck className="w-3.5 h-3.5" /> Lab Certified
             </span>
           </div>
-          {hasLab ? (
-            <Link
-              to={`/lab-results/${product.id}`}
-              data-testid="see-lab-results-link"
-              className="mt-4 w-full inline-flex items-center justify-center gap-2 border border-[#8C7B6B] text-[#8C7B6B] text-xs tracking-[0.15em] uppercase font-semibold px-6 py-3 rounded-none hover:bg-[#8C7B6B] hover:text-white transition-colors duration-300"
-            >
-              <FlaskConical className="w-4 h-4" /> View Lab Results
-            </Link>
-          ) : (
-            <p className="mt-4 text-center text-xs tracking-[0.15em] uppercase text-[#6E675F]" data-testid="lab-results-pending">
-              Lab results available on request
-            </p>
-          )}
         </div>
 
         <div className="flex flex-col justify-center">

@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import { StatusBadge } from "../../components/StatusBadge";
 import { AffiliateSettleDialog } from "./AffiliateSettleDialog";
 import { AffiliateLinkDialog } from "./AffiliateLinkDialog";
+import { CouponProductScope } from "./CouponProductScope";
 
 const money = (v) => `$${(v ?? 0).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -18,7 +19,7 @@ const STATUS_STYLES = {
   expired: "bg-[#FBEAEA] text-[#B42318] border-[#B42318]/30",
 };
 
-const EMPTY_FORM = { code: "", discount_type: "percent", discount_value: "", max_uses: "", expires_at: "", once_per_user: false, stackable: false, is_affiliate: false, affiliate_name: "", commission_type: "percent", commission_value: "" };
+const EMPTY_FORM = { code: "", discount_type: "percent", discount_value: "", max_uses: "", expires_at: "", once_per_user: false, stackable: false, allow_points: true, excluded_product_ids: [], applies_to_bundles: true, is_affiliate: false, affiliate_name: "", commission_type: "percent", commission_value: "" };
 
 const toLocalInput = (iso) => {
   if (!iso) return "";
@@ -40,7 +41,10 @@ function SummaryCard({ label, value, sub, testid }) {
 function CouponForm({ editing, onSaved, onCancelEdit, formRef }) {
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  const [products, setProducts] = useState([]);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+
+  useEffect(() => { api.get("/products").then(({ data }) => setProducts(data)).catch(() => {}); }, []);
 
   useEffect(() => {
     if (editing) {
@@ -52,6 +56,9 @@ function CouponForm({ editing, onSaved, onCancelEdit, formRef }) {
         expires_at: toLocalInput(editing.expires_at),
         once_per_user: !!editing.once_per_user,
         stackable: !!editing.stackable,
+        allow_points: editing.allow_points !== false,
+        excluded_product_ids: editing.excluded_product_ids || [],
+        applies_to_bundles: editing.applies_to_bundles !== false,
         is_affiliate: !!editing.is_affiliate,
         affiliate_name: editing.affiliate_name || "",
         commission_type: editing.commission_type || "percent",
@@ -77,6 +84,9 @@ function CouponForm({ editing, onSaved, onCancelEdit, formRef }) {
       expires_at: form.expires_at ? new Date(form.expires_at).toISOString() : null,
       once_per_user: form.once_per_user,
       stackable: form.stackable,
+      allow_points: form.allow_points,
+      excluded_product_ids: form.excluded_product_ids,
+      applies_to_bundles: form.applies_to_bundles,
       is_affiliate: form.is_affiliate,
       affiliate_name: form.affiliate_name.trim(),
       commission_type: form.commission_type,
@@ -166,6 +176,23 @@ function CouponForm({ editing, onSaved, onCancelEdit, formRef }) {
         <span className="text-sm text-[#1A1A1A]">Stackable</span>
         <span className="text-xs text-[#6E675F]">— can be combined with other coupons in the same order (overrides the one-coupon rule)</span>
       </label>
+      <label className="mt-2 flex items-center gap-2.5 cursor-pointer w-fit">
+        <input
+          type="checkbox"
+          data-testid="coupon-form-allow-points"
+          checked={form.allow_points}
+          onChange={(e) => setForm((f) => ({ ...f, allow_points: e.target.checked }))}
+          className="accent-[#8C7B6B] w-4 h-4"
+        />
+        <span className="text-sm text-[#1A1A1A]">Reward points allowed</span>
+        <span className="text-xs text-[#6E675F]">— untick for deep discounts: customers can't redeem points on an order that uses this code</span>
+      </label>
+      <CouponProductScope
+        products={products}
+        excluded={form.excluded_product_ids}
+        appliesToBundles={form.applies_to_bundles}
+        onChange={({ excluded, appliesToBundles }) => setForm((f) => ({ ...f, excluded_product_ids: excluded, applies_to_bundles: appliesToBundles }))}
+      />
       <label className="mt-2 flex items-center gap-2.5 cursor-pointer w-fit">
         <input
           type="checkbox"
@@ -513,6 +540,14 @@ export const AdminCoupons = () => {
                     {c.discount_type === "percent" ? `${c.discount_value}% off` : `${money(c.discount_value)} off`}
                     {c.stackable && (
                       <span className="block text-[10px] text-[#2D6A4F] font-semibold" data-testid={`coupon-stackable-badge-${c.code}`}>Stackable</span>
+                    )}
+                    {c.allow_points === false && (
+                      <span className="block text-[10px] text-[#B45309] font-semibold" data-testid={`coupon-no-points-badge-${c.code}`}>No points</span>
+                    )}
+                    {((c.excluded_product_ids || []).length > 0 || c.applies_to_bundles === false) && (
+                      <span className="block text-[10px] text-[#6E675F] font-semibold" data-testid={`coupon-scope-badge-${c.code}`}>
+                        {(c.excluded_product_ids || []).length > 0 ? `${c.excluded_product_ids.length} product${c.excluded_product_ids.length === 1 ? "" : "s"} off` : "All products"}{c.applies_to_bundles === false ? " · no bundles" : ""}
+                      </span>
                     )}
                   </TableCell>
                   <TableCell>

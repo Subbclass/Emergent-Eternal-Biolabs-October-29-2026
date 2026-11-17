@@ -221,8 +221,11 @@ async def render_product_image(body: StudioRenderIn, admin: User = Depends(requi
     return {"image_url": await _studio_render_or_502(body.name, body.dosage)}
 
 
+COA_FIELDS = ("lab_result_url", "coa_file_url", "purity", "lot_number", "coa_test_date", "coa_lab")
+
+
 async def _product_data(body: ProductCreate) -> dict:
-    data = body.model_dump()
+    data = body.model_dump(exclude=set(COA_FIELDS))  # CoA lives in Admin → Lab Results (coa.py), not on the product form
     data["in_stock"] = data.get("stock_quantity", 0) > 0
     if not data["image_url"].strip():
         data["image_url"] = await _studio_render_or_502(data["name"], data.get("dosage", ""))

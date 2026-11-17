@@ -240,6 +240,24 @@ def coupon_discount_for(c: dict, merch_total: float) -> float:
     return round(min(c["discount_value"], merch_total), 2)
 
 
+def coupon_covers(c: dict, product_id: str) -> bool:
+    """Per-coupon product toggles: excluded products and (optionally) bundles never earn this code's discount."""
+    if product_id.startswith("bundle:"):
+        return c.get("applies_to_bundles", True)
+    return product_id not in set(c.get("excluded_product_ids") or [])
+
+
+def coupon_eligible_total(c: dict, items: list) -> float:
+    """Merchandise value of the cart lines this coupon applies to (pre-discount)."""
+    return round(sum(it.price * it.quantity for it in items if coupon_covers(c, it.product_id)), 2)
+
+
+def _coupon_terms(c: dict) -> dict:
+    return {"code": c["code"], "discount_type": c["discount_type"], "discount_value": c["discount_value"],
+            "stackable": bool(c.get("stackable")), "allow_points": c.get("allow_points", True),
+            "excluded_product_ids": c.get("excluded_product_ids") or [], "applies_to_bundles": c.get("applies_to_bundles", True)}
+
+
 async def claim_coupon_use(coupon: dict) -> None:
     query = {"id": coupon["id"]}
     if coupon.get("max_uses"):
@@ -275,8 +293,7 @@ async def check_coupon_user_limit(coupon: dict, user_id: str) -> None:
 async def validate_coupon(body: CouponValidateIn, user: User = Depends(get_current_user)) -> dict:
     c = await get_active_coupon(body.code)
     await check_coupon_user_limit(c, user.user_id)
-    return {"valid": True, "code": c["code"], "discount_type": c["discount_type"],
-            "discount_value": c["discount_value"], "stackable": bool(c.get("stackable"))}
+    return {"valid": True, **_coupon_terms(c)}
 
 
 def _validate_discount_terms(body: CouponCreate) -> None:
@@ -304,16 +321,28 @@ def _validate_affiliate_terms(body: CouponCreate) -> None:
         raise HTTPException(status_code=400, detail="Commission percent cannot exceed 100")
 
 
-def _validate_coupon_terms(body: CouponCreate) -> None:
+async def _validate_product_scope(body: CouponCreate) -> None:
+    ids = list(dict.fromkeys(body.excluded_product_ids))
+    if not ids:
+        return
+    known = await db.products.count_documents({"id": {"$in": ids}})
+    if known != len(ids):
+        raise HTTPException(status_code=400, detail="One of the excluded products no longer exists")
+    if known == await db.products.count_documents({}) and not body.applies_to_bundles:
+        raise HTTPException(status_code=400, detail="This code would apply to nothing — leave at least one product or bundles switched on")
+
+
+async def _validate_coupon_terms(body: CouponCreate) -> None:
     _validate_discount_terms(body)
     _validate_usage_terms(body)
     if body.is_affiliate:
         _validate_affiliate_terms(body)
+    await _validate_product_scope(body)
 
 
 @router.post("/admin/coupons", response_model=Coupon)
 async def create_coupon(body: CouponCreate, admin: User = Depends(require_admin)) -> Coupon:
-    _validate_coupon_terms(body)
+    await _validate_coupon_terms(body)
     code = (body.code or "").strip().upper()
     if code and not COUPON_CODE_RE.match(code):
         raise HTTPException(status_code=400, detail="Codes must be 3-24 letters, numbers or dashes")
@@ -325,6 +354,8 @@ async def create_coupon(body: CouponCreate, admin: User = Depends(require_admin)
         id=str(uuid.uuid4()), code=code,
         discount_type=body.discount_type, discount_value=body.discount_value,
         max_uses=body.max_uses, once_per_user=body.once_per_user, stackable=body.stackable,
+        allow_points=body.allow_points, excluded_product_ids=list(dict.fromkeys(body.excluded_product_ids)),
+        applies_to_bundles=body.applies_to_bundles,
         is_affiliate=body.is_affiliate, affiliate_name=body.affiliate_name.strip(),
         commission_type=body.commission_type, commission_value=body.commission_value,
         expires_at=_parse_expiry(body.expires_at).isoformat() if body.expires_at else None,
@@ -342,10 +373,12 @@ async def update_coupon(coupon_id: str, body: CouponCreate, admin: User = Depend
         raise HTTPException(status_code=404, detail="Coupon not found")
     new_expiry = _parse_expiry(body.expires_at).isoformat() if body.expires_at else None
     unchanged_expiry = new_expiry == existing.get("expires_at")
-    _validate_coupon_terms(body.model_copy(update={"expires_at": None}) if unchanged_expiry else body)
+    await _validate_coupon_terms(body.model_copy(update={"expires_at": None}) if unchanged_expiry else body)
     changes = {"discount_type": body.discount_type, "discount_value": body.discount_value,
                "max_uses": body.max_uses, "expires_at": new_expiry,
                "once_per_user": body.once_per_user, "stackable": body.stackable,
+               "allow_points": body.allow_points, "excluded_product_ids": list(dict.fromkeys(body.excluded_product_ids)),
+               "applies_to_bundles": body.applies_to_bundles,
                "is_affiliate": body.is_affiliate, "affiliate_name": body.affiliate_name.strip(),
                "commission_type": body.commission_type, "commission_value": body.commission_value}
     await db.coupons.update_one({"id": coupon_id}, {"$set": changes})
