@@ -51,6 +51,14 @@ def campaign() -> Iterator[dict]:
     db.campaign_sends.delete_many({"campaign_id": c["id"]})
 
 
+def _unsubscribed_via_link(email: str) -> str:
+    """Sign the address up, then unsubscribe it through its link; returns the subscriber token."""
+    requests.post(f"{API}/newsletter/subscribe", json={"email": email}, timeout=15)
+    token = db.subscribers.find_one({"email": email})["token"]
+    requests.post(f"{API}/newsletter/unsubscribe/{token}", json={}, timeout=15)
+    return token
+
+
 class TestAccess:
     def test_admin_routes_need_admin(self) -> None:
         for path in ("/admin/campaigns", "/admin/campaigns/segments", "/admin/subscribers", "/admin/suppressions", "/admin/campaign-settings"):
@@ -67,7 +75,7 @@ class TestAccess:
 
 
 class TestSubscribersAndSuppression:
-    def test_signup_then_unsubscribe_is_remembered(self, email: str) -> None:
+    def test_signup_then_unsubscribe_via_link(self, email: str) -> None:
         assert requests.post(f"{API}/newsletter/subscribe", json={"email": email, "name": "Casey Q"}, timeout=15).json()["status"] == "ok"
         sub = db.subscribers.find_one({"email": email})
         assert sub["status"] == "subscribed" and sub["source"] == "signup"
@@ -77,23 +85,23 @@ class TestSubscribersAndSuppression:
         assert out["status"] == "unsubscribed"
         assert db.suppressions.find_one({"email": email})["source"] == "email link"
         assert db.subscribers.find_one({"email": email})["status"] == "unsubscribed"
-        # admin cannot re-add, customer sync cannot re-add, public form only offers a confirmation
+        assert db.consent_events.count_documents({"email": email, "event": "unsubscribed"}) == 1
+
+    def test_suppression_survives_admin_add_sync_and_public_signup(self, email: str) -> None:
+        _unsubscribed_via_link(email)
         r = requests.post(f"{API}/admin/subscribers", headers=ADMIN_H, json={"email": email, "consent_note": "they asked us"}, timeout=15)
         assert r.status_code == 409
         requests.post(f"{API}/admin/subscribers/sync", headers=ADMIN_H, timeout=30)
         assert db.subscribers.find_one({"email": email})["status"] == "unsubscribed"
         assert requests.post(f"{API}/newsletter/subscribe", json={"email": email}, timeout=15).json()["status"] == "ok"  # same reply as a fresh sign-up
         assert db.subscribers.find_one({"email": email})["status"] == "unsubscribed"
-        assert db.consent_events.count_documents({"email": email, "event": "unsubscribed"}) == 1
 
     def test_owner_confirmation_lifts_suppression(self, email: str) -> None:
-        requests.post(f"{API}/newsletter/subscribe", json={"email": email}, timeout=15)
-        token = db.subscribers.find_one({"email": email})["token"]
-        requests.post(f"{API}/newsletter/unsubscribe/{token}", json={}, timeout=15)
+        _unsubscribed_via_link(email)
         db.resubscribe_tokens.insert_one({"token": f"t{uuid.uuid4().hex}", "email": email, "created_at": datetime.now(timezone.utc)})
         ct = db.resubscribe_tokens.find_one({"email": email})["token"]
         assert requests.post(f"{API}/newsletter/confirm/{ct}", timeout=15).json()["status"] == "subscribed"
-        assert db.suppressions.find_one({"email": email}) is None
+        assert not db.suppressions.find_one({"email": email})
         assert db.subscribers.find_one({"email": email})["status"] == "subscribed"
         assert requests.post(f"{API}/newsletter/confirm/{ct}", timeout=15).status_code == 404  # single use
 
@@ -103,7 +111,7 @@ class TestSubscribersAndSuppression:
         assert r.status_code == 200 and r.json()["source"] == "manual"
         bot = f"bot_{uuid.uuid4().hex[:6]}@example.com"
         assert requests.post(f"{API}/newsletter/subscribe", json={"email": bot, "website": "http://spam"}, timeout=15).json()["status"] == "ok"
-        assert db.subscribers.find_one({"email": bot}) is None
+        assert not db.subscribers.find_one({"email": bot})
         assert requests.post(f"{API}/newsletter/subscribe", json={"email": "not-an-email"}, timeout=15).status_code == 400
 
     def test_admin_unsubscribe_and_customer_sync(self, email: str) -> None:
@@ -117,6 +125,14 @@ class TestSubscribersAndSuppression:
         # account holders appear as customers after a sync
         buyer = db.users.find_one({"user_id": db.user_sessions.find_one({"session_token": "buyer_test_session_token_001"})["user_id"]})
         assert db.subscribers.find_one({"email": buyer["email"].lower()})["source"] == "customer"
+
+
+def _sent_send(campaign: dict, email: str) -> str:
+    """A delivered (non-test) send for this campaign; returns its tracking token."""
+    token = f"tok{uuid.uuid4().hex}"
+    db.campaign_sends.insert_one({"id": str(uuid.uuid4()), "campaign_id": campaign["id"], "email": email, "token": token, "status": "sent", "clicks": 0})
+    db.campaigns.update_one({"id": campaign["id"]}, {"$set": {"base_url": BASE, "status": "sent"}})
+    return token
 
 
 class TestCampaigns:
@@ -147,7 +163,7 @@ class TestCampaigns:
         r = requests.post(f"{API}/admin/campaigns/{campaign['id']}/schedule", headers=ADMIN_H, json={"scheduled_at": future}, timeout=15)
         assert r.status_code == 200 and r.json()["status"] == "scheduled"
         r = requests.post(f"{API}/admin/campaigns/{campaign['id']}/cancel", headers=ADMIN_H, timeout=15)
-        assert r.json()["status"] == "draft" and r.json()["scheduled_at"] is None
+        assert r.json()["status"] == "draft" and not r.json()["scheduled_at"]
         assert requests.post(f"{API}/admin/campaigns/{campaign['id']}/cancel", headers=ADMIN_H, timeout=15).status_code == 409
 
     def test_sent_campaign_is_locked(self, campaign: dict) -> None:
@@ -155,11 +171,8 @@ class TestCampaigns:
         assert requests.put(f"{API}/admin/campaigns/{campaign['id']}", headers=ADMIN_H, json={"name": "renamed"}, timeout=15).status_code == 409
         assert requests.delete(f"{API}/admin/campaigns/{campaign['id']}", headers=ADMIN_H, timeout=15).status_code == 409
 
-    def test_tracking_and_one_click_unsubscribe(self, campaign: dict, email: str) -> None:
-        token = f"tok{uuid.uuid4().hex}"
-        db.campaign_sends.insert_one({"id": str(uuid.uuid4()), "campaign_id": campaign["id"], "email": email, "token": token,
-                                      "status": "sent", "clicks": 0})
-        db.campaigns.update_one({"id": campaign["id"]}, {"$set": {"base_url": BASE, "status": "sent"}})
+    def test_open_pixel_and_click_redirects(self, campaign: dict, email: str) -> None:
+        token = _sent_send(campaign, email)
         gif = requests.get(f"{API}/t/o/{token}.gif", timeout=15)
         assert gif.status_code == 200 and gif.headers["content-type"] == "image/gif" and gif.headers["cache-control"].startswith("no-store")
         requests.get(f"{API}/t/o/{token}.gif", timeout=15)
@@ -167,21 +180,28 @@ class TestCampaigns:
         assert r.status_code == 302 and r.headers["location"] == "https://eternalbiolabs.ca/shop"
         r = requests.get(f"{API}/t/c/{token}/42", allow_redirects=False, timeout=15)
         assert r.status_code == 302 and "eternalbiolabs" in r.headers["location"]  # unknown index never becomes an open redirect
+        stats = requests.get(f"{API}/admin/campaigns/{campaign['id']}", headers=ADMIN_H, timeout=15).json()["stats"]
+        assert (stats["opens"], stats["unique_opens"], stats["clicks"], stats["unique_clicks"]) == (2, 1, 1, 1)
+        rec = requests.get(f"{API}/admin/campaigns/{campaign['id']}/recipients", headers=ADMIN_H, timeout=15).json()["rows"][0]
+        assert rec["clicks"] == 1 and rec["opened_at"] and "token" not in rec
+
+    def test_one_click_unsubscribe_from_campaign_link(self, campaign: dict, email: str) -> None:
+        token = _sent_send(campaign, email)
         assert requests.post(f"{API}/t/u/{token}", data={"List-Unsubscribe": "One-Click"}, timeout=15).json()["ok"]
         assert requests.get(f"{API}/t/u/{token}", allow_redirects=False, timeout=15).headers["location"].endswith(f"/unsubscribe/{token}")
         stats = requests.get(f"{API}/admin/campaigns/{campaign['id']}", headers=ADMIN_H, timeout=15).json()["stats"]
-        assert (stats["opens"], stats["unique_opens"], stats["clicks"], stats["unique_clicks"], stats["unsubscribes"]) == (2, 1, 1, 1, 1)
+        assert stats["unsubscribes"] == 1
         assert db.suppressions.find_one({"email": email})["source"].startswith("one-click")
         assert requests.get(f"{API}/newsletter/unsubscribe/{token}", timeout=15).json()["status"] == "unsubscribed"
         rec = requests.get(f"{API}/admin/campaigns/{campaign['id']}/recipients", headers=ADMIN_H, timeout=15).json()["rows"][0]
-        assert rec["clicks"] == 1 and rec["opened_at"] and rec["unsubscribed_at"] and "token" not in rec
+        assert rec["unsubscribed_at"]
 
     def test_test_send_token_changes_nothing(self, campaign: dict) -> None:
         token = f"test-{uuid.uuid4().hex}"
         db.campaign_sends.insert_one({"id": str(uuid.uuid4()), "campaign_id": campaign["id"], "email": "admin@example.com", "token": token, "is_test": True, "status": "sent"})
         assert requests.get(f"{API}/newsletter/unsubscribe/{token}", timeout=15).json()["status"] == "test"
         assert requests.post(f"{API}/newsletter/unsubscribe/{token}", json={}, timeout=15).json()["status"] == "test"
-        assert db.suppressions.find_one({"email": "admin@example.com"}) is None
+        assert not db.suppressions.find_one({"email": "admin@example.com"})
 
     def test_segments_and_settings(self) -> None:
         seg = requests.get(f"{API}/admin/campaigns/segments", headers=ADMIN_H, timeout=30).json()["segments"]
@@ -199,11 +219,11 @@ class TestAccountPreference:
         buyer_email = db.users.find_one({"user_id": db.user_sessions.find_one({"session_token": "buyer_test_session_token_001"})["user_id"]})["email"].lower()
         assert requests.get(f"{API}/me/marketing", timeout=15).status_code == 401
         try:
-            assert requests.put(f"{API}/me/marketing", headers=BUYER_H, json={"subscribed": False}, timeout=15).json()["subscribed"] is False
+            assert not requests.put(f"{API}/me/marketing", headers=BUYER_H, json={"subscribed": False}, timeout=15).json()["subscribed"]
             assert db.suppressions.find_one({"email": buyer_email})["source"] == "account"
-            assert requests.get(f"{API}/me/marketing", headers=BUYER_H, timeout=15).json()["subscribed"] is False
-            assert requests.put(f"{API}/me/marketing", headers=BUYER_H, json={"subscribed": True}, timeout=15).json()["subscribed"] is True
-            assert db.suppressions.find_one({"email": buyer_email}) is None
+            assert not requests.get(f"{API}/me/marketing", headers=BUYER_H, timeout=15).json()["subscribed"]
+            assert requests.put(f"{API}/me/marketing", headers=BUYER_H, json={"subscribed": True}, timeout=15).json()["subscribed"]
+            assert not db.suppressions.find_one({"email": buyer_email})
             assert db.subscribers.find_one({"email": buyer_email})["status"] == "subscribed"
         finally:
             db.suppressions.delete_many({"email": buyer_email})

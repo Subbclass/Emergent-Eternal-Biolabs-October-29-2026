@@ -77,7 +77,7 @@ async def suppress(email: str, reason: str, source: str = "", details: str = "",
         {"$setOnInsert": {"id": str(uuid.uuid4()), "email": email, "reason": reason, "source": source, "details": details[:300], "created_at": now}},
         upsert=True)
     await db.subscribers.update_one({"email": email}, {"$set": {"status": "unsubscribed", "unsubscribed_at": now, "updated_at": now}})
-    if res.upserted_id is not None:
+    if res.upserted_id:
         await log_consent(email, "unsubscribed", source or reason, details, ip)
         return True
     return False
@@ -105,7 +105,7 @@ async def add_subscriber(email: str, name: str = "", source: str = "customer", u
     doc = {"id": str(uuid.uuid4()), "email": email, "name": (name or "").strip()[:120], "source": source, "status": "subscribed",
            "user_id": user_id, "token": secrets.token_urlsafe(24), "created_at": now, "updated_at": now}
     res = await db.subscribers.update_one({"email": email}, {"$setOnInsert": doc}, upsert=True)
-    if res.upserted_id is not None:
+    if res.upserted_id:
         await log_consent(email, "subscribed", source, details, ip)
     elif name:
         await db.subscribers.update_one({"email": email, "name": ""}, {"$set": {"name": name.strip()[:120]}})
@@ -218,42 +218,77 @@ def _products_block(products: list, link) -> str:
             f"border-radius:12px;'>{rows}</table>")
 
 
+def _hero(c: dict) -> str:
+    if not c.get("hero_image_url"):
+        return ""
+    return (f"<tr><td style='padding:0;'><img src='{html.escape(c['hero_image_url'])}' alt='' width='600' "
+            f"style='width:100%;height:auto;display:block;border-radius:8px 8px 0 0;'></td></tr>")
+
+
+def _headline(c: dict, name: str) -> str:
+    if not c.get("headline"):
+        return ""
+    text = html.escape(c["headline"].replace("{first_name}", name))
+    return f"<h1 style='font-size:24px;line-height:1.3;margin:0 0 18px 0;letter-spacing:0.5px;'>{text}</h1>"
+
+
+def _button(c: dict, link) -> str:
+    if not c.get("button_url"):
+        return ""
+    return f"<p style='margin:24px 0 8px 0;'><a href='{link(c['button_url'])}' style='{BTN}'>{html.escape(c.get('button_text') or 'Shop now')}</a></p>"
+
+
+def _preheader(c: dict) -> str:
+    if not c.get("preheader"):
+        return ""
+    return f"<div style='display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;'>{html.escape(c['preheader'])}</div>"
+
+
+def _test_banner(ctx: dict) -> str:
+    if not ctx.get("is_test"):
+        return ""
+    return ("<div style='background:#FFF4D6;border:1px solid #D4B36A;color:#7A5C10;font-size:12px;padding:8px 14px;border-radius:6px;"
+            "margin:0 0 12px 0;text-align:center;'>TEST SEND — tracking and unsubscribe links are inert</div>")
+
+
+def _pixel(ctx: dict) -> str:
+    if not ctx.get("open_url"):
+        return ""
+    return f"<img src='{ctx['open_url']}' alt='' width='1' height='1' style='display:block;width:1px;height:1px;border:0;'>"
+
+
+def _footer(ctx: dict) -> str:
+    settings, link = ctx["settings"], ctx["link"]
+    sender = os.environ.get("SENDER_EMAIL", "").strip()
+    sender_part = f" · {html.escape(sender)}" if sender else ""
+    return f"""<tr><td style="padding:18px 32px 24px 32px;border-top:1px solid #DDD7CF;font-size:11px;line-height:1.6;color:#6E675F;">
+      All products are intended strictly for laboratory research purposes only and are not for human or veterinary use.<br><br>
+      You're receiving this because you've shopped with or subscribed to {html.escape(settings['from_name'])}.
+      <a href="{ctx['unsub_url']}" style="color:#8C7B6B;font-weight:bold;">Unsubscribe</a> at any time — we'll stop immediately.<br>
+      {html.escape(settings['from_name'])} · {html.escape(settings['mailing_address'])}{sender_part} · <a href="{link(ctx['base_url'])}" style="color:#8C7B6B;">{html.escape(ctx['base_url'].replace('https://', ''))}</a>
+    </td></tr>"""
+
+
 def render_campaign_html(c: dict, products: list, ctx: dict) -> str:
     """ctx: name, base_url, link(url)->tracked url, unsub_url, open_url (or ""), settings, is_test."""
-    link, settings = ctx["link"], ctx["settings"]
-    hero = (f"<tr><td style='padding:0;'><img src='{html.escape(c['hero_image_url'])}' alt='' width='600' "
-            f"style='width:100%;height:auto;display:block;border-radius:8px 8px 0 0;'></td></tr>") if c.get("hero_image_url") else ""
-    button = (f"<p style='margin:24px 0 8px 0;'><a href='{link(c['button_url'])}' style='{BTN}'>{html.escape(c['button_text'] or 'Shop now')}</a></p>"
-              if c.get("button_url") else "")
-    headline = f"<h1 style='font-size:24px;line-height:1.3;margin:0 0 18px 0;letter-spacing:0.5px;'>{html.escape((c.get('headline') or '').replace('{first_name}', ctx['name']))}</h1>" if c.get("headline") else ""
-    preheader = (f"<div style='display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;'>{html.escape(c['preheader'])}</div>"
-                 if c.get("preheader") else "")
-    test_banner = ("<div style='background:#FFF4D6;border:1px solid #D4B36A;color:#7A5C10;font-size:12px;padding:8px 14px;border-radius:6px;"
-                   "margin:0 0 12px 0;text-align:center;'>TEST SEND — tracking and unsubscribe links are inert</div>") if ctx.get("is_test") else ""
-    pixel = f"<img src='{ctx['open_url']}' alt='' width='1' height='1' style='display:block;width:1px;height:1px;border:0;'>" if ctx.get("open_url") else ""
-    sender = os.environ.get("SENDER_EMAIL", "").strip()
-    return f"""<!doctype html><html><body style="margin:0;background:#F7F5F2;">{preheader}
+    link = ctx["link"]
+    return f"""<!doctype html><html><body style="margin:0;background:#F7F5F2;">{_preheader(c)}
 <div style="background:#F7F5F2;padding:32px 16px;font-family:Arial,Helvetica,sans-serif;color:#1A1A1A;">
-  {test_banner}
+  {_test_banner(ctx)}
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #DDD7CF;border-radius:8px;">
     <tr><td style="padding:22px 32px;border-bottom:2px solid #8C7B6B;">
       <a href="{link(ctx['base_url'])}" style="text-decoration:none;color:#1A1A1A;"><span style="font-size:18px;letter-spacing:4px;font-weight:bold;">ETERNAL BIOLABS</span></a>
     </td></tr>
-    {hero}
+    {_hero(c)}
     <tr><td style="padding:30px 32px 10px 32px;">
-      {headline}
+      {_headline(c, ctx['name'])}
       {body_to_html(c.get('body') or '', ctx['name'])}
-      {button}
+      {_button(c, link)}
     </td></tr>
     <tr><td style="padding:0 24px 16px 24px;">{_products_block(products, link)}</td></tr>
-    <tr><td style="padding:18px 32px 24px 32px;border-top:1px solid #DDD7CF;font-size:11px;line-height:1.6;color:#6E675F;">
-      All products are intended strictly for laboratory research purposes only and are not for human or veterinary use.<br><br>
-      You're receiving this because you've shopped with or subscribed to {html.escape(settings['from_name'])}.
-      <a href="{ctx['unsub_url']}" style="color:#8C7B6B;font-weight:bold;">Unsubscribe</a> at any time — we'll stop immediately.<br>
-      {html.escape(settings['from_name'])} · {html.escape(settings['mailing_address'])}{' · ' + html.escape(sender) if sender else ''} · <a href="{link(ctx['base_url'])}" style="color:#8C7B6B;">{html.escape(ctx['base_url'].replace('https://', ''))}</a>
-    </td></tr>
+    {_footer(ctx)}
   </table>
-</div>{pixel}</body></html>"""
+</div>{_pixel(ctx)}</body></html>"""
 
 
 async def featured_products(ids: list, base_url: str) -> list:
@@ -323,9 +358,16 @@ def _sender() -> tuple[str, str]:
     return api_key, os.environ.get("SENDER_EMAIL", "").strip() or "onboarding@resend.dev"
 
 
-def _params(c: dict, to: str, subject: str, body: str, base_url: str, token: str, settings: dict, sender: str) -> dict:
+async def _mail_env(base_url: str) -> dict:
+    """Everything one campaign run needs to address its emails: sender, settings, link base."""
+    _, sender = _sender()
+    return {"base_url": base_url, "sender": sender, "settings": await get_settings()}
+
+
+def _params(c: dict, to: str, subject: str, body: str, token: str, env: dict) -> dict:
+    settings, sender = env["settings"], env["sender"]
     params = {"from": f"{settings['from_name']} <{sender}>", "to": [to], "subject": subject, "html": body,
-              "headers": {"List-Unsubscribe": f"<{base_url}/api/t/u/{token}>, <mailto:{sender}?subject=unsubscribe>",
+              "headers": {"List-Unsubscribe": f"<{env['base_url']}/api/t/u/{token}>, <mailto:{sender}?subject=unsubscribe>",
                           "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"},
               "tags": [{"name": "campaign", "value": re.sub(r"[^a-zA-Z0-9_-]", "_", c["id"])[:256]}]}
     if settings.get("reply_to"):
@@ -346,15 +388,14 @@ async def _send_once(params: dict) -> dict:
 
 
 async def send_test(c: dict, to: str, name: str, base_url: str) -> dict:
-    _, sender = _sender()
-    settings = await get_settings()
+    env = await _mail_env(base_url)
     token = f"test-{secrets.token_urlsafe(16)}"
     await db.campaigns.update_one({"id": c["id"]}, {"$set": {"base_url": base_url}})
     await db.campaign_sends.insert_one({"id": str(uuid.uuid4()), "campaign_id": c["id"], "email": norm_email(to), "token": token,
                                         "is_test": True, "status": "sent", "sent_at": now_iso()})
     body = await render_for(c, base_url, name, token, is_test=True)
     subject = f"[TEST] {c['subject'].replace('{first_name}', first_name(name))}"
-    result = await _send_once(_params(c, to, subject, body, base_url, token, settings, sender))
+    result = await _send_once(_params(c, to, subject, body, token, env))
     return {"ok": True, "id": result.get("id"), "to": to}
 
 
@@ -371,15 +412,15 @@ async def _queue_recipients(c: dict) -> int:
     return total
 
 
-async def _deliver(c: dict, send: dict, base_url: str, settings: dict, sender: str) -> None:
+async def _deliver(c: dict, send: dict, env: dict) -> None:
     if await is_suppressed(send["email"]):  # unsubscribed since queueing → never send
         await db.campaign_sends.update_one({"id": send["id"]}, {"$set": {"status": "skipped", "error": "unsubscribed"}})
         await db.campaigns.update_one({"id": c["id"]}, {"$inc": {"stats.skipped": 1}})
         return
     try:
-        body = await render_for(c, base_url, send.get("name"), send["token"])
+        body = await render_for(c, env["base_url"], send.get("name"), send["token"])
         subject = c["subject"].replace("{first_name}", first_name(send.get("name")))
-        result = await _send_once(_params(c, send["email"], subject, body, base_url, send["token"], settings, sender))
+        result = await _send_once(_params(c, send["email"], subject, body, send["token"], env))
         await db.campaign_sends.update_one({"id": send["id"]}, {"$set": {"status": "sent", "resend_id": result.get("id"), "sent_at": now_iso()}})
         await db.campaigns.update_one({"id": c["id"]}, {"$inc": {"stats.sent": 1}})
     except Exception as e:  # noqa: BLE001 — one bad address must not stop the campaign
@@ -391,8 +432,7 @@ async def _deliver(c: dict, send: dict, base_url: str, settings: dict, sender: s
 async def _run_campaign(campaign_id: str, base_url: str) -> None:
     try:
         c = await db.campaigns.find_one({"id": campaign_id}, {"_id": 0})
-        _, sender = _sender()
-        settings = await get_settings()
+        env = await _mail_env(base_url)
         await _queue_recipients(c)
         while True:
             state = await db.campaigns.find_one({"id": campaign_id}, {"_id": 0, "status": 1})
@@ -402,7 +442,7 @@ async def _run_campaign(campaign_id: str, base_url: str) -> None:
             if not send:
                 await db.campaigns.update_one({"id": campaign_id}, {"$set": {"status": "sent", "finished_at": now_iso()}})
                 break
-            await _deliver(c, send, base_url, settings, sender)
+            await _deliver(c, send, env)
             await asyncio.sleep(SEND_INTERVAL_S)
         logger.info(f"Campaign {campaign_id} finished: {(await db.campaigns.find_one({'id': campaign_id}, {'_id': 0, 'stats': 1}) or {}).get('stats')}")
     except Exception as e:  # noqa: BLE001 — surface as a failed campaign instead of a silent dead task

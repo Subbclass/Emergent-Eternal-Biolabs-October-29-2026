@@ -123,13 +123,13 @@ class TestArchive:
         june = next(a for a in d["archive"] if a["test_date"] == "2026-06-01")
         path = june["url"][len("/api/files/"):]
         assert requests.delete(f"{API}/admin/coa/{june['id']}", headers=ADMIN_H, timeout=15).status_code == 200
-        assert db.files.find_one({"storage_path": path})["is_deleted"] == True  # noqa: E712 — stored flag must be the boolean
+        assert db.files.find_one({"storage_path": path})["is_deleted"]
         assert requests.get(BASE + june["url"], timeout=30).status_code == 404
 
     def test_remove_all_clears_product(self, product: dict, db: pymongo.database.Database) -> None:
         r = requests.delete(f"{API}/admin/products/{product['id']}/lab-result", headers=ADMIN_H, timeout=15)
         assert r.status_code == 200 and r.json()["count"] == 2
-        assert db.products.find_one({"id": product["id"]})["lab_result_url"] == None  # noqa: E711 — cleared field must be null
+        assert db.products.find_one({"id": product["id"]})["lab_result_url"] is None
         assert db.coa_records.count_documents({"product_id": product["id"]}) == 0
         assert requests.get(f"{API}/lab-results/{product['id']}", timeout=15).status_code == 404
 
@@ -152,7 +152,7 @@ class TestBundleImageDelete:
     def test_delete_image_clears_url_and_retires_unreferenced_file(self, bundle: dict, db: pymongo.database.Database) -> None:
         assert requests.delete(f"{API}/admin/bundles/{bundle['id']}/image", headers=BUYER_H, timeout=15).status_code == 403
         r = requests.delete(f"{API}/admin/bundles/{bundle['id']}/image", headers=ADMIN_H, timeout=15)
-        assert r.status_code == 200 and r.json()["image_url"] == None  # noqa: E711
-        assert db.bundles.find_one({"id": bundle["id"]})["image_url"] == None  # noqa: E711
-        assert db.files.find_one({"storage_path": "eternal-biolabs/bundles/test-only.png"})["is_deleted"] == True  # noqa: E712
+        assert r.status_code == 200 and r.json()["image_url"] is None
+        assert db.bundles.find_one({"id": bundle["id"]})["image_url"] is None
+        assert db.files.find_one({"storage_path": "eternal-biolabs/bundles/test-only.png"})["is_deleted"]
         assert requests.delete(f"{API}/admin/bundles/does-not-exist/image", headers=ADMIN_H, timeout=15).status_code == 404

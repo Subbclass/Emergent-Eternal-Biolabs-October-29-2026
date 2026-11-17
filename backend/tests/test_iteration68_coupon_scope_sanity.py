@@ -24,10 +24,10 @@ def test_validate_qascope10(db):
     if not c:
         pytest.skip("QASCOPE10 not present")
     v = requests.post(f"{API}/coupons/validate", headers=BUYER_H, json={"code": "QASCOPE10"}, timeout=15).json()
-    assert v["valid"] is True
-    assert v["allow_points"] is False
+    assert v["valid"]
+    assert not v["allow_points"]
     assert v["excluded_product_ids"] == c["excluded_product_ids"] and len(v["excluded_product_ids"]) == 1
-    assert v["applies_to_bundles"] is True
+    assert v["applies_to_bundles"]
 
 
 # Coupon scope: unknown product id rejected

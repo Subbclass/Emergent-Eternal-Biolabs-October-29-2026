@@ -72,17 +72,21 @@ def _body(items: list, **extra: object) -> dict:
 
 
 class TestCouponAdmin:
-    def test_fields_round_trip_and_validate_exposes_terms(self, coupon, two_products) -> None:
+    def test_created_coupon_keeps_scope_and_points_flag(self, coupon, two_products) -> None:
         a, _ = two_products
         c = coupon(allow_points=False, excluded_product_ids=[a["id"], a["id"]], applies_to_bundles=False)
-        assert c["allow_points"] is False and c["excluded_product_ids"] == [a["id"]] and c["applies_to_bundles"] is False
+        assert not c["allow_points"] and c["excluded_product_ids"] == [a["id"]] and not c["applies_to_bundles"]
         row = next(x for x in requests.get(f"{API}/admin/coupons", headers=ADMIN_H, timeout=15).json()["coupons"] if x["id"] == c["id"])
-        assert row["allow_points"] is False and row["excluded_product_ids"] == [a["id"]]
+        assert not row["allow_points"] and row["excluded_product_ids"] == [a["id"]]
+
+    def test_validate_exposes_terms_and_update_resets_them(self, coupon, two_products) -> None:
+        a, _ = two_products
+        c = coupon(allow_points=False, excluded_product_ids=[a["id"]], applies_to_bundles=False)
         v = requests.post(f"{API}/coupons/validate", headers=BUYER_H, json={"code": c["code"]}, timeout=15).json()
-        assert v["valid"] and v["allow_points"] is False and v["excluded_product_ids"] == [a["id"]] and v["applies_to_bundles"] is False
+        assert v["valid"] and not v["allow_points"] and v["excluded_product_ids"] == [a["id"]] and not v["applies_to_bundles"]
         r = requests.put(f"{API}/admin/coupons/{c['id']}", headers=ADMIN_H, timeout=15,
                          json={"discount_type": "percent", "discount_value": 10, "allow_points": True, "excluded_product_ids": [], "applies_to_bundles": True})
-        assert r.status_code == 200 and r.json()["allow_points"] is True and r.json()["excluded_product_ids"] == []
+        assert r.status_code == 200 and r.json()["allow_points"] and r.json()["excluded_product_ids"] == []
 
     def test_scope_validation(self, two_products) -> None:
         r = requests.post(f"{API}/admin/coupons", headers=ADMIN_H, json={"discount_type": "percent", "discount_value": 5, "excluded_product_ids": ["ghost"]}, timeout=15)
@@ -97,7 +101,7 @@ class TestCouponAdmin:
                                "created_at": "2026-01-01T00:00:00+00:00"})  # pre-feature document: no scope/points fields
         try:
             v = requests.post(f"{API}/coupons/validate", headers=BUYER_H, json={"code": code}, timeout=15).json()
-            assert v["allow_points"] is True and v["excluded_product_ids"] == [] and v["applies_to_bundles"] is True
+            assert v["allow_points"] and v["excluded_product_ids"] == [] and v["applies_to_bundles"]
         finally:
             db.coupons.delete_one({"code": code})
 

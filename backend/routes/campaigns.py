@@ -153,12 +153,23 @@ async def test_campaign(campaign_id: str, request: Request, admin: User = Depend
     _require_sendable(c)
     if not admin.email:
         raise HTTPException(status_code=400, detail="Your admin account has no email address.")
-    try:
-        result = await cm.send_test(c, admin.email, admin.name, _base_url(request))
-    except Exception as e:  # noqa: BLE001 — Resend/config errors reported verbatim to the admin (400: the edge CDN replaces 502 bodies)
-        raise HTTPException(status_code=400, detail=f"Test send failed: {e}") from e
+    result = await _test_send_or_400(c, admin, _base_url(request))
     await log_admin_action(admin, "Sent campaign test", c["name"], admin.email)
     return result
+
+
+async def _test_send_or_400(c: dict, admin: User, base_url: str) -> dict:
+    try:
+        return await cm.send_test(c, admin.email, admin.name, base_url)
+    except Exception as e:  # noqa: BLE001 — Resend/config errors reported verbatim to the admin (400: the edge CDN replaces 502 bodies)
+        raise HTTPException(status_code=400, detail=f"Test send failed: {e}") from e
+
+
+async def _start_or_503(c: dict, base_url: str, trigger: str) -> dict:
+    try:
+        return await cm.start_campaign(c, base_url, trigger)
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from e
 
 
 @router.post("/admin/campaigns/{campaign_id}/send")
@@ -169,10 +180,7 @@ async def send_campaign(campaign_id: str, request: Request, admin: User = Depend
     count = len(await cm.audience(c["segment"]))
     if not count:
         raise HTTPException(status_code=400, detail="Nobody is in this audience yet")
-    try:
-        out = await cm.start_campaign(c, _base_url(request), f"admin:{admin.email}")
-    except RuntimeError as e:
-        raise HTTPException(status_code=503, detail=str(e)) from e
+    out = await _start_or_503(c, _base_url(request), f"admin:{admin.email}")
     await log_admin_action(admin, "Sent campaign", c["name"], f"{count} recipient(s), segment {c['segment']}")
     return out
 
