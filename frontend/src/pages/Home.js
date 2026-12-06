@@ -93,9 +93,9 @@ export default function Home() {
         <p className="text-xs tracking-[0.3em] uppercase font-semibold text-[#8C7B6B] mb-5 animate-fade-in">
           Research-Grade · Third-Party Tested · Canada
         </p>
-        <h1 className="font-display text-3xl sm:text-4xl lg:text-5xl tracking-wide uppercase leading-tight text-[#1A1A1A] max-w-4xl animate-fade-in" data-testid="hero-heading">
-          <span className="text-[#8C7B6B]">Quality first</span><br />
-          Canadian peptides.
+        <h1 className="font-display text-3xl sm:text-4xl lg:text-5xl tracking-wide uppercase leading-tight text-[#1A1A1A] max-w-3xl animate-fade-in" data-testid="hero-heading">
+          Premium peptides,<br />
+          <span className="text-[#8C7B6B]">engineered</span> to endure.
         </h1>
         <p className="text-base leading-relaxed text-[#6E675F] max-w-xl mt-6 animate-fade-in">
           Browse by research goal, compare vial sizes, and read the citation-backed guide for every compound before you order.
