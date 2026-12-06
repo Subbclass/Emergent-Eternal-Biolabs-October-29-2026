@@ -894,4 +894,4 @@ Accepted/low: CORS wildcard (documented same-origin trade-off), payments/status 
 - Admin note: a product can show stock 4 but be unorderable if pending orders hold those 4 — cancel abandoned pending orders to release them.
 
 ### 2026-12-06 (batch 93) — Hero heading (VERIFIED: screenshot)
-- Home hero H1 changed from "Premium peptides, engineered to endure." → "Canadian peptides, quality you can verify." → (user asked for another) "Canadian-made peptides, proven in the lab." (Home.js). Preview only.
+- Home hero H1 changed from "Premium peptides, engineered to endure." → "Canadian peptides, quality you can verify." → "Canadian-made peptides, proven in the lab." → FINAL (user-supplied): "Quality‑first peptides, trusted by Canadian labs country wide." (non-breaking hyphen, h1 max-w-5xl so it sits on 3 lines on desktop) (Home.js). Preview only.
