@@ -1,9 +1,9 @@
 import { BadgeCheck, MapPin, Landmark, Gift } from "lucide-react";
 
 const PILLARS = [
-  { icon: BadgeCheck, title: "3rd-party tested", text: "Certificates of analysis on request", testid: "trust-tested" },
-  { icon: MapPin, title: "Ships from Canada", text: "Domestic shipping, no customs", testid: "trust-shipping" },
-  { icon: Landmark, title: "Interac e-Transfer", text: "Simple, secure checkout", testid: "trust-payment" },
+  { icon: BadgeCheck, title: "CoA on every batch", text: "Third-party tested, published in Lab Results", testid: "trust-tested" },
+  { icon: MapPin, title: "Trusted coast to coast", text: "Ships from Canada, no customs", testid: "trust-shipping" },
+  { icon: Landmark, title: "Interac e-Transfer", text: "Canadian checkout, priced in CAD", testid: "trust-payment" },
   { icon: Gift, title: "Rewards points", text: "Earn on every order", testid: "trust-rewards" },
 ];
 

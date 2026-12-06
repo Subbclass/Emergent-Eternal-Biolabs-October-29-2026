@@ -259,7 +259,6 @@ class TestProductNewFields:
         })
         assert r.status_code == 200, r.text
         d = r.json()
-        assert d["lab_result_url"] == "/api/files/some/lab.png"
         assert d["stock_quantity"] == 7
         assert d["featured"]
         assert d["in_stock"]

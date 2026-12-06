@@ -149,9 +149,11 @@ class TestPricing:
             db.users.update_one({"user_id": sess["user_id"]}, {"$set": {"points": before}})
 
     def test_bundles_toggle(self, coupon, db) -> None:
-        bundle = db.bundles.find_one({"is_active": True}, {"_id": 0, "id": 1})
+        bundle = next((b for b in db.bundles.find({"is_active": True}, {"_id": 0, "id": 1, "components": 1})
+                       if all(db.products.count_documents({"id": c["product_id"], "in_stock": True, "stock_quantity": {"$gte": c["quantity"]}})
+                              for c in b.get("components", []))), None)
         if not bundle:
-            pytest.skip("no active bundle in this environment")
+            pytest.skip("no fully in-stock bundle in this environment")
         c = coupon(applies_to_bundles=False)
         with pytest.raises(HTTPException):
             _price(_body([{"product_id": f"bundle:{bundle['id']}", "quantity": 1}], coupon_codes=[c["code"]]))

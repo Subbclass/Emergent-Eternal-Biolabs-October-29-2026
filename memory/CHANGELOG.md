@@ -895,3 +895,8 @@ Accepted/low: CORS wildcard (documented same-origin trade-off), payments/status 
 
 ### 2026-12-06 (batch 93) — Hero heading (VERIFIED: screenshot)
 - Home hero H1: "Premium peptides, engineered to endure." → FINAL (user-supplied) "Premium peptides, trusted by Canadians." ("trusted" in accent colour; same layout as original). Several intermediate variants were tried and discarded. Preview only.
+
+### 2026-12-06 (batch 94) — Trust strip copy + deploy (VERIFIED: screenshot; backend suite 670 passed, remaining failures = pre-existing Turnstile-less legacy order tests)
+- TrustStrip.js badges now echo the Canadian/quality message: "CoA on every batch — Third-party tested, published in Lab Results" · "Trusted coast to coast — Ships from Canada, no customs" · "Interac e-Transfer — Canadian checkout, priced in CAD" · "Rewards points — Earn on every order".
+- Stale tests updated: test_iteration2 no longer asserts lab_result_url round-trips through product save (CoA detached in batch 90); test_iteration67 test_bundles_toggle picks a fully in-stock bundle (stock gate correctly 400s a bundle with a sold-out component). Removed 2 leaked TEST_Iter2_Peptide products from preview DB.
+- Deployment dispatched to eternalbiolabs.ca (stock cap + heading + trust strip). Outcome reported by the deploy panel.
