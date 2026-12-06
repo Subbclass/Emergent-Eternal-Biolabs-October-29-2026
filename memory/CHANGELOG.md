@@ -893,5 +893,5 @@ Accepted/low: CORS wildcard (documented same-origin trade-off), payments/status 
 - Frontend: CartContext `addItem/addBundle` return the number actually added and clamp to `available_quantity` (stored as `max_quantity` on the line), `updateQuantity` clamps, `refreshAvailability()` re-reads live counts (Cart + Checkout mount) and clamps lines; product page stepper disabled at max with "Only N left" from available_quantity; shop/bundle quick-add toasts "Only N available — already in your cart"; cart "+" disabled with `cart-max-note-<id>`; checkout shows `checkout-sold-out-note` and disables Place Order while a sold-out line remains.
 - Admin note: a product can show stock 4 but be unorderable if pending orders hold those 4 — cancel abandoned pending orders to release them.
 
-### 2026-12-06 (batch 93) — Hero heading experiments (REVERTED)
-- Tried several pro-Canadian / quality-first variants for the Home hero H1; user chose to return to the original "Premium peptides, engineered to endure." Home.js is identical to production for this heading.
+### 2026-12-06 (batch 93) — Hero heading (VERIFIED: screenshot)
+- Home hero H1: "Premium peptides, engineered to endure." → FINAL (user-supplied) "Premium peptides, trusted by Canadians." ("trusted" in accent colour; same layout as original). Several intermediate variants were tried and discarded. Preview only.
