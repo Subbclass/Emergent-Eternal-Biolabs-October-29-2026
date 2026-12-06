@@ -21,7 +21,7 @@ from models import (User, Order, OrderCreate, OrderItem, OrderItemIn, ShippingAd
                     CartSyncIn, OrderNoteIn, CouponApplied)
 from routes.store import (get_active_coupon, coupon_discount_for, coupon_eligible_total, claim_coupon_use, check_coupon_user_limit,
                           _bundle_view, release_coupon_use, reclaim_coupon_use)
-from routes.catalog import notify_stock_alerts
+from routes.catalog import notify_stock_alerts, pending_reservations, available_of
 import mintage
 from emails import (send_order_email, send_low_stock_email, send_review_reminder_email,
                     send_referral_reward_email, send_new_order_alert_email)
@@ -162,10 +162,31 @@ def tier_percent(tiers: list, qty: int) -> float:
     return float(max(applicable, key=lambda t: t["min_qty"])["percent"])
 
 
+def _label(doc: dict) -> str:
+    return f"{doc['name']} {doc.get('dosage') or ''}".strip()
+
+
+def _require_available(label: str, wanted: int, available: int) -> None:
+    """Hard stock cap: never accept more units than are in stock minus what unpaid orders already hold."""
+    if available <= 0:
+        raise HTTPException(status_code=400, detail=f"{label} is sold out — please remove it from your cart")
+    if wanted > available:
+        raise HTTPException(status_code=400, detail=f"Only {available} of {label} available — please reduce the quantity to {available}")
+
+
+def _require_bundle_available(bdoc: dict, view: dict, wanted: int) -> None:
+    if not view["available"]:
+        raise HTTPException(status_code=400, detail=f"{bdoc['name']} is currently unavailable — one of its vials is sold out")
+    if wanted > view["available_quantity"]:
+        raise HTTPException(status_code=400, detail=f"Only {view['available_quantity']} of the {bdoc['name']} can be ordered right now — please reduce the quantity")
+
+
 async def build_order_items(items_in: List[OrderItemIn]) -> tuple[List[OrderItem], float, float]:
-    """Per-product volume discounts: product's own tiers, falling back to the global default tiers."""
+    """Per-product volume discounts: product's own tiers, falling back to the global default tiers.
+    Quantities are capped at what is actually available (stock minus units held by unpaid orders)."""
     sdoc = await db.settings.find_one({"key": "store_settings"}, {"_id": 0, "volume_discounts": 1}) or {}
     default_tiers = sdoc.get("volume_discounts") or []
+    held = await pending_reservations()
     items, subtotal, discount_total = [], 0.0, 0.0
     for it in items_in:
         qty = max(1, it.quantity)
@@ -173,7 +194,8 @@ async def build_order_items(items_in: List[OrderItemIn]) -> tuple[List[OrderItem
             bdoc = await db.bundles.find_one({"id": it.product_id[7:], "is_active": True}, {"_id": 0})
             if not bdoc:
                 raise HTTPException(status_code=400, detail="One of the bundles in your cart is no longer available")
-            view = await _bundle_view(bdoc)
+            view = await _bundle_view(bdoc, held)
+            _require_bundle_available(bdoc, view, qty)
             items.append(OrderItem(product_id=it.product_id, name=bdoc["name"], dosage="Bundle",
                                    price=view["bundle_price"], quantity=qty, discount_percent=0.0))
             subtotal += view["bundle_price"] * qty
@@ -181,6 +203,7 @@ async def build_order_items(items_in: List[OrderItemIn]) -> tuple[List[OrderItem
         doc = await db.products.find_one({"id": it.product_id}, {"_id": 0})
         if not doc:
             raise HTTPException(status_code=400, detail=f"Product {it.product_id} not found")
+        _require_available(_label(doc), qty, available_of(doc, held) if doc.get("in_stock") else 0)
         tiers = doc.get("volume_tiers") or default_tiers
         pct = tier_percent(tiers, qty)
         line_total = doc["price"] * qty

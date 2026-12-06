@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import { Mail, ShieldCheck, ArrowRight, Gift, Ticket, X, CreditCard, Coins, FlaskConical, PackageCheck } from "lucide-react";
 import { Turnstile } from "@marsidev/react-turnstile";
 import { toast } from "sonner";
@@ -85,7 +85,9 @@ function PaymentMethodPicker({ value, onChange, feePercent, feeFixed, etransferP
 
 export default function Checkout() {
   const { user, loading: authLoading } = useAuth();
-  const { items, subtotal, discountAmount, shipCfg, units, clearCart } = useCart();
+  const { items, subtotal, discountAmount, shipCfg, units, clearCart, refreshAvailability } = useCart();
+  useEffect(() => { refreshAvailability().catch(() => {}); }, [refreshAvailability]);
+  const soldOut = items.filter((i) => i.max_quantity === 0);
   const [settings, setSettings] = useState(null);
   const [placing, setPlacing] = useState(false);
   const [captchaToken, setCaptchaToken] = useState(null);
@@ -584,10 +586,15 @@ export default function Checkout() {
               </div>
             )}
 
+            {soldOut.length > 0 && (
+              <p className="mt-6 text-sm text-[#B45309] bg-[#FEF3E2] border border-[#B45309]/30 rounded-lg px-4 py-3" data-testid="checkout-sold-out-note">
+                {soldOut.map((i) => `${i.name} ${i.dosage}`).join(", ")} {soldOut.length === 1 ? "is" : "are"} sold out — <Link to="/cart" className="underline font-semibold">remove from cart</Link> to continue.
+              </p>
+            )}
             <button
               data-testid="place-order-button"
               onClick={placeOrder}
-              disabled={placing || !researchAck || (TURNSTILE_SITE_KEY && !captchaToken)}
+              disabled={placing || !researchAck || soldOut.length > 0 || (TURNSTILE_SITE_KEY && !captchaToken)}
               className="w-full mt-6 inline-flex items-center justify-center gap-2 bg-[#8C7B6B] text-white text-xs tracking-[0.15em] uppercase font-semibold px-8 py-4 rounded-none hover:bg-[#75665A] transition-colors disabled:opacity-60"
             >
               {placing ? "Placing Order…" : paymentMethod === "card" ? <>Place Order & Pay by Card <ArrowRight className="w-4 h-4" /></> : paymentMethod === "crypto" ? <>Place Order & Pay with Crypto <ArrowRight className="w-4 h-4" /></> : <>Place Order <ArrowRight className="w-4 h-4" /></>}

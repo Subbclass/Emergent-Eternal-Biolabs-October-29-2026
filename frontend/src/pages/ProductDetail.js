@@ -132,7 +132,12 @@ export default function ProductDetail() {
     return () => io.disconnect();
   }, [product?.id, product?.in_stock]);
 
-  const addToCart = () => { addItem(product, qty); toast.success(`${product.name} ${product.dosage} added to cart`); };
+  const maxQty = Number.isFinite(product?.available_quantity) ? product.available_quantity : Infinity;
+  const addToCart = () => {
+    const added = addItem(product, qty);
+    if (added > 0) toast.success(`${added} × ${product.name} ${product.dosage} added to cart`);
+    else toast.error(`Only ${product.available_quantity} available — they're already in your cart`);
+  };
 
   if (loading) {
     return (
@@ -267,7 +272,7 @@ export default function ProductDetail() {
                     <Minus className="w-4 h-4" />
                   </button>
                   <span className="w-10 text-center font-medium" data-testid="qty-value">{qty}</span>
-                  <button data-testid="qty-increase-button" onClick={() => setQty(qty + 1)} className="p-3 hover:text-[#8C7B6B] transition-colors" aria-label="Increase quantity">
+                  <button data-testid="qty-increase-button" onClick={() => setQty(Math.min(maxQty, qty + 1))} disabled={qty >= maxQty} className="p-3 hover:text-[#8C7B6B] transition-colors disabled:opacity-40 disabled:cursor-not-allowed" aria-label="Increase quantity">
                     <Plus className="w-4 h-4" />
                   </button>
                 </div>
@@ -279,9 +284,9 @@ export default function ProductDetail() {
                   <ShoppingBag className="w-4 h-4" /> Add to Cart
                 </button>
               </div>
-              {product.stock_quantity > 0 && product.stock_quantity <= 5 && (
+              {product.available_quantity > 0 && product.available_quantity <= 5 && (
                 <p className="mt-4 text-xs tracking-[0.15em] uppercase font-semibold text-[#8C7B6B]" data-testid="low-stock-label">
-                  Only {product.stock_quantity} left in stock
+                  Only {product.available_quantity} left in stock
                 </p>
               )}
             </>

@@ -49,6 +49,7 @@ class Product(BaseModel):
     category: str
     dosage: str = ""
     price: float
+    available_quantity: Optional[int] = None  # stock minus units held by unpaid (pending) orders — what can still be ordered
     image_url: str
     lab_result_url: Optional[str] = None
     coa_file_url: Optional[str] = None

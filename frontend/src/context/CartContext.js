@@ -94,38 +94,35 @@ export function CartProvider({ children }) {
     return () => clearTimeout(t);
   }, [items, user]);
 
-  const addItem = useCallback((product, quantity = 1) => {
-    setItems((prev) => {
-      const existing = prev.find((i) => i.product_id === product.id);
-      if (existing) {
-        return prev.map((i) =>
-          i.product_id === product.id ? { ...i, quantity: i.quantity + quantity } : i
-        );
-      }
-      return [...prev, {
-        product_id: product.id, name: product.name, dosage: product.dosage,
-        price: product.price, image_url: product.image_url, quantity,
-        volume_tiers: product.volume_tiers || [],
-      }];
-    });
-  }, []);
+  // Stock cap: available_quantity (stock minus units held by unpaid orders) comes from the API; undefined = no cap known
+  const maxFor = (source) => (Number.isFinite(source?.available_quantity) ? source.available_quantity : undefined);
+  const capped = (wanted, max) => (max === undefined ? wanted : Math.min(wanted, max));
 
-  const addBundle = useCallback((bundle, quantity = 1) => {
-    setItems((prev) => {
-      const pid = `bundle:${bundle.id}`;
-      const existing = prev.find((i) => i.product_id === pid);
-      if (existing) {
-        return prev.map((i) => (i.product_id === pid ? { ...i, quantity: i.quantity + quantity } : i));
-      }
-      return [...prev, {
-        product_id: pid, name: bundle.name, dosage: "Bundle",
-        price: bundle.bundle_price,
-        image_url: bundle.image_url || bundle.components_detail?.[0]?.image_url,
-        quantity, volume_tiers: [], is_bundle: true,
-        units_per_item: Math.max(1, (bundle.components || []).reduce((s, c) => s + (c.quantity || 1), 0)),
-      }];
-    });
-  }, []);
+  // Adds up to `quantity`; returns how many were actually added (0 when the cart already holds all available units)
+  const addLine = useCallback((pid, quantity, build, max) => {
+    const existing = items.find((i) => i.product_id === pid);
+    const target = capped((existing?.quantity || 0) + quantity, max);
+    const added = target - (existing?.quantity || 0);
+    if (added <= 0) return 0;
+    setItems((prev) => (prev.find((i) => i.product_id === pid)
+      ? prev.map((i) => (i.product_id === pid ? { ...i, quantity: target, max_quantity: max } : i))
+      : [...prev, { ...build(), quantity: target, max_quantity: max }]));
+    return added;
+  }, [items]);
+
+  const addItem = useCallback((product, quantity = 1) => addLine(product.id, quantity, () => ({
+    product_id: product.id, name: product.name, dosage: product.dosage,
+    price: product.price, image_url: product.image_url,
+    volume_tiers: product.volume_tiers || [],
+  }), maxFor(product)), [addLine]);
+
+  const addBundle = useCallback((bundle, quantity = 1) => addLine(`bundle:${bundle.id}`, quantity, () => ({
+    product_id: `bundle:${bundle.id}`, name: bundle.name, dosage: "Bundle",
+    price: bundle.bundle_price,
+    image_url: bundle.image_url || bundle.components_detail?.[0]?.image_url,
+    volume_tiers: [], is_bundle: true,
+    units_per_item: Math.max(1, (bundle.components || []).reduce((s, c) => s + (c.quantity || 1), 0)),
+  }), maxFor(bundle)), [addLine]);
 
   const removeItem = useCallback((productId) => {
     setItems((prev) => prev.filter((i) => i.product_id !== productId));
@@ -133,8 +130,21 @@ export function CartProvider({ children }) {
 
   const updateQuantity = useCallback((productId, quantity) => {
     if (quantity < 1) return removeItem(productId);
-    setItems((prev) => prev.map((i) => (i.product_id === productId ? { ...i, quantity } : i)));
+    setItems((prev) => prev.map((i) => (i.product_id === productId ? { ...i, quantity: capped(quantity, i.max_quantity) } : i)));
   }, [removeItem]);
+
+  // Re-read live availability (cart/checkout pages) and clamp lines that now exceed it
+  const refreshAvailability = useCallback(async () => {
+    const [{ data: products }, { data: bundles }] = await Promise.all([api.get("/products"), api.get("/bundles")]);
+    const max = {};
+    products.forEach((p) => { max[p.id] = p.in_stock ? p.available_quantity : 0; });
+    bundles.forEach((b) => { max[`bundle:${b.id}`] = b.available ? b.available_quantity : 0; });
+    setItems((prev) => prev.map((i) => {
+      if (!(i.product_id in max)) return i;
+      return { ...i, max_quantity: max[i.product_id], quantity: Math.max(1, capped(i.quantity, max[i.product_id])) };
+    }));
+    return max;
+  }, []);
 
   const clearCart = useCallback(() => setItems([]), []);
 
@@ -166,8 +176,8 @@ export function CartProvider({ children }) {
   }, [tiers, items, subtotal, shipCfg]);
 
   const value = useMemo(
-    () => ({ items, addItem, addBundle, updateQuantity, removeItem, clearCart, subtotal, count, tiers, bundlesVisible, shipCfg, ...pricing }),
-    [items, addItem, addBundle, updateQuantity, removeItem, clearCart, subtotal, count, tiers, bundlesVisible, shipCfg, pricing]
+    () => ({ items, addItem, addBundle, updateQuantity, removeItem, clearCart, refreshAvailability, subtotal, count, tiers, bundlesVisible, shipCfg, ...pricing }),
+    [items, addItem, addBundle, updateQuantity, removeItem, clearCart, refreshAvailability, subtotal, count, tiers, bundlesVisible, shipCfg, pricing]
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

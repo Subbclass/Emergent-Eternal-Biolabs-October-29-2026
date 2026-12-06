@@ -19,6 +19,34 @@ router = APIRouter()
 LAB_RESULT_EXTS = {"pdf", "png", "jpg", "jpeg", "webp"}
 
 
+RESERVING_STATUSES = ("pending", "awaiting_payment")  # placed but not yet paid/verified: stock is held, not decremented
+
+
+async def pending_reservations() -> dict:
+    """product_id -> units held by unpaid orders (bundle lines expanded into their component products)."""
+    held: dict = {}
+    bundle_cache: dict = {}
+    async for o in db.orders.find({"status": {"$in": list(RESERVING_STATUSES)}}, {"_id": 0, "items": 1}):
+        for it in o.get("items") or []:
+            pid, qty = it.get("product_id", ""), max(1, int(it.get("quantity", 1)))
+            if pid.startswith("bundle:"):
+                if pid not in bundle_cache:
+                    bundle_cache[pid] = await db.bundles.find_one({"id": pid[7:]}, {"_id": 0, "components": 1}) or {}
+                for c in bundle_cache[pid].get("components") or []:
+                    held[c["product_id"]] = held.get(c["product_id"], 0) + qty * max(1, int(c.get("quantity", 1)))
+            else:
+                held[pid] = held.get(pid, 0) + qty
+    return held
+
+
+def available_of(doc: dict, held: dict) -> int:
+    return max(0, int(doc.get("stock_quantity", 0) or 0) - held.get(doc["id"], 0))
+
+
+def _with_availability(doc: dict, held: dict) -> dict:
+    return {**doc, "available_quantity": available_of(doc, held)}
+
+
 @router.get("/products", response_model=List[Product])
 async def list_products(category: Optional[str] = None, featured: Optional[bool] = None) -> list[Product]:
     query = {}
@@ -27,14 +55,15 @@ async def list_products(category: Optional[str] = None, featured: Optional[bool]
     if isinstance(featured, bool):
         query["featured"] = featured
     docs = await db.products.find(query, {"_id": 0}).sort("created_at", 1).to_list(200)
-    return [Product(**d) for d in docs]
+    held = await pending_reservations()
+    return [Product(**_with_availability(d, held)) for d in docs]
 
 @router.get("/products/{product_id}", response_model=Product)
 async def get_product(product_id: str) -> Product:
     doc = await db.products.find_one({"id": product_id}, {"_id": 0})
     if not doc:
         raise HTTPException(status_code=404, detail="Product not found")
-    return Product(**doc)
+    return Product(**_with_availability(doc, await pending_reservations()))
 
 
 # ---------- Variants (same name, different vial size) ----------

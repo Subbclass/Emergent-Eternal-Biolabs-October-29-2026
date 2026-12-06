@@ -81,8 +81,8 @@ export default function Bundles() {
   }, []);
 
   const handleAdd = (bundle) => {
-    addBundle(bundle);
-    toast.success(`${bundle.name} added to cart`);
+    if (addBundle(bundle) > 0) toast.success(`${bundle.name} added to cart`);
+    else toast.error(`Only ${bundle.available_quantity} of the ${bundle.name} can be ordered right now — already in your cart`);
   };
 
   return (

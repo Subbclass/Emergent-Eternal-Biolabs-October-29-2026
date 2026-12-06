@@ -7,7 +7,8 @@ import api from "../lib/api";
 import { Seo } from "../components/Seo";
 
 export default function CartPage() {
-  const { items, updateQuantity, removeItem, subtotal, discountAmount, shipping, total, amountToFreeShip, freeShipThreshold, freeShipEnabled, tiers } = useCart();
+  const { items, updateQuantity, removeItem, refreshAvailability, subtotal, discountAmount, shipping, total, amountToFreeShip, freeShipThreshold, freeShipEnabled, tiers } = useCart();
+  useEffect(() => { refreshAvailability().catch(() => {}); }, [refreshAvailability]);
   const { user } = useAuth();
   const [rewards, setRewards] = useState(null);
   const navigate = useNavigate();
@@ -72,10 +73,15 @@ export default function CartPage() {
                       <Minus className="w-3.5 h-3.5" />
                     </button>
                     <span className="w-8 text-center text-sm font-medium" data-testid={`cart-qty-${item.product_id}`}>{item.quantity}</span>
-                    <button data-testid={`cart-qty-increase-${item.product_id}`} onClick={() => updateQuantity(item.product_id, item.quantity + 1)} className="w-10 h-10 flex items-center justify-center hover:text-[#8C7B6B] transition-colors" aria-label="Increase">
+                    <button data-testid={`cart-qty-increase-${item.product_id}`} onClick={() => updateQuantity(item.product_id, item.quantity + 1)} disabled={Number.isFinite(item.max_quantity) && item.quantity >= item.max_quantity} className="w-10 h-10 flex items-center justify-center hover:text-[#8C7B6B] transition-colors disabled:opacity-40 disabled:cursor-not-allowed" aria-label="Increase">
                       <Plus className="w-3.5 h-3.5" />
                     </button>
                   </div>
+                  {Number.isFinite(item.max_quantity) && item.quantity >= item.max_quantity && (
+                    <span className="text-[11px] text-[#B45309] font-semibold" data-testid={`cart-max-note-${item.product_id}`}>
+                      {item.max_quantity === 0 ? "Sold out — remove to continue" : `Only ${item.max_quantity} available`}
+                    </span>
+                  )}
                   <div className="text-right" data-testid={`cart-line-total-${item.product_id}`}>
                     {pct > 0 ? (
                       <>

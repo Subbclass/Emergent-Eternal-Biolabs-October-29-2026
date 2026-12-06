@@ -63,8 +63,8 @@ export default function ShopCategory() {
 
   const handleAdd = (e, product) => {
     e.preventDefault();
-    addItem(product);
-    toast.success(`${product.name} ${product.dosage} added to cart`);
+    if (addItem(product) > 0) toast.success(`${product.name} ${product.dosage} added to cart`);
+    else toast.error(`Only ${product.available_quantity} of ${product.name} ${product.dosage} available — all already in your cart`);
   };
 
   return (

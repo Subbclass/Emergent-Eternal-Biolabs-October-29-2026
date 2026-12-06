@@ -3,6 +3,7 @@ import uuid
 import asyncio
 import secrets
 from datetime import datetime, timezone
+from typing import Optional
 from fastapi import APIRouter, HTTPException, Request, Response, Depends
 from pymongo.errors import DuplicateKeyError
 
@@ -14,6 +15,7 @@ from models import (User, StoreSettings, SiteModeUpdate, DEFAULT_ETRANSFER_STEPS
                     AffiliatePayoutIn, AffiliateAccountIn)
 from seed import DEFAULT_SETTINGS
 from bundle_ai import generate_stack_kit, start_bulk_kits, bulk_job_status, count_bundles_missing_image, retire_file_if_unused
+from routes.catalog import pending_reservations, available_of
 
 router = APIRouter()
 
@@ -654,20 +656,23 @@ def _validate_bundle(body: BundleCreate) -> None:
         raise HTTPException(status_code=400, detail="Percent off must be between 0 and 100")
 
 
-async def _bundle_view(doc: dict) -> dict:
-    """Enrich a bundle with live component details and computed pricing."""
-    comps, total, available = [], 0.0, True
+async def _bundle_view(doc: dict, held: Optional[dict] = None) -> dict:
+    """Enrich a bundle with live component details, computed pricing and how many times it can still be ordered."""
+    held = held if held is not None else await pending_reservations()
+    comps, total, available, can_order = [], 0.0, True, 10**6
     for c in doc.get("components", []):
         p = await db.products.find_one({"id": c["product_id"]},
                                        {"_id": 0, "id": 1, "name": 1, "dosage": 1, "image_url": 1,
                                         "price": 1, "in_stock": 1, "stock_quantity": 1})
         if not p:
             available = False
+            can_order = 0
             continue
         qty = max(1, int(c.get("quantity", 1)))
         comps.append({**p, "quantity": qty})
         total += p["price"] * qty
-        if not p.get("in_stock") or p.get("stock_quantity", 0) < qty:
+        can_order = min(can_order, available_of(p, held) // qty)
+        if not p.get("in_stock") or available_of(p, held) < qty:
             available = False
     total = round(total, 2)
     if doc.get("pricing_mode") == "percent":
@@ -676,19 +681,22 @@ async def _bundle_view(doc: dict) -> dict:
         price = round(float(doc.get("fixed_price", 0)), 2)
     savings = round(max(0.0, total - price), 2)
     return {**doc, "components_detail": comps, "components_total": total,
-            "bundle_price": price, "savings": savings, "available": available}
+            "bundle_price": price, "savings": savings, "available": available,
+            "available_quantity": 0 if not available else can_order}
 
 
 @router.get("/bundles")
 async def list_bundles() -> list:
     docs = await db.bundles.find({"is_active": True}, {"_id": 0}).sort("created_at", -1).to_list(100)
-    return [await _bundle_view(d) for d in docs]
+    held = await pending_reservations()
+    return [await _bundle_view(d, held) for d in docs]
 
 
 @router.get("/admin/bundles")
 async def admin_list_bundles(admin: User = Depends(require_admin)) -> list:
     docs = await db.bundles.find({}, {"_id": 0}).sort("created_at", -1).to_list(200)
-    return [await _bundle_view(d) for d in docs]
+    held = await pending_reservations()
+    return [await _bundle_view(d, held) for d in docs]
 
 
 async def _kit_or_http(name: str, components: list) -> dict:
